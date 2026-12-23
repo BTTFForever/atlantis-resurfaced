@@ -9,9 +9,10 @@
 
 namespace atl {
 struct Seen { float x, y, z; };                         // x and y on the screen times z, as in rec::FaceCorner
-u32 put_face(const rec::Face& f, u32 place, u32 memory, const Seen* was = nullptr);      // was: where the corners were a step ago (motion.h); not given: it stands still in the world. memory: free drawing memory; returns what is left of it
+struct Tone { u32 colour; float amount; };              // colour 0xBBGGRR, amount of fog
+u32 put_face(const rec::Face& f, u32 place, u32 memory, const Seen* was = nullptr, const Tone* tone = nullptr);      // tone: its colours and fog a step ago. was: where the corners were a step ago (motion.h); not given: it stands still in the world. memory: free drawing memory; returns what is left of it
 // Everything that is drawn goes through these, into our own depth lists.
-struct Exact { const Seen* c = nullptr; u32 count = 0, kind = rec::Effect; const Seen* was = nullptr; int push = 0; };       // push: as in rec::Face; the corners as they really are, and a step ago; kind: rec::Effect, rec::Flat or 0
+struct Exact { const Seen* c = nullptr; u32 count = 0, kind = rec::Effect; const Seen* was = nullptr; int push = 0; const u32* glow = nullptr; u32 nth = 0; };       // push: as in rec::Face; the corners as they really are, and a step ago; glow: their colours then, if not the same; nth: of a mesh's triangles; kind: rec::Effect, rec::Flat or 0
 void put(u32 place, std::initializer_list<u32> packet, const Exact& exact = {}); // packet: as Sony's graphics library makes it, without its first word.
 void put_mesh(u32 place, u32 packet, u32 words, const Exact& exact);                                             // a triangle of a model, which the game keeps as a packet
 void put_settings(u32 place, u32 packet);               // the window, offset and background with which a list starts, as SetDrawEnv makes them

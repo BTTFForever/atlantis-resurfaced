@@ -27,7 +27,7 @@ u32 strips(u32 v, const Past* past) {
         Seen c[3] = {see(w), see(second)}, o[3] = {old(w, c[0]), old(second, c[1])}; u32 colour[3] = {r32(v + 4), r32(v + 12)}; v += 16;
         do {
             w = r32(v); c[2] = see(w); o[2] = old(w, c[2]); colour[2] = r32(v + 4); v += 8;
-            if (negative(c[0], c[1], c[2]) == wind && !off_screen(c, 3) && room()) {
+            if (negative(c[0], c[1], c[2]) == wind && !(off_screen(c, 3) && off_screen(o, 3)) && room()) {
                 put(slot, {colour[0], pixel(c[0]), colour[1], pixel(c[1]), colour[2], pixel(c[2])}, {c, 3, rec::Effect, o});
             }
             if (w & 1) { c[0] = c[2]; o[0] = o[2]; colour[0] = colour[2]; } else { c[0] = c[1]; o[0] = o[1]; colour[0] = colour[1]; c[1] = c[2]; o[1] = o[2]; colour[1] = colour[2]; wind = !wind; }
@@ -42,8 +42,8 @@ u32 sky_mesh() {
     return draw([&] {
         Camera cam; motion_fine_turn(cam, true); const Past* past = sky_past(table, cam);
         for (u32 a = table; a < table + 0x100; a += 4) if (const u32 part = a + r32(a); part != a) {
-            Seen c[4]; for (int i = 0; i < 4; ++i) { const u32 xy = r32(part + 4 + i * 4), z = r32(part); c[i] = cam.see(s16(xy), s16(xy >> 16), i < 2 ? s16(z) : s16(z >> 16)); }
-            if (!off_screen(c, 4)) strips(part + 20, past);
+            Seen c[4], o[4]; for (int i = 0; i < 4; ++i) { const u32 xy = r32(part + 4 + i * 4), z = r32(part); const auto from = [&](const Camera& eye) { return eye.see(s16(xy), s16(xy >> 16), i < 2 ? s16(z) : s16(z >> 16)); }; c[i] = from(cam); o[i] = past ? from(past->cam) : c[i]; }
+            if (!(off_screen(c, 4) && off_screen(o, 4))) strips(part + 20, past);
         }
     });
 }
@@ -66,7 +66,7 @@ void trail(u32 node) {
         return cam.at(float(s32(r32(n + at - 2)) / 65536.0 - o[0]), float(s32(r32(n + at + 2)) / 65536.0 - o[1]), float(s32(r32(n + at + 6)) / 65536.0 - o[2]));
     };
     // A piece may have moved since the last step. When a new one was added in front, each takes the place of the one behind it: the ribbon flows out of its owner.
-    float gone[3]; u32 last = 0; auto place_of = [&](u32 n, u32 at) { const s32 w[3] = {s32(r32(n + at - 2)) >> 6, s32(r32(n + at + 2)) >> 6, s32(r32(n + at + 6)) >> 6}; return motion_place(n + at, w, gone); };
+    float gone[3]; u32 last = 0; auto place_of = [&](u32 n, u32 at) { const s32 w[3] = {s32(r32(n + at - 2)) >> 6, s32(r32(n + at + 2)) >> 6, s32(r32(n + at + 6)) >> 6}; return motion_place(n + at, w, gone, s16(r16(n + 0x32))); };       // more life than before: another piece in the memory of one that ended
     // It narrows with age, so it is the shape that one had in the last picture, not what it has become.
     const bool added = motion_wanted() && !place_of(node, 6) && r32(node); auto before_now = [&](u32 n, u32 at) { const bool known = place_of(n, at); return motion_still(side(n, at), known ? gone : nullptr); };
     auto old = [&](u32 n, u32 at) { if (!motion_wanted()) return Seen{}; const Seen own = before_now(n, at); if (!added) return own;
@@ -75,15 +75,20 @@ void trail(u32 node) {
         const Seen p = before_now(last, at); return Seen{2 * own.x - p.x, 2 * own.y - p.y, 2 * own.z - p.z}; };          // the piece that was behind the last one has just gone
     Seen a_was = old(node, 6), z_was = old(node, 0x12);
     Seen a = side(node, 6), z = side(node, 0x12); u32 colour = tint(std::min(each * life, 0x6000));
-    last = node;
+    // Its colour comes from the piece behind it as well.
+    auto faded = [&](u32 n, u32 now) { const u32 behind = added && r32(n) ? motion_colour_before(r32(n), now) : now, own = motion_colour(n, now); return added && r32(n) ? behind : own; };
+    last = node; u32 colour_was = motion_wanted() ? faded(node, colour) : colour;
     for (node = r32(node); node && room(); last = node, node = r32(node)) {
-        const Seen c[4] = {side(node, 0x12), side(node, 6), z, a}, before[4] = {old(node, 0x12), old(node, 6), z_was, a_was}; const u32 now = tint(each * s16(r16(node + 0x32)) * fade >> 10), slot = place_in(slots, depth(z.z), 0, 0x1000); const int far = depth(z.z); const Exact exact{c, 4, rec::Effect | rec::Deep, before, -16};
+        const Seen c[4] = {side(node, 0x12), side(node, 6), z, a}, before[4] = {old(node, 0x12), old(node, 6), z_was, a_was}; const u32 now = tint(each * s16(r16(node + 0x32)) * fade >> 10);
+        auto reach = [&](float to) { const int far = depth(to); return far >= 1 && far <= most ? place_in(slots, far, 0, 0x1000) : 0; };
+        u32 slot = reach(z.z), gone_by = 0; if (!slot && motion_wanted() && (slot = reach(z_was.z))) gone_by = rec::Gone;      // passed the camera in this step
+        const u32 now_was = motion_wanted() ? faded(node, now) : now, glow[4] = {now_was, now_was, colour_was, colour_was}; const Exact exact{c, 4, rec::Effect | rec::Deep | gone_by, before, -16, glow};
         if (entry) {
             const int u = r8(page), v = r8(page + 1), u1 = (u + r8(entry + 12) - 1) & 255, v1 = v + s16(r16(entry + 14)) - 1;
             const u32 uv[4] = {u32(u | v << 8) | u32(r16(page + 12)) << 16, u32(u1 | v << 8) | u32(r16(page + 2) | 0x20) << 16, u32(u + v1 * 256) & 0xffff, u32(u1 + v1 * 256) & 0xffff};
-            if (far >= 1 && far <= most && slot) put(slot, {now | 0x3e000000, pixel(c[0]), uv[0], now, pixel(c[1]), uv[1], colour, pixel(c[2]), uv[2], colour, pixel(c[3]), uv[3]}, exact);
-        } else if (far >= 1 && far <= most && slot) put(slot, {0xe1000220, 0, now | 0x3a000000, pixel(c[0]), now, pixel(c[1]), colour, pixel(c[2]), colour, pixel(c[3])}, exact);
-        colour = now; a = c[1]; z = c[0]; a_was = before[1]; z_was = before[0];
+            if (slot) put(slot, {now | 0x3e000000, pixel(c[0]), uv[0], now, pixel(c[1]), uv[1], colour, pixel(c[2]), uv[2], colour, pixel(c[3]), uv[3]}, exact);
+        } else if (slot) put(slot, {0xe1000220, 0, now | 0x3a000000, pixel(c[0]), now, pixel(c[1]), colour, pixel(c[2]), colour, pixel(c[3])}, exact);
+        colour = now; colour_was = now_was; a = c[1]; z = c[0]; a_was = before[1]; z_was = before[0];
     }
 }
 u32 draw_trail() { const u32 node = arg(0); return draw([&] { trail(node); }); }
@@ -97,27 +102,31 @@ bool sprite(u32 s, const Camera& cam) {                 // false: not to be seen
     const u32 t = r32(file + 4) + r32(r32(file + 4) + 0x18), entry = t + 0x1c + r16(s + 0x2e) * 0x18u; int w = r16(entry + 12), h = r16(entry + 14); const int size = s16(r16(s + 0x44));
     if (size != 0x400) { w = w * size >> 10; h = h * size >> 10; }
     const s32 at_[3] = {s32(r32(s + 8)), s32(r32(s + 12)), s32(r32(s + 16))}; float gone[3]; const float* moved = motion_place(s, at_, gone) ? gone : nullptr;
-    Seen c[4], o[4]; u32 xy[4]; int tall = h; float e[3]; for (int i = 0; i < 3; ++i) e[i] = motion_wanted() ? float((double(at_[i]) - s32(r32(CameraFine + i * 4))) / 1024) : float(p[i]);
+    Seen c[4], o[4]; u32 xy[4]; int tall = h; u32 bright = r16(s + 0x4a), op = 0x2c000000;        // 0x100 is full: its spare bits then ask for the plain texture
+    Shape2D shape{}, old{}; auto recall = [&] { shape.what = file ^ r16(s + 0x2e) << 1 | 1; if (!motion_wanted() || !motion_shape(s, shape, old) || !moved) old = shape; };      // as large, and turned, as a step ago
+    float e[3]; for (int i = 0; i < 3; ++i) e[i] = motion_wanted() ? float((double(at_[i]) - s32(r32(CameraFine + i * 4))) / 1024) : float(p[i]);
     if (!(how & 0x180)) {
         if (!(how & 0x10)) w = w * 7 / 4;
         const int lens = s16(r16(r32(View) + 12)), scale = (lens << 16) / int(z), pw = int(s64(w) * scale >> 16), ph = int(s64(h) * scale >> 16); if (pw < 1 || ph < 1) return true;
-        const Seen m = cam.at(e[0], e[1], e[2]), mo = motion_still(m, moved); tall = ph;
-        for (int i = 0; i < 4; ++i) { c[i] = {m.x + float(i & 1 ? w : -w) * lens, m.y + float(i & 2 ? h : -h) * lens, m.z}; o[i] = {mo.x + float(i & 1 ? w : -w) * lens, mo.y + float(i & 2 ? h : -h) * lens, mo.z}; xy[i] = packed(i & 1 ? mx + pw - 1 : mx - pw, i & 2 ? my + ph - 1 : my - ph); }
+        const Seen m = cam.at(e[0], e[1], e[2]), mo = motion_still(m, moved); tall = ph; for (int i = 0; i < 4; ++i) { shape.off[i][0] = float(i & 1 ? w : -w); shape.off[i][1] = float(i & 2 ? h : -h); shape.off[i][2] = 0; } recall();
+        for (int i = 0; i < 4; ++i) { c[i] = {m.x + float(i & 1 ? w : -w) * lens, m.y + float(i & 2 ? h : -h) * lens, m.z}; o[i] = {mo.x + old.off[i][0] * lens, mo.y + old.off[i][1] * lens, mo.z}; xy[i] = packed(i & 1 ? mx + pw - 1 : mx - pw, i & 2 ? my + ph - 1 : my - ph); }
     } else {
         s16 m[9] = {4096, 0, 0, 0, 4096, 0, 0, 0, 4096};
         if (how & 0x100) { cpu->gpr[29] -= 0x40; const u32 out = cpu->gpr[29] + 0x10; guest(RotMatrixZXY, s + 0x28, out); copy_out(m, out, sizeof m); cpu->gpr[29] += 0x40; }
+        for (int i = 0; i < 4; ++i) for (int k = 0; k < 3; ++k) shape.off[i][k] = (m[k * 3] * float(i & 1 ? w : -w) + m[k * 3 + 1] * float(i & 2 ? h : -h)) / 4096;
+        recall();
         for (int i = 0; i < 4; ++i) {
-            const int x = i & 1 ? w : -w, y = i & 2 ? h : -h; c[i] = cam.at(e[0] + (m[0] * float(x) + m[1] * float(y)) / 4096, e[1] + (m[3] * float(x) + m[4] * float(y)) / 4096, e[2] + (m[6] * float(x) + m[7] * float(y)) / 4096);
-            o[i] = motion_still(c[i], moved); xy[i] = pixel(c[i]);
+            const float *p_ = shape.off[i], *q = old.off[i]; c[i] = cam.at(e[0] + p_[0], e[1] + p_[1], e[2] + p_[2]);
+            o[i] = motion_still(cam.at(e[0] + q[0], e[1] + q[1], e[2] + q[2]), moved); xy[i] = pixel(c[i]);
         }
     }
-    u32 bright = r16(s + 0x4a), op = 0x2c000000;        // 0x100 is full: its spare bits then ask for the plain texture
     if (bright != 0x100) { const int near = int(z) - 0x20; if (near < 0) return true; if (near < 16) bright = bright * near >> 4; bright = bright * 3 >> 3; op = 0x2e000000; }
     const u32 colour = how & 8 ? (r8(s + 0x24) * bright >> 8 | (r8(s + 0x25) * bright & 0xffffff00) | (r8(s + 0x26) * bright >> 8) << 16) : bright | bright << 8 | bright << 16;
+    const u32 seen = bright == 0x100 && !(how & 8) ? 0x808080 : colour & 0xffffff, before = motion_wanted() ? motion_colour(s, seen) : seen, glow[4] = {before, before, before, before};
     u32 frame = r16(entry + 8); if (const int frames = r8(entry + 16)) frame += u32(s32(r32(at(0x800963d8, 0x8009675c))) % frames);
     const u32 page = t + 0x14 + r32(t + 0x14) + frame * 16; const int u = r8(page), v = r8(page + 1), u1 = (u + r16(entry + 12) - 1) & 255, high = r16(entry + 14), v1 = v + (high - 1 < tall ? high - 2 : high - 1);
     const u32 uv[4] = {u32(u | v << 8) | u32(r16(page + 12)) << 16, u32(u1 | v << 8) | u32(r16(page + 2) | ((how & 0x60) ^ 0x20)) << 16, u32(u + v1 * 256) & 0xffff, u32(u1 + v1 * 256) & 0xffff};
-    if (const u32 slot = place_in(slots, int(z), 0, 0x1000)) put(slot, {colour | op, xy[0], uv[0], xy[1], uv[1], xy[2], uv[2], xy[3], uv[3]}, {c, 4, rec::Effect | rec::Deep | rec::Small, o, -std::min({how & 0x180 ? 24 : std::max(w, h), int(z) / 3, 200})});
+    if (const u32 slot = place_in(slots, int(z), 0, 0x1000)) put(slot, {colour | op, xy[0], uv[0], xy[1], uv[1], xy[2], uv[2], xy[3], uv[3]}, {c, 4, rec::Effect | rec::Deep | rec::Small, o, -std::min({how & 0x180 ? 24 : std::max(w, h), int(z) / 3, 200}), glow});
     return true;
 }
 u32 sprites() {

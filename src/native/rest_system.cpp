@@ -700,7 +700,7 @@ void front_end_draw_models() {
     w32(MenuEye, 0); w32(MenuEye + 8, 0); w32(MenuEye + 4, 0xffe00000);
     for (u32 e = r32(MenuEntities); e; e = r32(e + 0x48)) {
         guest(entity_update, e); guest(update_script_bones, e); guest(update_animation, e); const u32 body = r32(e + BODY); if ((r32(e) & 0x380) != 0x80 || !body) continue;
-        guest(SetRotMatrix, MenuMatrix); w16(body + 0xb2, 0); w16(body + 0xb0, 0); guest(object_draw, e, body); motion_ready();      // no level camera here to say so
+        guest(SetRotMatrix, MenuMatrix); w16(body + 0xb2, 0); w16(body + 0xb0, 0); guest(object_draw, e, body);
     }
 }
 

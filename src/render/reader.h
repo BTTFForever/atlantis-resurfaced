@@ -36,6 +36,7 @@ public:
     bool show_depth = false;                            // the depth buffer itself: near is white, far is black
     bool moved = false;                                 // drawn once more, but the textures are already as they are after this step
     void fresh() { rank = 0; slides.clear(); out.new_depth(); }         // a picture begins, or is drawn once more
+    int drawn_at() const { return dy; }                 // the line of the store where the picture drawn last begins
     bool again = false;                                 // the lists come once more: only draw, the textures have been seen to
     bool exact = true;                                  // false: whole-pixel corners and flat textures, as on the console
 private:

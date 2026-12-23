@@ -8,6 +8,10 @@ namespace gfx {
 namespace {
 constexpr int Screen = 512;                             // left of this is the two screen buffers, right of it textures
 int s11(uint32_t v) { return int(v << 21) >> 21; }
+uint32_t between(uint32_t a, uint32_t b, float t) {     // two colours, each part by itself
+    if (a == b) return b;
+    uint32_t c = 0; for (int k = 0; k < 24; k += 8) { const int from = a >> k & 255, to = b >> k & 255; c |= uint32_t(from + int(std::lround(float(to - from) * t))) << k; } return c;
+}
 void set_limits(Vertex* v, int count) {
     uint32_t a = 255, b = 255, c = 0, d = 0; for (int i = 0; i < count; ++i) { a = std::min<uint32_t>(a, v[i].u); b = std::min<uint32_t>(b, v[i].v); c = std::max<uint32_t>(c, v[i].u); d = std::max<uint32_t>(d, v[i].v); }
     for (int i = 0; i < count; ++i) v[i].limits = a | b << 8 | std::min(c, 255u) << 16 | std::min(d, 255u) << 24;
@@ -73,12 +77,17 @@ void Reader::list(const uint32_t* w, size_t n) {
 
 void Reader::face(const rec::Face& f, const rec::Place* old) {
     if (f.count < 2 || f.count > 4) { ++unknown; return; }
+    if (f.flags & rec::Gone && (!old || blend >= 1)) return;
     const Map m = moves(f.flags & rec::Flat) ? map : Map{}; ++native; if (!(f.flags & rec::NoPage)) page = f.page;       // as a packet would have done, for what follows
     const uint32_t flags = (f.flags & rec::SeeThrough ? uint32_t(SeeThrough) : 0) | (page >> 5 & 3) << ModeShift | (f.flags & rec::Textured ? uint32_t(Textured) : 0) | (f.flags & rec::Raw ? uint32_t(Raw) : 0) | filter[f.flags & rec::Flat ? Flat : f.flags & rec::Effect ? Effects : World] << FilterShift; Vertex v[4];
     for (int i = 0; i < f.count; ++i) {
-        rec::FaceCorner c = f.c[i]; if (old && blend < 1) { c.x = old[i].x + (c.x - old[i].x) * blend; c.y = old[i].y + (c.y - old[i].y) * blend; c.z = old[i].z + (c.z - old[i].z) * blend; }
+        rec::FaceCorner c = f.c[i]; if (old && blend < 1) { c.x = old[i].x + (c.x - old[i].x) * blend; c.y = old[i].y + (c.y - old[i].y) * blend; c.z = old[i].z + (c.z - old[i].z) * blend; c.colour = between(old[i].colour, c.colour, blend); c.amount = old[i].amount + (c.amount - old[i].amount) * blend; }
         v[i] = {c.x * m.ax + (dx + m.bx) * c.z, c.y * m.ay + (dy + m.by) * c.z, c.z, c.colour, c.u, c.v, f.page | uint32_t(f.palette) << 16, flags, c.fog, c.amount};
         if (!exact) { if (c.z <= 0) return; v[i].x = std::round(c.x / c.z) * m.ax + m.bx + dx; v[i].y = std::round(c.y / c.z) * m.ay + m.by + dy; v[i].w = 1; }
+    }
+    if (f.flags & rec::OneSided && old && blend < 1) {  // turned away, or not turned to us yet
+        const auto wound = [&](const Vertex& a, const Vertex& b, const Vertex& c) { return double(a.x) * (double(b.y) * c.w - double(c.y) * b.w) - double(a.y) * (double(b.x) * c.w - double(c.x) * b.w) + double(a.w) * (double(b.x) * c.y - double(c.x) * b.y) < 0; };
+        const bool shows = (f.flags & rec::Wind) != 0; if (wound(v[0], v[1], v[2]) != shows && (f.count != 4 || wound(v[1], v[2], v[3]) == shows)) return;
     }
     if (f.flags & rec::Deep && depth && exact) {        // 1 / distance, as a number the card can carry over the whole shape. Where two lie in the same plane the one drawn later wins, by a hair
         float far = 1, near = 1e9f; for (int i = 0; i < f.count; ++i) { far = std::max(far, v[i].w); near = std::min(near, v[i].w); } const float hair = 1 + float(++rank) * 3e-7f;

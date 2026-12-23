@@ -1,5 +1,6 @@
 // The levels in a vehicle, translated exactly from the console's code: submarine, truck and flight. The names and layouts are in lv_ride.h.
 // Code of other parts is called with guest(), in the original's order: it sees the same memory at each call.
+#include "motion.h"
 #include "lv_ride.h"
 #include "maths.h"
 #include <algorithm>
@@ -282,6 +283,7 @@ struct Submarine {
     void crosshair() {
         const Spot aim(plus_vector(scaled(math::rotate_by_pitch_yaw(math::load_angles(body + ROLL), {0, 300, 0}), 1024), load_vector(CameraPlace))), seen;
         const u32 file = guest(find_file, 0x1000003); guest(world_to_screen, aim, seen, WorldView);
+        const Gliding here(1);                          // smooth motion: only ever one, so it always comes from where it was
         call(draw_sprite, WorldView, u32(half(seen) - 16), u32(half(seen + 2) + 1), 300, file, 0x5000053, 0, 0x199, 0x100, 0x80808080);
     }
     void aim_and_fire() {

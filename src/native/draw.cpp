@@ -12,7 +12,7 @@
 namespace atl {
 void live(rec::Type t, const void* data, size_t bytes); float view_side();   // live.cpp
 namespace {
-bool smooth = false, world_ready = false;              // faces are also placed where they were a step ago; the picture being made shows the world
+bool smooth = false;                                    // faces are also placed where they were a step ago
 bool memory_changed = false;                            // a saved state was loaded: the pictures are not what the renderer last saw
 std::vector<u32> words;                                 // one list, reused
 std::vector<rec::Face> faces;
@@ -85,7 +85,7 @@ void draw_ours(u32 a) {
         if (i->sort == lists::Item::Command) { words.push_back(0); words.push_back(i->words); words.insert(words.end(), i->word, i->word + i->words); continue; }
         const size_t first = faces.size(); if (i->sort == lists::Item::Face) faces.push_back(i->face);
         else item_faces(*i, faces);
-        for (size_t k = first; k < faces.size(); ++k) { faces[k].word = u32(words.size()); if (smooth) places.push_back(i->was); }
+        for (size_t k = first; k < faces.size(); ++k) { faces[k].word = u32(words.size()); if (smooth) { places.push_back(i->was); if (i->sort == lists::Item::Mesh) motion_model_colours(i->face.word, i->face.palette, faces[k], places.back()); } }
     }
     send();
 }
@@ -132,15 +132,15 @@ void set_width() {                                       // between pictures: is
     if (now.side != said.side || now.wide != said.wide) { said = now; emit(rec::Side, &said, sizeof said); }
     side = int(now.side + 0.999f);
 }
-bool drew_world = false; u32 last_step = 0;
+u32 last_step = 0;
 u32 flip() {                                            // everything of the picture just made is on its way
-    drew_world = world_ready; world_ready = false; const u32 v = wrapped(), step = r32(at(0x800963d8, 0x8009675c)); const rec::Step_ s{smooth && drew_world, step - last_step, at(30, 25)}; last_step = step; emit(rec::Step, &s, sizeof s); smooth = motion_wanted(); return v;
+    const u32 v = wrapped(), step = r32(at(0x800963d8, 0x8009675c)); const rec::Step_ s{smooth, step - last_step, at(30, 25)}; last_step = step; emit(rec::Step, &s, sizeof s); smooth = motion_wanted(); return v;
 }
 u32 put_display() { rec::Display_ d; copy_out(&d, arg(0), sizeof d); emit(rec::Display, &d, sizeof d); motion_shown(); ++picture; set_width(); return 0; }
 }
 
 static Was before(const rec::FaceCorner* c, u32 count, u32 kind, const Seen* was) {
-    Was w{}; for (u32 i = 0; i < count; ++i) { const Seen n{c[i].x, c[i].y, c[i].z}, s = was ? was[i] : kind & rec::Flat ? n : motion_still(n); w[i] = {s.x, s.y, s.z}; } return w;
+    Was w{}; for (u32 i = 0; i < count; ++i) { const Seen n{c[i].x, c[i].y, c[i].z}, s = was ? was[i] : kind & rec::Flat ? n : motion_still(n); w[i] = {s.x, s.y, s.z, c[i].colour, c[i].amount}; } return w;
 }
 bool hud_running = false;
 bool room() { return r32(Next) != 0; }
@@ -148,21 +148,26 @@ static Shape shape(const Exact& e) { Shape s{e.count, pin, e.kind, {}, {}, e.pus
 static void own(u32 place, lists::Item::Sort sort, u32 packet, const rec::Face& f, const Was& was, const u32* w = nullptr, u32 n = 0) {
     lists::Item i{sort}; i.pin = pin; i.packet = packet; i.face = f; i.was = was; i.words = u8(w ? std::min(n, lists::Item::Most) : n); if (w) std::copy(w, w + i.words, i.word); lists::add(place, std::move(i));
 }
-u32 put_face(const rec::Face& f, u32 slot, u32 tag, const Seen* was) { own(slot, lists::Item::Face, tag, f, smooth ? before(f.c, f.count, f.flags, was) : Was{}); return tag; }
+u32 put_face(const rec::Face& f, u32 slot, u32 tag, const Seen* was, const Tone* tone) {
+    Was w{}; if (smooth) { w = before(f.c, f.count, f.flags, was); if (tone) for (u32 i = 0; i < f.count; ++i) { w[i].colour = motion_glides(tone[i].colour, f.c[i].colour); w[i].amount = tone[i].amount; } }
+    own(slot, lists::Item::Face, tag, f, w); return tag;
+}
 void put_mesh(u32 slot, u32 packet, u32 n, const Exact& e) {
-    const Shape s = shape(e); rec::Face f{}; f.count = u16(e.count); f.flags = u16(s.kind); f.push = float(s.push); std::copy(s.c, s.c + 4, f.c); own(slot, lists::Item::Mesh, packet, f, s.was, nullptr, n);
-    w32(packet, n << 24);                               // the game asks whether it is drawn
+    const Shape s = shape(e); rec::Face f{}; f.count = u16(e.count); f.flags = u16(s.kind); f.push = float(s.push); std::copy(s.c, s.c + 4, f.c); f.word = motion_mesh(); f.palette = u16(e.nth); own(slot, lists::Item::Mesh, packet, f, s.was, nullptr, n);
+    if (!(e.kind & rec::Gone)) w32(packet, n << 24);    // the game asks whether it is drawn
 }
 void put(u32 slot, std::initializer_list<u32> packet, const Exact& e) {
     const Shape s = e.count ? shape(e) : Shape{}; const u32 p = r32(Next), n = u32(packet.size()); static std::vector<rec::Face> made; made.clear();
-    if (to_faces(packet.begin(), n, e.count ? &s : nullptr, made)) for (auto f = made.rbegin(); f != made.rend(); ++f) own(slot, lists::Item::Face, p, *f, !smooth ? Was{} : e.count ? s.was : before(f->c, f->count, f->flags, nullptr));      // the last one put is drawn first
+    if (to_faces(packet.begin(), n, e.count ? &s : nullptr, made)) for (auto f = made.rbegin(); f != made.rend(); ++f) {      // the last one put is drawn first
+        Was w{}; if (smooth) { w = before(f->c, f->count, f->flags, e.count && !(e.kind & rec::Flat) ? e.was : nullptr); if (f->flags & rec::Flat) motion_flat_face(*f, pin, w); if (e.glow) for (u32 i = 0; i < f->count; ++i) w[i].colour = motion_glides(e.glow[i], f->c[i].colour); }
+        own(slot, lists::Item::Face, p, *f, w);
+    }
     else own(slot, lists::Item::Command, p, {}, {}, packet.begin(), n);
 }
 void put_settings(u32 place, u32 packet) {
     const u32 n = r32(packet) >> 24; u32 w[lists::Item::Most]; for (u32 i = 0; i < std::min(n, lists::Item::Most); ++i) w[i] = r32(packet + 4 + i * 4);
     own(place, lists::Item::Command, packet, {}, {}, w, n);
 }
-void motion_ready() { world_ready = true; }
 int low_menu(int y) { return pin == rec::MenuLayer && y >= 200 ? pin | rec::PinBottom : pin; }
 void pass_on(rec::Type t, const void* p, size_t n) { emit(t, p, n); }
 

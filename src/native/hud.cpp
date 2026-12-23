@@ -3,6 +3,7 @@
 // wrap: they pin what is drawn to the picture's sides, or put something of ours in its place.
 #include "draw.h"
 #include "hud.h"
+#include "motion.h"
 #include "journal.h"
 #include "maths.h"
 
@@ -381,7 +382,7 @@ bool lesson_allows(s32 id) { const s32 only = byte(OnlyItem); return !only || (o
 u32 grey(s32 shade) { return u32(shade & 0xff) * 0x10101; }
 s32 item_menu(s32 n, bool choosing) {                   // the lines for one item, fading in and out; returns how many
     constexpr u32 LINE_BYTES = 12, WHEN_CHOSEN = 4, SHADE = 8; const s32 id = item_in(n); s32 count = 0, shade = 0xa0, y = 60; bool fading = false;
-    set_style(FrontView, 8, 8, 0xc0c0c0, OwnWidths | Centred | FromMiddle);
+    set_style(FrontView, 8, 8, 0xc0c0c0, OwnWidths | Centred | FromMiddle); const Gliding fades(MenuLines);
     if (lesson_allows(id)) for (u32 i = 0; i < 5; ++i) {
         const s32 now = half(MenuLines + i * LINE_BYTES + SHADE);
         if (bit(s32(item_flags(id)), i) && used_by_player(id)) { w8(Choices + u32(count++), i); if (now < 0xa0) shade = now; } else if (now > 16) fading = true;
@@ -405,7 +406,7 @@ bool stick(u32 axis, s32 direction) { return direction > 0 ? half(axis) > Pushed
 bool stick_centred(u32 axis) { return s16(magnitude(half(axis))) < Pushed; }
 
 s32 draw_ring(s32 at_rest) {                            // returns the slot of the item in front, if the ring stands still
-    s32 front = word(SlotNow), k = 0;
+    s32 front = word(SlotNow), k = 0; const Gliding turning(Icons);
     for (s32 i = 0; i < word(InLayer); ++i) {
         const u32 icon = Icons + u32(i) * ICON_BYTES; const s32 id = item_in(i + word(FirstSlot)); if (!in_ring(id)) continue;
         if (!used_by_player(id)) w16(icon + SEEN, 0x80);
@@ -671,6 +672,7 @@ s32 swing(u32 angle) { return cosine(angle) / 32; }
 
 void draw_row(u32 view, u32 away, s32 n) {
     const u32 r = row(n); if (word(r + OUT) >= 0x7f) return;
+    const Gliding here(r, true);
     const u32 layout = r32(Layout) + u32(n) * LAYOUT_BYTES, which = r8(r + NUMBER) * 2; const s32 slide = times(word(r + OUT), byte(r + AWAY_TO)), y = times(word(r + HEIGHT), 120) >> 10;
     s32 value = half(NumbersShown + which), x = (half(layout) * 5 >> 5) + 160 - slide; if (n == 4 && is_timed(weapon())) value = 0;
     const u32 colour = r32(layout + 12); u32 file = guest(find_file, r32(layout + 4)); const u32 picture = r32(r32(Layout) + u32(n) * LAYOUT_BYTES + 8), sort = picture & 0xff000000, steps = r32(Steps);

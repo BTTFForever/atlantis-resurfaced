@@ -6,6 +6,7 @@
 //   ATLANTIS_SCREEN, _WINDOW, _VSYNC, _VARIABLE_REFRESH, _HUD_SCALE, _MENU_SCALE, _HUD: instead of the lines in settings.ini (docs/RENDERER_PLAN.md)
 //   ATLANTIS_FRAME_RATE=60  instead of the "frame_rate" line: original (a picture for each of the game's steps), screen, or pictures a second. ATLANTIS_BLEND=0.5, for tests: this moment of each step;
 //   ATLANTIS_PACE_LOG=FILE  a line for each picture: when it was begun and handed over, the game's step, how far into it
+//   ATLANTIS_STEP_CHECK=DIR  measures what jumps between two steps (src/render/check.h, tools/jumps.py)
 //   ATLANTIS_ASPECT=16:9  instead of the "aspect" line in settings.ini (4:3, 16:9, 16:10, 21:9, auto; in %APPDATA%\\Atlantis or ATLANTIS_DATA)
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
@@ -21,6 +22,7 @@
 #include "journal.h"
 #include "../render/vulkan.h"
 #include "../render/pace.h"
+#include "../render/check.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -98,10 +100,16 @@ float frame_rate() { const std::string v = setting("frame_rate", "ATLANTIS_FRAME
 struct Smooth {
     gfx::Reader& reader; gfx::Vulkan& vk; std::vector<Job> held; gfx::Pace pace; rec::Rect areas[2]{}; bool shown = false, broken = false; float wanted = frame_rate(); double last = 0; unsigned long pictures = 0, steps = 0, held_up = 0; std::FILE* log = [] { const char* e = std::getenv("ATLANTIS_PACE_LOG"); return e ? std::fopen(e, "w") : nullptr; }();
     const float fixed = [] { const char* e = std::getenv("ATLANTIS_BLEND"); return e ? float(std::atof(e)) : -1.0f; }();
+    gfx::StepCheck check{std::getenv("ATLANTIS_STEP_CHECK")};
     bool on() const { return wanted != 0; }
     void draw(float blend, bool again) { reader.fresh(); reader.blend = blend; reader.again = again; for (const Job& j : held) reader.take(j.type, j.data.data(), j.data.size() * 4); reader.blend = 1; reader.again = false; }
     void flush() { draw(1, false); held.clear(); }
-    void present() { const rec::Rect& a = areas[0]; vk.picture({a.x, a.y, a.w, a.h}, false, true); ++pictures; }      // the buffer shown two pictures ago is the one drawn now
+    std::vector<Job> early; bool spoilt = false;         // drawn before the picture it belongs to began; that picture can't be drawn twice
+    void interrupt(bool collecting) {                   // something that isn't drawing: what came before it has to be drawn first
+        if (!held.empty()) { broken |= collecting; flush(); }
+        if (!early.empty()) { spoilt = true; held.swap(early); flush(); }
+    }
+    void present() { const rec::Rect& a = areas[areas[0].y / 256 != reader.drawn_at() / 256 && areas[1].y / 256 == reader.drawn_at() / 256]; vk.picture({a.x, a.y, a.w, a.h}, false, true); ++pictures; }      // the buffer shown two pictures ago is the one drawn now; not in the pause menu
     void display(const Job& j) { rec::Display_ d; std::memcpy(&d, j.data.data(), sizeof d); areas[0] = areas[1]; areas[1] = d.area; if (d.rgb24) areas[0] = areas[1] = {}; vk.quiet(shown); reader.take(j.type, j.data.data(), j.data.size() * 4); vk.quiet(false); shown = false; }
     bool ready() { std::lock_guard l(lock); return quit || steps_waiting > 0; }
     bool behind() { std::lock_guard l(lock); return steps_waiting > 1; }     // the game runs faster than it should
@@ -112,8 +120,16 @@ struct Smooth {
             if (left > 1 && timer && SetWaitableTimer(timer, &t, 0, nullptr, nullptr, false)) WaitForSingleObject(timer, 100); else std::this_thread::yield();
         }
     }
+    void measure(bool smooth) {                         // tests: the end of this step and its start
+        const int wide = int(640 * (512 + 2 * added) / 512 + 0.5f); std::vector<uint8_t> end, start; draw(1, false); present(); vk.grab(wide, 480, end);
+        if (smooth) { reader.moved = true; draw(0, true); present(); vk.grab(wide, 480, start); check.between.clear();
+            if (check.wants_between) for (float t : {0.25f, 0.5f, 0.75f}) { draw(t, true); present(); check.between.emplace_back(); vk.grab(wide, 480, check.between.back()); }
+            draw(1, true); present(); reader.moved = false; }
+        held.clear(); shown = true; check.step(steps, smooth, smooth ? start : end, std::move(end), wide, 480);
+    }
     void step(const Job& j) {
         rec::Step_ s; std::memcpy(&s, j.data.data(), sizeof s); ++steps;
+        if (check.on() && areas[0].w > 0 && areas[0].y != areas[1].y) { measure(s.smooth && !broken); return; }
         if (!s.smooth || broken || areas[0].w <= 0 || areas[0].y == areas[1].y) { pace.stop(); flush(); return; }
         if (fixed >= 0) { draw(1, false); reader.moved = true; draw(fixed, true); reader.moved = false; held.clear(); present(); shown = true; return; }
         pace.step(j.when, s.steps, s.rate); const bool waits = vsync() != gfx::NoWait && !variable(); const double refresh = 1000.0 / std::max(20.0f, screen_rate.load()); shown = true; bool whole = false;
@@ -156,11 +172,14 @@ void work() {
                 if (vsync() != s.sync || variable() != s.variable) vk->sync(s.sync = vsync(), s.variable = variable());
                 continue;
             }
-            // From one Display to the Step the lists of one picture come; whatever the game does after that belongs to the next.
+            // From one Display to the Step the lists of one picture come; whatever the game does after that belongs to the next. The pause menu draws its background
+            // that early: kept for the picture it belongs to, which needs it each time it is drawn.
             if (j.type == rec::Step) { smooth.step(j); collect = false; continue; }
-            if (j.type == rec::Display) { smooth.flush(); smooth.display(j); collect = smooth.on(); smooth.broken = false; }
-            else if (collect && (j.type == rec::List || j.type == rec::Faces || j.type == rec::Was || j.type == rec::Side)) { smooth.held.push_back(std::move(j)); continue; }
-            else { smooth.broken |= collect; smooth.flush(); reader.take(j.type, j.data.data(), j.data.size() * 4); }
+            const bool draws = j.type == rec::List || j.type == rec::Faces || j.type == rec::Was || j.type == rec::Side || j.type == rec::Kept;
+            if (j.type == rec::Display) { smooth.flush(); smooth.display(j); collect = smooth.on(); smooth.broken = smooth.spoilt; smooth.spoilt = false; smooth.held.swap(smooth.early); if (!collect) smooth.flush(); }
+            else if (collect && draws) { smooth.held.push_back(std::move(j)); continue; }
+            else if (smooth.on() && draws) { smooth.early.push_back(std::move(j)); continue; }
+            else { smooth.interrupt(collect); reader.take(j.type, j.data.data(), j.data.size() * 4); }
             if (j.type == rec::Display) { if (!tests.empty()) look(*vk); std::lock_guard l(lock); --waiting; room.notify_one(); }
         }
         const gfx::Stats& t = vk->stats(); std::fprintf(stderr, "[vulkan] %lu pictures, %lu shown, %lu triangles, %.3f ms waiting and %.2f ms of the graphics card a picture, %lu unknown packets, %lu problems; %lu polygons\n", t.pictures, t.shown, t.triangles,
@@ -257,7 +276,7 @@ void live(rec::Type t, const void* data, size_t bytes) {
     if (!tried) { tried = true; if (const char* d = std::getenv("ATLANTIS_LOOK")) tests = d; read_settings(); if (!place_panel()) { std::fprintf(stderr, "[vulkan] no game window to draw in\n"); failed = true; return; } worker = std::thread(work); std::atexit(stop); }
     if (panel && t == rec::Display) { mind_window(); follow_window(); }
     if (failed) return;
-    if (t == rec::Step && frame_rate() == 0) return;
+    static const bool checked = std::getenv("ATLANTIS_STEP_CHECK") != nullptr; if (t == rec::Step && frame_rate() == 0 && !checked) return;
     Job j{t, std::vector<uint32_t>((bytes + 3) / 4), clock_ms()}; std::memcpy(j.data.data(), data, bytes);
     std::unique_lock l(lock); if (t == rec::Display) { wait_answering(l, [] { return waiting < 3 || failed; }, 5000); ++waiting; }
     steps_waiting += t == rec::Step; jobs.push_back(std::move(j)); more.notify_one();
