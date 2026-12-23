@@ -57,7 +57,10 @@ along with the whole, within 8 units. Everything else jumps, so nothing new slid
 **Finding what still jumps:** `tools/jumps.sh OUT WHAT...` plays levels and menu screens and compares the start of each step with the end of the one before (`ATLANTIS_STEP_CHECK=DIR`, `src/render/check.h`). It
 prints a table and keeps the worst steps as pictures: end before, start, end.
 
-**Not done:** a third place for fast spinners (step 11), movies.
+With `ATLANTIS_CHECK_BETWEEN=1` the kept pictures show the end before, 25, 50, 75% and the end; `ATLANTIS_CHECK_FROM=S`, `ATLANTIS_CHECK_KEEP=N` choose them.
+
+**Not done:** a third place for fast spinners (step 11), movies. Things that turn 60 to 80 degrees a step exist in most levels, 120 in level 6 (the last two columns of `ATLANTIS_MOTION_LOG`: most degrees, mesh):
+their corners go straight, so they are a little smaller half way. Shiny surfaces shaded by palette still change in 16 steps.
 
 ## Short answer
 - The game does all its moving first and all its drawing after, once per step. Movement is fixed per step, not scaled by time.

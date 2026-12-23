@@ -32,7 +32,7 @@ struct Place { s32 at[3]; float moved; u32 picture; float gone[3]; bool good; in
 std::unordered_map<Key, Known, Hash> known; std::unordered_map<Key, u32, Hash> counted; std::unordered_map<u32, Place> places; std::unordered_set<u32> waving;
 u32 picture = 8, owner = 0; bool world = false, cut = true; Matrix over; float shift[3]; float way = 0, angle = 0; u32 steps = 0;
 Key last{}; Past half;                                              // for things drawn only every second step
-std::FILE* file = nullptr; bool seen = false; u32 repeats = 0, jumps = 0, fresh = 0, jumped = 0, met = 0; float furthest = 0, off = 0;
+std::FILE* file = nullptr; bool seen = false; u32 repeats = 0, jumps = 0, fresh = 0, jumped = 0, met = 0; float furthest = 0, off = 0, fastest = 0; u32 fast_mesh = 0;      // fastest: most degrees anything turned in this step
 
 Matrix from_game(u32 a) { Matrix m; for (int i = 0; i < 9; ++i) m.m[i / 3][i % 3] = s16(r16(a + i * 2)) / 4096.0f; return m; }
 Matrix mending(const Matrix& rounded, const double* right) {
@@ -141,7 +141,7 @@ const Past* motion_past(u32 mesh, const Camera& cam, s32 frame) {
         if (far <= most && (world || owner == SkyOwner || stays_near(half.cam, cam, k, next))) {
             next.moved = far; result = &half;
             if (age == 1) {
-                Matrix before = k.turned; const bool again = starts_again(k, next.turned, before); next.step = times(next.turned, inverse(before)); next.speed = degrees(next.step);
+                Matrix before = k.turned; const bool again = starts_again(k, next.turned, before); next.step = times(next.turned, inverse(before)); next.speed = degrees(next.step); if (file && next.speed > fastest) { fastest = next.speed; fast_mesh = mesh; }
                 next.steady = again ? k.steady : next.speed > 0.5f && degrees(times(next.step, inverse(k.step))) < std::max(1.5f, 0.3f * k.speed) ? k.steady + 1 : 0;
                 if (again) { ++repeats; const Matrix seen_ = world ? times(was.turned, before) : before; std::memcpy(half.cam.m, seen_.m, sizeof seen_.m); }
             }
@@ -231,9 +231,9 @@ bool motion_place(u32 thing, const s32* at, float* moved, int left) {
 void motion_shown() {
     if (file) {
         static const auto start = std::chrono::steady_clock::now(); const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-        std::fprintf(file, "%.2f %u %u %d %.1f %.2f %x %u %u %u %.1f %.3f %u\n", ms, r32(Refreshes), r32(Steps), int(seen), way, angle, jumps, met, fresh, jumped, furthest, off, repeats); std::fflush(file);
+        std::fprintf(file, "%.2f %u %u %d %.1f %.2f %x %u %u %u %.1f %.3f %u %.1f %x\n", ms, r32(Refreshes), r32(Steps), int(seen), way, angle, jumps, met, fresh, jumped, furthest, off, repeats, fastest, fast_mesh); std::fflush(file);
     }
-    flat_counted.clear(); item = nullptr; gliding = 0; seen = false; repeats = jumps = fresh = jumped = met = 0; furthest = off = 0; counted.clear(); world = false; owner = 0;
+    flat_counted.clear(); item = nullptr; gliding = 0; seen = false; repeats = jumps = fresh = jumped = met = 0; furthest = off = fastest = 0; counted.clear(); world = false; owner = 0;
     if (++picture % 256 == 0) { std::erase_if(known, [](auto& e) { return picture - e.second.picture > 8; }); std::erase_if(places, [](auto& e) { return picture - e.second.picture > 8; }); if (waving.size() > 4096) waving.clear();
         const auto old = [](auto& e) { return picture - e.second.picture > 8; }; std::erase_if(coloured, old); std::erase_if(shaped, old); std::erase_if(flat, old); std::erase_if(triangles, old); last_triangles = nullptr; }
 }
