@@ -15,7 +15,7 @@
 
 namespace atl {
 namespace {
-constexpr u32 Refreshes = at(0x80091ce4, 0x80092054), Steps = at(0x800963d8, 0x8009675c), Rotation = at(0x80096b60, 0x80096ee0), SkyRotation = Rotation + 0x88, CameraFine = at(0x80096c50, 0x80096fd0), CameraWhole = at(0x80096c60, 0x80096fe0), Root = at(0x80099694, 0x80099a14), LevelData = at(0x800967a4, 0x80096b24);
+constexpr u32 Refreshes = at(0x80091ce4, 0x80092054), Steps = at(0x800963d8, 0x8009675c), Rotation = at(0x80096b60, 0x80096ee0), CameraFine = at(0x80096c50, 0x80096fd0), CameraWhole = at(0x80096c60, 0x80096fe0), Root = at(0x80099694, 0x80099a14), LevelData = at(0x800967a4, 0x80096b24);
 struct Matrix { float m[3][3]; };
 Matrix times(const Matrix& a, const Matrix& b) { Matrix r{}; for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) for (int k = 0; k < 3; ++k) r.m[i][j] += a.m[i][k] * b.m[k][j]; return r; }
 void turn(const Matrix& a, const float* v, float* to) { for (int i = 0; i < 3; ++i) to[i] = a.m[i][0] * v[0] + a.m[i][1] * v[1] + a.m[i][2] * v[2]; }
@@ -24,7 +24,7 @@ Matrix inverse(const Matrix& a) {
     for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) { const int a1 = (j + 1) % 3, a2 = (j + 2) % 3, b1 = (i + 1) % 3, b2 = (i + 2) % 3; r.m[i][j] = (m[a1][b1] * m[a2][b2] - m[a1][b2] * m[a2][b1]) * k; }
     return r;
 }
-Matrix rough{}, mend{}, mend_sky{};                                 // the camera's direction as the game rounded it, and what turns that into the exact one
+Matrix rough{}, mend{};                                 // the camera's direction as the game rounded it, and what turns that into the exact one
 struct Eye { Matrix turned, back; double at[3]; u32 picture; } now{}, was{};     // the camera; back: from the eye to the world
 struct Key { u32 owner, mesh, nth; bool operator==(const Key&) const = default; };
 struct Hash { size_t operator()(const Key& k) const { return (size_t(k.owner) * 0x9e3779b1u ^ k.mesh) * 31 + k.nth; } };
@@ -88,7 +88,20 @@ Seen motion_still(const Seen& p, const float* moved) {
 
 static const FinePlace* exact_place = nullptr;
 void motion_exact(const FinePlace* p) { exact_place = motion_wanted() ? p : nullptr; }
-void motion_fine_turn(Camera& c, bool sky) { if (world && motion_wanted()) mended(sky ? mend_sky : mend, c); }
+void motion_fine_turn(Camera& c) { if (world && motion_wanted()) mended(mend, c); }
+static bool near_to(const float* a, const float* b) { return std::fabs(a[0] - b[0]) < 3.5f && std::fabs(a[1] - b[1]) < 3.5f && std::fabs(a[2] - b[2]) < 3.5f; }
+static double sky_up = 0; void motion_sky(double up) { sky_up = up; }
+void motion_fine_sky(Camera& c) {                       // it goes along with the camera, so it only turns; and it turns as the level does
+    if (!world || !motion_wanted()) return;
+    const float up[3] = {0, 0, float(sky_up)}; float t[3]; turn(rough, up, t); if (near_to(t, c.t)) std::copy(t, t + 3, c.t); motion_fine_turn(c);
+}
+bool motion_fine_still(const double* turned, const double* place, FinePlace& to) {
+    if (!world || !motion_wanted()) return false;
+    const float d[3] = {float(place[0] - now.at[0]), float(place[1] - now.at[1]), float(place[2] - now.at[2])}; float t[3]; turn(rough, d, t);
+    const float rounded[3] = {float(s32(cpu->gte_ctrl[5])), float(s32(cpu->gte_ctrl[6])), float(s32(cpu->gte_ctrl[7]))}; if (!near_to(t, rounded)) return false;
+    for (int i = 0; i < 3; ++i) { to.t[i] = t[i]; for (int j = 0; j < 3; ++j) { to.m[i * 3 + j] = 0; for (int k = 0; k < 3; ++k) to.m[i * 3 + j] += rough.m[i][k] * turned[k * 3 + j]; } }
+    return true;
+}
 static void place_finely(Camera& c) {
     if (exact_place) { for (int i = 0; i < 9; ++i) c.m[i / 3][i % 3] = float(exact_place->m[i]); for (int i = 0; i < 3; ++i) c.t[i] = float(exact_place->t[i]); return; }
     if (!world || !motion_wanted() || owner == SkyOwner) return;
@@ -245,7 +258,7 @@ void add_motion() {
 namespace atl::to {
 u32 build_view_matrices() {
     camera::build_view(); const u32 v = 0; if (!motion_wanted() && !file) return v;
-    was = now; now.picture = picture; rough = from_game(Rotation); mend = mending(rough, camera::exact.view); mend_sky = mending(from_game(SkyRotation), camera::exact.sky); now.turned = times(mend, rough);
+    was = now; now.picture = picture; rough = from_game(Rotation); mend = mending(rough, camera::exact.view); now.turned = times(mend, rough);
     for (int i = 0; i < 3; ++i) now.at[i] = s32(r32(CameraFine + i * 4)) / 1024.0;
     now.back = inverse(now.turned); over = times(was.turned, now.back); float d[3]; for (int i = 0; i < 3; ++i) d[i] = float(now.at[i] - was.at[i]); turn(was.turned, d, shift);
     // After a cut the camera may well go on fast: then the next step is no cut again.

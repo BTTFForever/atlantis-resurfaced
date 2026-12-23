@@ -16,7 +16,10 @@ u32 motion_object(u32 owner);                           // the game draws this c
 void motion_fine(Camera& c);                            // the game places the camera and things on whole units, which trembles between steps: this mesh's exact place
 struct FinePlace { double m[9], t[3]; };                 // rows first; as the camera sees it, 1.0 and whole units
 void motion_exact(const FinePlace* p);                  // the next meshes are drawn with this place, which the game rounded; null: no more
-void motion_fine_turn(Camera& c, bool sky = false);      // only the camera's exact direction
+void motion_fine_turn(Camera& c);                        // only the camera's exact direction
+void motion_sky(double up);                              // the next sky's height above the eye, in units: the game takes whole ones, and a sky is so small that one is several pixels
+void motion_fine_sky(Camera& c);                         // the exact place of that sky
+bool motion_fine_still(const double* turned, const double* place, FinePlace& to);        // for motion_exact: an object that stands still in the level, turned (rows first, 1.0) at this place (whole units). The maths unit has its rounded place
 void motion_fine_world(Camera& c);                      // the same for points given from the camera's section (trails, weather)
 const Past* motion_past(u32 mesh, const Camera& now, s32 frame = 0);   // null: new, or it jumped
 void motion_corners(u32 mesh, std::vector<s16>* corners, std::vector<u32>& colours);      // of the mesh just asked about, for the next step; takes them

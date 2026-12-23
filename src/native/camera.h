@@ -27,7 +27,7 @@ enum Mode : s32 {
 void set_mode(s32 mode, u32 eye, u32 look, s32 steps, u32 view_angle);  // steps 0: also puts the camera there now
 void jump_to(u32 eye, u32 look);
 void snap_current();
-struct Exact { double view[9], sky[9]; };               // rows first, 1.0: what build_view rounded to whole steps of 4096 to a turn, which shows as small jumps when the camera turns slowly
+struct Exact { double view[9]; };               // rows first, 1.0: what build_view rounded to whole steps of 4096 to a turn, which shows as small jumps when the camera turns slowly
 extern Exact exact;
 void build_view();                                      // build_view_matrices, 80041278 / 80041438. Its hook belongs to motion.cpp, which can call this instead of original()
 }

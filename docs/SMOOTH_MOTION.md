@@ -25,7 +25,7 @@ Camera on foot: up to 60 units and 5 degrees a step; truck 240 units; glider 144
 - **No history:** taken as standing still in the world. Trails flow: each piece starts where the one behind it is.
 - **In-between pictures come first, the exact one last.** The game moves its textures at the end of its lists, so all pictures of a step use the same ones.
 - **Exact places.** The game draws with camera and objects rounded to whole units, which trembles visibly once motion is smooth. With smooth motion on, sections, characters,
-  shadows, sprites, trails and weather use the game's own finer numbers. Bones and props keep up to one unit of rounding.
+  shadows, sprites, trails and weather use the game's own finer numbers. Objects that stand still in a level have an exact place too (`motion_fine_still`), unless they always face the camera or are made of several animated parts.
 - **Clock:** the game should be 0.12 of a step ahead. Too late: 15% of the error is taken back a step; too early: 5%. It never passes the game's last step.
 
 **Tests.** `atlantis_replay -t T`; `ATLANTIS_BLEND=T` in the game; `ATLANTIS_PACE_LOG`, `ATLANTIS_MOTION_LOG`. The start of a step against the end of the one before, eight levels,
@@ -295,7 +295,9 @@ Smooth motion moved evenly between the game's steps, but the steps themselves ar
 over, places in whole units. Seen as characters that twitch while standing and a camera that turns in jerks. Now:
 
 - Bones: `fine_pose` keeps an unrounded pose beside the game's; it follows the disc's coarse steps by gliding, never more than one step behind.
-- Camera: the exact direction is worked out again (`look_along_exactly`) and everything is drawn with it (`motion_fine_turn`), sky included.
+- Camera: the exact direction is worked out again (`look_along_exactly`) and everything is drawn with it (`motion_fine_turn`).
+- Sky: turns exactly as the level does, and its height above the eye is no longer in whole units (`motion_fine_sky`). A sky is small and near, so one unit is several pixels:
+  before, its place was off by 1.5 pixels more or less from step to step, at most 9, in a picture 1080 high.
 - Scrolling textures: slid in the shader (`Reader::find_slides`). Not the radio's static, which jumps 10 of 64 lines a step: it flickers as on the console.
 - Trails: start from the shape the piece behind had in the last picture.
 

@@ -6,6 +6,7 @@
 #include "calls.h"
 #include "collision.h"
 #include "maths.h"
+#include "motion.h"
 #include <algorithm>
 
 namespace atl::world {
@@ -292,10 +293,13 @@ void static_object(u32 object, u32 number, u32 through) {
     to::draw_state_defaults(); w32(NOW_WINDOW, through); const u32 flags = r16(object + OBJECT_FLAGS), model = r16(object + MODEL);
     if (!(flags & OneMesh)) { to::MulRotMatrix(turned); to::model_draw_animated_standalone(r32(NOW_FILE), model, turned, 0xffffffff); return; }
     const u32 data = r32(NOW_DATA), mesh = data + r32(data + 0x28) + model * 0x28, how = r32(mesh + 4); shift(seen);
+    FinePlace fine; double own[9]; const double at_[3] = {double(s32(r32(object + PLACE))), double(s32(r32(object + PLACE + 4))), double(s32(r32(object + PLACE + 8)))}; for (u32 i = 0; i < 9; ++i) own[i] = h16(turned + i * 2) / 4096.0;
+    const bool exact = !(how & 0x100) && motion_fine_still(own, at_, fine);      // not one that keeps facing the camera
     if (how & 0x100) rotation(FacingRotation);          // keeps facing the camera
     for (u32 c = 0; c < 6; c += 2) { short_vector(r16(turned + c), r16(turned + c + 6), r16(turned + c + 12)); run(TurnRest); for (u32 i = 0; i < 3; ++i) w16(turned + c + i * 6, cpu->gte_data[9 + i]); }
     rotation(turned); if (how & 0x10) to::set_light_matrix(turned, ViewRotation);
-    to::mesh_draw(mesh, object, model, flags & OwnPicture ? ~number : 0);
+    if (exact) motion_exact(&fine);
+    to::mesh_draw(mesh, object, model, flags & OwnPicture ? ~number : 0); motion_exact(nullptr);
 }
 u32 draw_static_objects() {
     const u32 map = r32(MAP); if (!map) return 0;
@@ -455,11 +459,12 @@ u32 world_setup_zones(u32 a0) {
 void worlds_clear() { for (u32 i = 0; i < MOST_WORLDS; ++i) w32(WORLDS + i * WORLD_BYTES, 0); }
 void sky_draw_all() {
     const u32 file = r32(WORLDS), data = file ? r32(file + FILE_DATA) : 0; if (s32(data) >= 0 || !r32(NextWord)) return;
-    to::draw_state_defaults(); w32(NOW_FILE, file); w32(NOW_DATA, data); w32(SkySlot, r16(r32(View) + 0x18) - 3u);
+    to::draw_state_defaults(); w32(NOW_FILE, file); w32(NOW_DATA, data); w32(SkySlot, r16(r32(world::View) + 0x18) - 3u);
     for (u32 i = 0; s32(i) < s32(r32(SkyWindowCount)); ++i) {
         const u32 sky = SkyWindows + i * 0x18; const Window w = window(sky); if (w.r < w.l || w.b < w.t || !clip(w, s32(r32(SkySlot)))) continue;
         const Frame f(0x20); const u32 up = f.a, seen = f.a + 16; w32(SkySlot, r32(SkySlot) - 1); const u32 height = r32(sky + 0x14);
         w32(up, 0); w32(up + 4, 0); w32(up + 8, height ? (height - u32(s32(r32(EyeFine + 8)) >> 10)) / 24 : 0);       // it moves a little against the camera's height
+        motion_sky(height ? (height - s32(r32(EyeFine + 8)) / 1024.0) / 24 : 0);
         to::ApplyMatrixLV(ViewRotation, up, seen); shift(seen); guest(set_rotation, ViewRotation);
         const u32 mesh = data + r32(data + 0x28) + r16(sky + 0x0c) * 0x28u;
         if (const u32 model = r32(mesh + 0x0c)) { draw_sky_model(model); w32(SkySlot, r32(SkySlot) - 4); }

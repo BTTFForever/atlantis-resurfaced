@@ -20,7 +20,7 @@ u32 packed(int x, int y) { return u32(x & 0xffff) | u32(y) << 16; }
 
 // Sky: strips of shaded triangles, behind everything else.
 u32 strips(u32 v, const Past* past) {
-    Camera cam; motion_fine_turn(cam, true); const u32 lists = r32(r32(View) + 0x44) + r32(SkySlot) * 4;
+    Camera cam; motion_fine_sky(cam); const u32 lists = r32(r32(View) + 0x44) + r32(SkySlot) * 4;
     auto see = [&](u32 w) { return cam.see(s32(w << 21) >> 23, s32(w << 10) >> 22, s32(w) >> 22); };
     auto old = [&](u32 w, const Seen& s) { return past ? past->cam.see(s32(w << 21) >> 23, s32(w << 10) >> 22, s32(w) >> 22) : s; };
     for (u32 w; (w = r32(v)) != 0xffffffff;) {
@@ -37,7 +37,7 @@ u32 strips(u32 v, const Past* past) {
     return v;
 }
 Past sky; const Past* sky_past(u32 mesh, const Camera& cam) { const u32 o = motion_object(SkyOwner); const Past* p = motion_past(mesh, cam); motion_object(o); if (!p) return nullptr; sky = *p; return &sky; }
-u32 sky_strips() { const u32 v = arg(0); return draw([&] { Camera cam; motion_fine_turn(cam, true); strips(v, sky_past(v, cam)); }); }
+u32 sky_strips() { const u32 v = arg(0); return draw([&] { Camera cam; motion_fine_sky(cam); strips(v, sky_past(v, cam)); }); }
 
 // Trails: a ribbon behind a moving thing, fading with age.
 void trail(u32 node) {
@@ -181,7 +181,7 @@ void weather_draw(u32 a0) {
 u32 sky_draw_mesh(u32 a0) {
     const u32 table = a0 + 12 + r32(a0 + 12);
     return draw([&] {
-        Camera cam; motion_fine_turn(cam, true); const Past* past = sky_past(table, cam);
+        Camera cam; motion_fine_sky(cam); const Past* past = sky_past(table, cam);
         for (u32 a = table; a < table + 0x100; a += 4) if (const u32 part = a + r32(a); part != a) {
             Seen c[4], o[4]; for (int i = 0; i < 4; ++i) { const u32 xy = r32(part + 4 + i * 4), z = r32(part); const auto from = [&](const Camera& eye) { return eye.see(s16(xy), s16(xy >> 16), i < 2 ? s16(z) : s16(z >> 16)); }; c[i] = from(cam); o[i] = past ? from(past->cam) : c[i]; }
             if (!(off_screen(c, 4) && off_screen(o, 4))) strips(part + 20, past);

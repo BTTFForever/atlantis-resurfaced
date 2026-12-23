@@ -619,7 +619,6 @@ void build_view() {
     store_matrix(SKY_TURN, transpose(look_along({to.x, to.y, add(to.z, -300 * 1024)})));       // the sky's middle is lower
     double turned[9]; look_along_exactly(to.x, to.y, to.z, turned);
     for (int i = 0; i < 9; ++i) { double v = 0; for (int k = 0; k < 3; ++k) v += turned[i % 3 * 3 + k] * screen.m[k * 3 + i / 3] / 4096.0; exact.view[i] = v; }
-    look_along_exactly(to.x, to.y, to.z - 300 * 1024.0, turned); for (int i = 0; i < 9; ++i) exact.sky[i] = turned[i % 3 * 3 + i / 3];
     set_rotation(all); const Vector o = load_vector(SECTION_ORIGIN), e = load_vector(EYE);
     store_vector(VIEW_OFFSET, transform(all, Angles{s16(difference(o.x, e.x >> 10)), s16(difference(o.y, e.y >> 10)), s16(difference(o.z, e.z >> 10))}));
 }
