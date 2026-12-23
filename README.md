@@ -27,7 +27,7 @@ Taken in ReSurfaced, widescreen, with anti-aliasing. The game's art belongs to i
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases) and unzip it anywhere.
-2. Start `Atlantis.exe`. With **your own** game disc in a CD or DVD drive it makes a copy to play from (a few minutes, once; scratches are often no problem). Or choose a disc image: `.chd`, `.cue`/`.bin`, `.img` or `.iso` (an `.iso` lacks part of the speech and film sound).
+2. Start `Atlantis.exe`. With **your own** game disc in a CD or DVD drive it makes a copy to play from (a few minutes, once; scratches are often no problem), or plays straight from the disc. Or choose a disc image: `.chd`, `.cue`/`.bin`, `.img` or `.iso` (an `.iso` lacks part of the speech and film sound).
 
 It tells the releases apart by itself, and later starts go straight into the game. You need a graphics card with Vulkan 1.3 and a
 current driver. Saves and settings are kept in `%APPDATA%\Atlantis`.
@@ -46,11 +46,11 @@ Everything is set in the game's own menus, under **Options**, in the main menu a
 **Controls**
 - Any controller through SDL3, or the keyboard, bound to what the player does rather than to console buttons, with separate
   bindings for walking, driving, flying and the menus. Button prompts follow the controller in use.
-- Dead zone, camera speed and inversion, vibration.
+- Dead zone, camera speed and inversion, vibration as it was or stronger; the DualSense's light bar and triggers.
 
 **Sound and game**
 - Music, effects, speech and movies played by our own code, clean or as the console sounded, with a slider of its own for speech.
-- Much faster loading. Opening logos and movies can be skipped.
+- Sound follows Windows' output device. Much faster loading. Opening logos and movies can be skipped.
 - **Extras**: the cheats as switches, every level, concept art, models, movies, and what the developers left on the disc.
 - Saves are ordinary memory card images, so they can be exchanged with the original game.
 
@@ -74,7 +74,7 @@ one PC (Windows 11, NVIDIA). Please report problems with `log.txt`, and after a 
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). The download includes SDL 3 (zlib licence) and the GCC and mingw-w64 runtime libraries; their
+GPL-3.0, see [LICENSE](LICENSE). The download includes SDL 3 (zlib licence), liblzma, zlib and Zstandard, and the GCC and mingw-w64 runtime libraries; their
 licences are in its `licenses` folder.
 
 ## Credits

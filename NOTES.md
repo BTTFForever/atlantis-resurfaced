@@ -79,6 +79,8 @@ Developer leftovers in the data (docs/JOURNAL.md): three unused creatures, the s
 - Discs (2026-12-23): `cd.cpp` copies the first track of a CD through Windows' raw reads, no administrator needed: first all that reads well, jumping ahead at scratches, then backwards from behind each
   scratch, then single sectors slowly. The author's scratched Australian disc: 145,484 of 145,491 sectors, all the same as the good Europe image, 7 missing (speech and films), 9 minutes; tried one after
   the other a single bad sector took 25 seconds. Damage in XADATA.STR (sector 16483 on) only touches speech and films: silence as long as what was there, so films keep their time.
+- Playing from the disc (`cd::Reader`, choice "D:\" in disc.txt): the game's two files go to memory by a thread that waits while speech or a film needs the drive; without that a film got 3 pictures in 26 seconds.
+  A scratched sector is empty after the drive gives up, and not tried again.
 - `.chd` (`chd.cpp`, version 5, lzma, zlib, zstd; not FLAC, which only the sound track uses): every sector the same as the .bin. `.iso`: films whole; of each sound sector 16 of 18 groups, known by their
   pattern, the rest is worked out from both sides (`XaSound::bridge`). If an .iso has no sound at all, films run silently at their right speed. `tools/disc_check.cpp` compares two images.
 - A disc image as the only argument is played and remembered (for game launchers such as Quiver).

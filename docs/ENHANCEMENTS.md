@@ -46,8 +46,8 @@ reused, code is not (licences). Status here: **Done**, **Part**, **Planned** (al
 |---|---|---|
 | Native sound driver and mixer | Done | docs/SOUND.md |
 | SDL3 output, less delay | Done | |
-| Audio latency Normal or Low | Planned | |
-| Follows the Windows output device | New | |
+| Audio latency Normal or Low | Done | Options, Sound; how much it gains depends on the device |
+| Follows the Windows output device | Done | |
 | Volume sliders in the pause menu | Done | with one for speech |
 
 ## Game, menus and saves
@@ -58,10 +58,10 @@ reused, code is not (licences). Status here: **Done**, **Part**, **Planned** (al
 | Cheats as separate switches, never saved | Done | Options, Extras |
 | Hidden developer menus and switches | Done | Options, Extras; also three unused creatures |
 | Safer saves | Done | Memory card images, written whole or not at all |
-| Quit Game with "Are you sure?" | New | |
+| Quit Game with "Are you sure?" | Done | Main menu |
 | Movies can be skipped, Back works in the pause menu | Part | Every movie skips at once. Opening logos: X skips one, Start skips all (Space or Enter, Escape) |
-| Loading screens Original or at least 2 seconds | Part | Loading is already much faster; the setting is new |
-| No display sleep while playing | New | |
+| Loading screens Fast or at least 2 seconds | Done | Fast by default |
+| No display sleep while playing | Done | Until nothing has been pressed for 10 minutes |
 | Bug fixes in the original game | As found | |
 | Up to 8 cars, track editor, championships | No | |
 

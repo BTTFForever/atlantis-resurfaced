@@ -11,7 +11,8 @@ Playing
 1. Unzip this folder anywhere. Atlantis.exe is the whole program.
 2. Start Atlantis.exe. "Copy my game disc" makes a copy of the disc in your drive, once: a few minutes and 330 MB, after
    that the disc is not needed. Scratched places are tried again at the end; what can't be read is mostly a word of speech
-   or a moment of a film. Or choose a disc image.
+   or a moment of a film.
+   "Play from the disc" copies nothing; the disc stays in the drive. Or choose a disc image.
 3. Later starts go straight into the game. To choose another image: Atlantis.exe --choose
    An image is read while you play, so leave it where it is.
 
