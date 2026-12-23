@@ -5,13 +5,9 @@ set -e; cd "$(dirname "$0")/../.."; . tools/env.sh
 v=$(sed -n 's/.*ATLANTIS_VERSION "\(.*\)".*/\1/p' src/shell/version.h); name=Atlantis_ReSurfaced-v$v-windows-x86_64; o=dist/$name; sym=dist/symbols-v$v
 [ -n "$v" ] || { echo "no version"; exit 1; }
 [ ! -e "$o" ] && [ ! -e "$o.zip" ] || { echo "$o or its zip is there already: move it away first"; exit 1; }
-cmake -S src/shell -B build/pc -G Ninja > /dev/null; cmake --build build/pc -j 6 | tail -1
-cmake -S src/shell -B eu/build/pc -G Ninja -DEUROPE=ON > /dev/null; cmake --build eu/build/pc -j 6 | tail -1
-bash tools/start_build.sh
-mkdir -p "$o/usa" "$o/europe" "$o/licenses" "$sym"
-cp build/start/Atlantis.exe "$o/"; cp build/pc/Atlantis.exe "$o/usa/"; cp eu/build/pc/Atlantis-Europe.exe "$o/europe/"
-cp build/pc/Atlantis.exe "$sym/Atlantis-USA.exe"; cp eu/build/pc/Atlantis-Europe.exe "$sym/"
-strip "$o/usa/Atlantis.exe" "$o/europe/Atlantis-Europe.exe"
+python tools/build.py
+mkdir -p "$o/licenses" "$sym"
+cp build/pc/Atlantis.exe "$o/"; cp build/pc/Atlantis.exe "$sym/"; strip "$o/Atlantis.exe"
 sed "s/@VERSION@/$v/" tools/release/windows-readme.txt > "$o/README.txt"; cp tools/release/third-party-notices.txt "$o/THIRD-PARTY-NOTICES.txt"; [ ! -f LICENSE ] || cp LICENSE "$o/LICENSE.txt"
 l=/c/msys64/mingw64/share/licenses
 cp $l/SDL3/LICENSE.txt "$o/licenses/SDL3.txt"; cp $l/gcc-libs/COPYING.RUNTIME "$o/licenses/GCC-runtime-exception.txt" 2>/dev/null || cp $l/libgcc/COPYING.RUNTIME "$o/licenses/GCC-runtime-exception.txt"

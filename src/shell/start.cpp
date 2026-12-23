@@ -1,13 +1,13 @@
-// Atlantis.exe: starts the game from the player's own disc, USA or Europe.
+// Atlantis: ReSurfaced. Starts the game from the player's own disc, USA or Europe: the code of both is in this one program (CMakeLists.txt builds it twice).
 // First run: asks for the disc image (.cue, .bin, .img, .iso). It is recognised by the game program on it, not by the whole
-// image, so a copy from a worn disc still counts if its program is intact. Then the matching program is started:
-//   usa\Atlantis.exe   or   europe\Atlantis-Europe.exe   with --disc <image>
+// image, so a copy from a worn disc still counts if its program is intact.
+// The choice is kept in %APPDATA%\Atlantis\disc.txt, messages go to log.txt beside it, the time before that to log-before.txt.
 // Saves are in %APPDATA%\Atlantis\saves. Cards in a "saves" folder beside this program are copied there once, if there are none yet.
-// The window's icon is made from the disc once, icon.ico beside the choice: it is the game's art, so our programs come without it.
-// Its messages go to log.txt beside the choice, the time before that to log-before.txt.
-// The choice is kept in %APPDATA%\Atlantis\disc.txt.   --choose  ask again   <image>  play this one from now on   --check <image>  only report (exit 0 usa, 1 europe, 2 no)
+// The window's icon is made from the disc once, icon.ico beside the choice: it is the game's art, so our program comes without it.
+//   --choose  ask again   <image>  play this one from now on   --check <image>  only report (exit 0 USA, 1 Europe, 2 no)
 //   --icon <image> <program>...  puts the game's icon, made from the disc, into these programs (not itself while it runs)
-// For tests: ATLANTIS_DATA = folder used instead of %APPDATA%\Atlantis; everything after "--" goes to the game.
+//   --disc <image>  play this one, remember nothing, messages to where they go already   --memcard-dir <folder>  the card files
+//   Tests: --hidden-window, --control-port N (control.cpp); ATLANTIS_TEST_PORT=N is both. ATLANTIS_DATA: folder used instead of %APPDATA%\Atlantis
 #ifndef UNICODE
 #define UNICODE
 #endif
@@ -26,13 +26,16 @@
 #include <vector>
 #include <algorithm>
 #include "icon.h"
+#include "options.h"
+namespace shell_usa { int play(); } namespace shell_eu { int play(); }
+program::Options program::options;
 namespace fs = std::filesystem;
 
 static const wchar_t TITLE[] = L"Atlantis: ReSurfaced";
-struct Release { const wchar_t *name, *program; const char *boot, *sha1; uint32_t letters, colours; };     // where GFXFILE.BIN has the golden letters
+struct Release { const wchar_t *name; int (*play)(); const char *boot, *sha1; uint32_t letters, colours; };     // where GFXFILE.BIN has the golden letters
 static const Release RELEASES[] = {
-    {L"USA", L"usa\\Atlantis.exe", "SCUS_946.36", "2624afb5283fe42dd6a651401532d0a36dadb7b4", 0x1c97c28, 0x1c989fc},
-    {L"Europe", L"europe\\Atlantis-Europe.exe", "SCES_035.33", "c857f7dcf60e3c49f4850231ac4c6dc516dd67de", 0x1c6e428, 0x1c6f1fc},
+    {L"USA", shell_usa::play, "SCUS_946.36", "2624afb5283fe42dd6a651401532d0a36dadb7b4", 0x1c97c28, 0x1c989fc},
+    {L"Europe", shell_eu::play, "SCES_035.33", "c857f7dcf60e3c49f4850231ac4c6dc516dd67de", 0x1c6e428, 0x1c6f1fc},
 };
 
 // The data track of an image, as 2048-byte sectors.
@@ -137,45 +140,44 @@ static int icons(const fs::path &disc, wchar_t **programs, int count) {
     return 0;
 }
 
-static std::wstring extra;                              // test arguments for the game
+static std::string utf8(const fs::path &p) { const auto s = p.u8string(); return std::string(s.begin(), s.end()); }
 static int start(const Release &r, const fs::path &disc, const fs::path &here, const fs::path &folder) {
-    fs::path exe = here / r.program; std::error_code e;
-    if (!fs::exists(exe, e)) { MessageBoxW(nullptr, (std::wstring(L"The ") + r.name + L" part of the game is missing:\n" + exe.wstring()).c_str(), TITLE, MB_ICONERROR); return 3; }
-    std::wstring line = L"\"" + exe.wstring() + L"\" --disc \"" + disc.wstring() + L"\"" + extra;
-    fs::create_directories(folder, e); fs::rename(folder / L"log.txt", folder / L"log-before.txt", e);
+    std::error_code e; fs::create_directories(folder, e); fs::rename(folder / L"log.txt", folder / L"log-before.txt", e);
+    if (_wfreopen((folder / L"log.txt").c_str(), L"w", stderr)) std::setvbuf(stderr, nullptr, _IONBF, 0);
     for (const wchar_t *c : {L"card1.mcd", L"card2.mcd"}) if (fs::exists(here / L"saves" / c, e) && !fs::exists(folder / L"saves" / c, e)) { fs::create_directories(folder / L"saves", e); fs::copy_file(here / L"saves" / c, folder / L"saves" / c, e); }
-    if (!fs::exists(folder / L"icon.ico", e)) if (const Picture letter = letter_on(disc); !letter.bgra.empty()) { const Bytes b = icon_file(letter); std::ofstream(folder / L"icon.ico", std::ios::binary).write(reinterpret_cast<const char *>(b.data()), std::streamsize(b.size())); }     // for the game's window
-    SECURITY_ATTRIBUTES sa = {sizeof sa, nullptr, TRUE}; HANDLE log = CreateFileW((folder / L"log.txt").c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &sa, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    STARTUPINFOW si = {}; si.cb = sizeof si; PROCESS_INFORMATION pi; const bool logged = log != INVALID_HANDLE_VALUE;
-    if (logged) { si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = si.hStdError = log; }
-    const BOOL started = CreateProcessW(exe.c_str(), &line[0], nullptr, nullptr, logged, CREATE_NO_WINDOW, nullptr, exe.parent_path().c_str(), &si, &pi); if (logged) CloseHandle(log);
-    if (!started) {
-        MessageBoxW(nullptr, L"The game could not be started.", TITLE, MB_ICONERROR); return 3; }
-    AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return 0;
+    if (!fs::exists(folder / L"icon.ico", e)) if (const Picture letter = letter_on(disc); !letter.bgra.empty()) { const Bytes b = icon_file(letter); std::ofstream(folder / L"icon.ico", std::ios::binary).write(reinterpret_cast<const char *>(b.data()), std::streamsize(b.size())); }
+    program::options.disc = utf8(disc); return r.play();
 }
 
-int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR all, int) {
-    int n; wchar_t **v = CommandLineToArgvW(GetCommandLineW(), &n); std::wstring why, tail = all;
-    if (size_t at = tail.find(L"-- "); at != tail.npos && (!at || tail[at - 1] == L' ')) extra = tail.substr(at + 2);
+int main(int, char **) {
+    int n; wchar_t **v = CommandLineToArgvW(GetCommandLineW(), &n); std::wstring why; program::Options &o = program::options;
     if (n > 2 && !wcscmp(v[1], L"--check")) { const Release *r = recognise(v[2], why); return r ? int(r - RELEASES) : 2; }
     if (n > 1 && !wcscmp(v[1], L"--icon")) return n > 3 ? icons(v[2], v + 3, n - 3) : 2;
-    wchar_t self[32768]; GetModuleFileNameW(nullptr, self, 32768); fs::path here = fs::path(self).parent_path(), keep;
-    PWSTR ap = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &ap))) keep = fs::path(ap) / L"Atlantis" / L"disc.txt";
-    if (const wchar_t *t = _wgetenv(L"ATLANTIS_DATA")) keep = fs::path(t) / L"disc.txt";
-    CoTaskMemFree(ap); fs::path disc; std::error_code e;
-    if (!(n > 1 && !wcscmp(v[1], L"--choose"))) { std::ifstream f(keep, std::ios::binary); std::string s((std::istreambuf_iterator<char>(f)), {}); if (!s.empty()) disc = fs::u8path(s); }
-    if (n == 2 && v[1][0] != L'-') {                        // a disc image alone, as a game launcher may give it
-        fs::path given = fs::absolute(v[1], e);
-        if (const Release *r = recognise(given, why)) { fs::create_directories(keep.parent_path(), e); std::ofstream(keep, std::ios::binary) << given.u8string(); return start(*r, given, here, keep.parent_path()); }
-        MessageBoxW(nullptr, why.c_str(), TITLE, MB_ICONINFORMATION); disc.clear();
+    wchar_t self[32768]; GetModuleFileNameW(nullptr, self, 32768); const fs::path here = fs::path(self).parent_path(); fs::path folder, given, only; bool ask = false;
+    PWSTR ap = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &ap))) folder = fs::path(ap) / L"Atlantis"; CoTaskMemFree(ap);
+    if (const wchar_t *t = _wgetenv(L"ATLANTIS_DATA")) folder = t;
+    if (const wchar_t *t = _wgetenv(L"ATLANTIS_TEST_PORT")) { o.hidden = true; o.control_port = _wtoi(t); }
+    for (int i = 1; i < n; ++i) {
+        const auto is = [&](const wchar_t *name) { return !wcscmp(v[i], name); }; const auto next = [&] { return i + 1 < n ? v[++i] : L""; };
+        if (is(L"--choose")) ask = true; else if (is(L"--disc")) only = next(); else if (is(L"--memcard-dir")) o.cards = utf8(next()); else if (is(L"--hidden-window")) o.hidden = true;
+        else if (is(L"--control-port")) o.control_port = _wtoi(next()); else if (v[i][0] != L'-') given = v[i];
     }
-    if (!disc.empty() && fs::exists(disc, e)) if (const Release *r = recognise(disc, why)) return start(*r, disc, here, keep.parent_path());
+    o.data = utf8(folder); if (o.cards.empty()) o.cards = o.data + "\\saves";
+    const auto tell = [&](UINT how) { if (o.hidden) { std::fprintf(stderr, "[start] %ls\n", why.c_str()); return int(IDCANCEL); } return MessageBoxW(nullptr, why.c_str(), TITLE, how | MB_ICONINFORMATION); };
+    if (!only.empty()) { const Release *r = recognise(only, why); if (!r) { tell(MB_OK); return 2; } o.disc = utf8(only); return r->play(); }
+
+    const fs::path keep = folder / L"disc.txt"; fs::path disc; std::error_code e;
+    const auto remember = [&] { fs::create_directories(folder, e); std::ofstream(keep, std::ios::binary) << utf8(disc); };
+    if (!ask) { std::ifstream f(keep, std::ios::binary); std::string s((std::istreambuf_iterator<char>(f)), {}); if (!s.empty()) disc = fs::path(std::u8string(s.begin(), s.end())); }
+    if (!given.empty()) {                                   // a disc image alone, as a game launcher may give it
+        disc = fs::absolute(given, e); if (const Release *r = recognise(disc, why)) { remember(); return start(*r, disc, here, folder); }
+        tell(MB_OK); disc.clear();
+    }
+    if (!disc.empty() && fs::exists(disc, e)) if (const Release *r = recognise(disc, why)) return start(*r, disc, here, folder);
+    if (o.hidden) return 2;                                 // nobody to ask
     for (;;) {
         disc = choose(); if (disc.empty()) return 0;
-        if (const Release *r = recognise(disc, why)) {
-            fs::create_directories(keep.parent_path(), e); std::ofstream(keep, std::ios::binary) << disc.u8string();
-            return start(*r, disc, here, keep.parent_path());
-        }
-        if (MessageBoxW(nullptr, why.c_str(), TITLE, MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return 0;
+        if (const Release *r = recognise(disc, why)) { remember(); return start(*r, disc, here, folder); }
+        if (tell(MB_RETRYCANCEL) != IDRETRY) return 0;
     }
 }

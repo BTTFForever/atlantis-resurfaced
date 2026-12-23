@@ -8,7 +8,7 @@ A .iso has no speech and movies in it; dump your disc as .cue/.bin to have them.
 
 Playing
 -------
-1. Unzip this folder anywhere and keep the files together.
+1. Unzip this folder anywhere. Atlantis.exe is the whole program.
 2. Start Atlantis.exe and choose your disc image. It tells which release it is.
 3. Later starts go straight into the game. To choose another image: Atlantis.exe --choose
    The image is read while you play, so leave it where it is.
@@ -20,6 +20,8 @@ Everything can be changed in the game: Options, in the main menu and in the paus
 Space or A skips one opening logo, Esc or Start skips them all.
 
 Requirements: Windows 10 (version 1903 or later) or 11, 64-bit; a graphics card with Vulkan 1.3 and a current driver.
+
+Coming from 0.1.0: your saves and settings are kept. The old "usa" and "europe" folders are not needed any more.
 
 Files
 -----

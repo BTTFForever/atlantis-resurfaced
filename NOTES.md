@@ -66,7 +66,7 @@ Developer leftovers in the data (docs/JOURNAL.md): three unused creatures, the s
 - Function map and stages: `docs/FUNCTIONS.md`, `docs/functions.tsv`, PLAN.md. Level code blocks are listed there.
 - Tests on Europe: `tools/gamerun.py --eu`. Europe's addresses: unlock 0x80096A50, health 0x80096AE2, lives 0x80096AE0, no-damage
   0x80095A23, level 0x800992D6.
-- `start/main.cpp` is the player's Atlantis.exe: asks for the disc once, tells USA from Europe by the program's SHA-1, starts that game.
+- One program since 0.2.0. `src/shell/start.cpp` asks for the disc once, tells USA from Europe by the program's SHA-1, starts that game.
 - Europe tested like USA (2026-12-22): 14 of 14 levels load, 13 of 13 respond to control, opening seconds only. The Level Selector leaves
   the "current level" at 2 in both regions; the loaded code block (USA 0x800963E4) tells which level is running.
 
@@ -76,7 +76,7 @@ Developer leftovers in the data (docs/JOURNAL.md): three unused creatures, the s
 - Saves are in `%APPDATA%\Atlantis\saves`; cards in a `saves` folder beside Atlantis.exe are copied there once, when there are none yet.
 - Something native code asks for that does not exist prints `[game] MISSING ...` once and does nothing.
 - The programs treat text as UTF-8 (src/shell/program.manifest), so any Windows user name and folder works. Needs Windows 10 1903.
-- A game program started by itself hands over to the start program; a disc image as the only argument is played and remembered (for game launchers such as Quiver).
+- A disc image as the only argument is played and remembered (for game launchers such as Quiver).
 
 ## Native code (2026-12-22)
 `src/native/` holds one source for both regions; `at(USA, Europe)` picks the address. How it was checked while the original could still run beside it:
@@ -135,11 +135,10 @@ Developer leftovers in the data (docs/JOURNAL.md): three unused creatures, the s
   screen the user remembers was not found by name in the program's text, so its likeness to Atlantis is not confirmed.
 
 ## Name and icon (2026-12-23)
-- The port is called **Atlantis: ReSurfaced** (window title in `src/shell/main.cpp`, `TITLE` in `start/main.cpp`). Folders, settings and program files keep the name Atlantis. The page for cheats,
+- The port is called **Atlantis: ReSurfaced** (window title in `src/shell/main.cpp`, `TITLE` in `src/shell/start.cpp`). Folders, settings and program files keep the name Atlantis. The page for cheats,
   developer options and leftovers is called **Extras** (docs/JOURNAL.md, after its first name).
 - The icon is the golden Atlantean "A" of the game's own lettering: texture 0x5004000 of file 0x1000087, 32 x 32, 16 colours. It is game art, so it is never in the repository: `Atlantis.exe --icon DISC PROGRAM...` makes it
-  from the disc (`start/icon.h`; 256 down to 16 points) and puts it into the programs; `tools/game_folder.sh` does that. A download comes without it: the start program makes icon.ico from the disc for the window.
-- `tools/start_build.sh` builds the start program.
+  from the disc (`src/shell/icon.h`; 256 down to 16 points) and puts it into the program; `tools/game_folder.sh` does that. A download comes without it: the program makes icon.ico from the disc for the window.
 - `Block(NN)` as last argument of `add()`: a function of code block NN. Several blocks may have different functions at one address; native.cpp keeps them in a chain and runs the one whose block is loaded.
 - The user chose the stair-step look for every size of the icon (no blending, no smoothing), 2026-12-23.
 - (Then) measuring what was left: `ATLANTIS_COUNT=FILE` counts the console functions that still run; `tools/still_original.py FILE...` names them. Old saved states carry Sony's running pad and sound drivers, so only a fresh start gives a fair count.

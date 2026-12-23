@@ -5,22 +5,19 @@ MSYS2 with the mingw64 packages gcc, cmake, ninja, SDL3 (static), vulkan-headers
 Run everything from the repository's folder, in Git Bash or MSYS2:
 
     . tools/env.sh
-    cmake -S src/shell -B build/pc -G Ninja && cmake --build build/pc -j 6                      # USA
-    cmake -S src/shell -B eu/build/pc -G Ninja -DEUROPE=ON && cmake --build eu/build/pc -j 6    # Europe
-    bash tools/start_build.sh                                                                   # the start program
+    cmake -S src/shell -B build/pc -G Ninja && cmake --build build/pc -j 6
+    bash tools/game_folder.sh build/game        # as a player has it, with the icon
 
-`python tools/build.py [usa] [eu] [start]` does the same, one build at a time however many copies of the project ask.
-    bash tools/game_folder.sh build/game                                                        # all three together
+`python tools/build.py` does the first line, one build at a time however many copies of the project ask.
 
 Your own disc images go in `disc/` (USA) and `eu/disc/` (Europe), as .cue with its .bin files. They are only needed for tests and for the
-icon `game_folder.sh` puts into the programs. They are never committed.
+icon `game_folder.sh` puts into the program. They are never committed.
 
 ## How the program is put together
 | Folder | What |
 |---|---|
-| `start/` | `Atlantis.exe`: asks for the disc once, tells the release, starts the matching game program |
-| `src/shell/` | the program around the game: memory, clock, disc, cards, window, crash reports, the tests' door |
-| `src/native/` | the game's own functions, one source for both releases; `at(USA, Europe)` picks an address |
+| `src/shell/` | the program around the game: `start.cpp` asks for the disc once and picks the release; memory, clock, disc, cards, window, crash reports, the tests' door |
+| `src/native/` | the game's own functions, one source for both releases; `at(USA, Europe)` picks an address. Compiled twice into the one program: the namespaces `atl`, `shell` and `snd` become `atl_usa`, `atl_eu` and so on |
 | `src/render/` | the Vulkan renderer |
 | `src/media/` | movies, sound banks and the music player; know nothing of the game |
 

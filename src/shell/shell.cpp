@@ -19,7 +19,7 @@ static constexpr const char Program[] = "SCUS_946.36"; static constexpr uint32_t
 #endif
 
 namespace shell {
-Options options; bool in_a_hurry = false;
+bool in_a_hurry = false;
 alignas(16) uint8_t memory[MemoryBytes], fast_memory[FastBytes]; uint16_t pictures[1024 * 512]; Registers registers;
 static Disc player_disc;
 Disc& disc() { return player_disc; }

@@ -70,13 +70,13 @@ def main():
     a = argparse.ArgumentParser(); a.add_argument("out"); a.add_argument("steps", nargs="+")
     a.add_argument("--build", default="build/pc"); a.add_argument("--port", type=int, default=4471)
     a.add_argument("--secs", type=float, default=60); a.add_argument("--exe", default="Atlantis.exe")
-    a.add_argument("--eu", action="store_true", help="the Europe game: eu/build/pc, eu/disc, its own addresses")
+    a.add_argument("--eu", action="store_true", help="the Europe game: eu/disc, its own addresses")
     a.add_argument("--direct", action="store_true", help="our own controls with a virtual controller: pad:, keep:, press:, key:. Without it the game gets button presses directly")
     a.add_argument("--dualsense", action="store_true", help="with --direct: the controller says it is one")
     a.add_argument("--state", help="earlier OUT_DIR to take save states from")
     a.add_argument("--arg", action="append", default=[]); a.add_argument("--disc", help="another .cue"); o = a.parse_args(); discs = "disc"; o.port += int(os.environ.get("ATLANTIS_PORT_ADD", 0))      # several copies of the project testing at once
     if o.eu:
-        global HEALTH; HEALTH = 0x80096AE2; CHEAT.update(EU); o.build = "eu/build/pc" if o.build == "build/pc" else o.build; o.exe, discs = "Atlantis-Europe.exe", "eu/disc"
+        global HEALTH; HEALTH = 0x80096AE2; CHEAT.update(EU); discs = "eu/disc"; old = "Atlantis-Europe.exe"; o.exe = old if os.path.exists(os.path.join(o.build, old)) else o.exe      # old: up to 0.1.0 a program of its own
     if not os.path.isdir(discs): discs = "../port/" + discs     # a second working copy beside the first
     out = os.path.abspath(o.out); os.makedirs(os.path.join(out, "cards"), exist_ok=True)
     for q in glob.glob(os.path.join(o.state, "cards", "*.atst")) if o.state else []: shutil.copy(q, os.path.join(out, "cards"))

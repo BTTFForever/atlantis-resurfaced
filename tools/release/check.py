@@ -2,7 +2,7 @@
 Folders of the computer it was built on, an icon (the game's art), saves, discs, or a file nobody expects."""
 import getpass, os, re, struct, sys
 o = sys.argv[1]; bad = []
-wanted = {"Atlantis.exe", "usa/Atlantis.exe", "europe/Atlantis-Europe.exe", "README.txt", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"}
+wanted = {"Atlantis.exe", "README.txt", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt"}
 have = {os.path.relpath(os.path.join(d, f), o).replace(os.sep, "/") for d, _, fs in os.walk(o) for f in fs}
 bad += [f"missing {f}" for f in wanted - have]; bad += [f"not expected: {f}" for f in have - wanted if not f.startswith("licenses/")]
 for f in sorted(have):

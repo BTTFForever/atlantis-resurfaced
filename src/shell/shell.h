@@ -3,9 +3,10 @@
 #include <cstdint>
 #include <string>
 #include "machine.h"
+#include "options.h"
 namespace shell {
-struct Options { std::string disc, cards, data; bool hidden = false; int control_port = 0; };
-extern Options options;
+using program::options;
+int play();                                             // one region's game, from opening the window to its end
 bool open_disc(std::string& why);                       // finds the game program on it and puts it into memory
 void run();                                             // the game; never comes back
 [[noreturn]] void fail(const std::string& what);
