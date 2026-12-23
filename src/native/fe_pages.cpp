@@ -47,7 +47,7 @@ constexpr u32 Plain80 = 0xff808080, Dim = 0xff404040, Unscaled = 0x100;
 
 void picture(u32 file, u32 id, int x, int y, int distance = Near) { call(draw_sprite_2d, View, u32(x), u32(y + Low), u32(distance), file, id, 0, Unscaled, Unscaled, Plain80); }
 void model(u32 file, u32 id, int distance = Background, int x = 256, int y = 120) {
-    const bool before = backdrop; if (distance != Near) backdrop = backdrop_drawn = true; call(icon_draw_model, View, u32(x), u32(y + Low), u32(distance), file, id, Dim, 0); backdrop = before; }
+    if (distance != Near) menu_page = true; call(icon_draw_model, View, u32(x), u32(y + Low), u32(distance), file, id, Dim, 0); }
 void moving_model(u32 file, u32 move, u32 frame, u32 parts, int x, int y) { call(icon_draw_animated, View, u32(x), u32(y), Figure, file, move, frame, Dim, parts); }     // the only one with the real height
 
 // The words of text_print: the top byte says what a word means. Colours are blue, green, red; 0x80 is the letter's own brightness.
@@ -105,6 +105,7 @@ void two_buttons(u32 cross) { button(255, 186, Cross, cross); button(380, 186, T
 void doors_draw() {
     int shake = 0; if (word(DoorState) == DoorsShaking) { shake = std::min(word(ShakeSize), 5); if (!(r32(Shake) & 2)) shake = -shake; }
     if (word(DoorState) == DoorsOpen) return;
+    doors_shut = word(DoorState) != DoorsShaking && word(Gap) <= 0;
     const Gliding here(1);                              // smooth motion: also while they shake
     const int y = shake + 120, gap = word(Gap); const u32 file = r32(ButtonFile);
     model(file, 0x2000210, Door, 256, gap * 3 / 2 + y); model(file, 0x200021d, Door, 128 - gap, y - gap); model(file, 0x200021e, Door, 384 + gap, y - gap);
@@ -215,7 +216,7 @@ void leave_question_draw() {
     constexpr int Lower = Low; font_small();            // Europe has it lower still
     line(ViewMiddle, 76 + Lower, 0x80c0c0, 0x2d8); line(ViewMiddle, 94 + Lower, 0x80c0c0, 0x2d9); line(ViewMiddle, 130 + Lower, Grey, 0x2da); line(ViewMiddle, 148 + Lower, Grey, 0x2db);
 }
-void whole_strip() { const Backdrop also; for (int i = 0; i < 8; ++i) picture(r32(LevelListFile), r32(WholeStrip + u32(i) * 4), i * 64, 172, Strip); }      // a band over the full width
+void whole_strip() { for (int i = 0; i < 8; ++i) picture(r32(LevelListFile), r32(WholeStrip + u32(i) * 4), i * 64, 172, Strip); }      // a band over the full width
 bool is_open(s32 level) { return to::level_reached(u32(level)) != 0; }
 void level_pieces(u32 number) {                         // the movie pieces found in this level
     auto piece = [](int i, int right = 0, u32 other = 0) { const u32 p = Pieces + u32(i) * PIECE_BYTES; picture(r32(LevelListFile), other ? other : r32(p + PIECE_PICTURE), word(p + PIECE_X) + right, word(p + PIECE_Y), Strip); };
@@ -271,9 +272,9 @@ void personnel_draw() {                                 // one full picture
     model(r32(PersonnelFile), r32(People + r32(part == 1 ? Shown : Item) * PERSON_BYTES));
 }
 constexpr int ArrowsY = at(195, 203);                   // Europe has them lower still
-void side_arrows(u32 file, bool left, bool right, bool at_sides = false) {
-    if (left) { const Pinned there(at_sides ? int(rec::PinLeft) : pin); picture(file, 0x500013d, 20, ArrowsY); }
-    if (right) { const Pinned there(at_sides ? int(rec::PinRight) : pin); picture(file, 0x500013e, 464, ArrowsY); }
+void side_arrows(u32 file, bool left, bool right) {
+    if (left) picture(file, 0x500013d, 20, ArrowsY);
+    if (right) picture(file, 0x500013e, 464, ArrowsY);
 }
 void concept_art_draw() {
     const u32 file = r32(ArtFile); const s32 now = word(Shown); model(file, r32(Art + u32(now) * ART_BYTES + ART_MODEL));
@@ -292,11 +293,9 @@ void number_movement(u32 file) {
 }
 void model_viewer_draw() {
     const s32 now = word(Viewed); const u32 file = r32(ViewerFile), viewed = ViewedModels + u32(now) * VIEWED_BYTES;
-    // Ours: the only page with a real room round it. A wide picture shows more of it; behind the doors its sides turn into those of the other pages.
-    const bool wide = sides_filled() && view_side() > 0; if (wide) { world_drawn = true; sides_as = word(DoorState) == DoorsOpen ? 0 : 1 - float(std::clamp<s32>(word(Gap), 0, 150)) / 150; }
-    side_arrows(file, now > 0, r32(viewed + VIEWED_BYTES + VIEWED_FILE) != 0, wide);
-    font_small(); if (lost_creatures) { write(ViewMiddle, 205, 0x40d0d0, OnStack(lost_creature[now].name)); const Pinned there(wide ? int(rec::PinLeft) : pin); write(20, 38, 0xc0c0c0, OnStack("]^ MOVE"), OwnWidths); } else write(ViewMiddle, 205, 0x40d0d0, to::text_get(r32(viewed + VIEWED_NAME)));
-    { const Pinned there(wide ? int(rec::PinLeft) : pin); line(20, 22, 0xc0c0c0, 0x2d6, OwnWidths); } { const Pinned there(wide ? int(rec::PinRight) : pin); line(416, 22, 0xc0c0c0, 0x2d7, OwnWidths); }
+    side_arrows(file, now > 0, r32(viewed + VIEWED_BYTES + VIEWED_FILE) != 0);
+    font_small(); if (lost_creatures) { write(ViewMiddle, 205, 0x40d0d0, OnStack(lost_creature[now].name)); write(20, 38, 0xc0c0c0, OnStack("]^ MOVE"), OwnWidths); } else write(ViewMiddle, 205, 0x40d0d0, to::text_get(r32(viewed + VIEWED_NAME)));
+    line(20, 22, 0xc0c0c0, 0x2d6, OwnWidths); line(416, 22, 0xc0c0c0, 0x2d7, OwnWidths);
     number_movement(r32(ViewedFile)); s32 frame = word(ViewedFrame) + 1; if (frame >= word(ViewedFrames)) frame = 1; w32(ViewedFrame, u32(frame));       // the drawing moves it on
     const s32 y = word(viewed + VIEWED_Y);
     to::icon_setup_camera(28); to::icon_set_position(0, 256, r32(viewed + VIEWED_DISTANCE)); moving_model(r32(ViewedFile), 0x3000040, u32(frame), r32(ViewedParts), 256, at(y, y * 256 / 240)); to::icon_set_position(0, 0, 256);

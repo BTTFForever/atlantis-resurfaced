@@ -62,6 +62,9 @@ bool starts_again(const Known& k, const Matrix& now_, Matrix& before) {
 u32 gliding = 0, gliding_nth = 0; bool in_order = false;        // see Gliding
 bool stays_near(const Camera& a, const Camera& b, const Known& k, Known& next) {
     if (a.t[2] < 1 || b.t[2] < 1) return true;
+    // The rings behind the book on the main menu are copies of one model. A ring that came near starts again far away; for one picture it is missing, and the other one takes its number.
+    const float deeper = std::max(a.t[2], b.t[2]) / std::min(a.t[2], b.t[2]);
+    if (!gliding && (deeper > 2 || (deeper > 1.25f && degrees(times(next.turned, inverse(k.turned))) > 60))) return false;
     next.dx = b.t[0] * b.h / b.t[2] + b.ox - a.t[0] * a.h / a.t[2] - a.ox; next.dy = b.t[1] * b.h / b.t[2] + b.oy - a.t[1] * a.h / a.t[2] - a.oy; next.twice = true;
     return std::hypot(next.dx, next.dy) <= (gliding ? 200 : !k.twice ? 48 : next.dx * k.dx + next.dy * k.dy > 0 ? 3 * std::hypot(k.dx, k.dy) + 40 : 40);
 }

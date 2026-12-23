@@ -52,6 +52,9 @@ in a picture: by order. It starts from its earlier place only if it was drawn in
 when it had been there for one picture only (the start of a slide). `Gliding` in the code marks what always slides: HUD rows, the item menu, the backpack ring, the crosshair, the doors of the menu (48 units). Every letter must move
 along with the whole, within 8 units. Everything else jumps, so nothing new slides in from another thing's place.
 
+**The rings behind the main menu's book** are two copies of one model that come nearer and start again. The restart was once blended, so the rings shrank for a moment: a model on the page that comes
+much nearer or goes much further in one step, or a little and turns far, is now taken for another one (`stays_near` in motion.cpp).
+
 **Meant to jump, left alone:** flip-book pictures, the radio's static, typed text, counters, the white flash and blinking after a hit, explosions that end at once, page and selection changes, camera cuts.
 
 **Finding what still jumps:** `tools/jumps.sh OUT WHAT...` plays levels and menu screens and compares the start of each step with the end of the one before (`ATLANTIS_STEP_CHECK=DIR`, `src/render/check.h`). It

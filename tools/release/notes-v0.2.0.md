@@ -9,7 +9,7 @@
 - **Smooth motion** for much that still moved in steps: the menus and the pause menu, fades, the HUD, lights and colours, reflections.
 - **Controllers**: *Strong* vibration, triggers that steer the truck's and digger's speed part of the way, and for the DualSense a light bar that shows health and mood and triggers with resistance. The Steam Controller no longer moves the mouse while you play. All on a new page, Options, Controller, Feedback.
 - **Sound** follows Windows when you change the output device, and **Audio Delay: Low** shortens the wait on hardware that allows it.
-- **Quit Game** on the main menu, menu pages that fill a wide window, a choice for the length of loading screens, and a screen that stays on while you play.
+- **Quit Game** on the main menu, a carved Atlantean **doorway** round the menus instead of black bars in any window shape (*Menu Border*), a choice for the length of loading screens, and a screen that stays on while you play.
 
 ## Changed underneath
 

@@ -276,11 +276,13 @@ from the same pairs. Not run. Europe differs in: the third Options row and Scree
 - Writing, figure and buttons of a page belong on its painted board and must move with it. Free to go to a corner: Quit on the level list, Rotate, Quit and the arrows of the model viewer.
 - The model 0x200020e the main menu asks for is not in its file in either region: that call draws nothing. The sea comes from front_end_draw.
 
-## Ours: Quit Game and the sides of the pages
+## Ours: Quit Game and the wall round the pages
 - **Quit Game** is the last row of the main menu: row 4, or 5 when the Level Selector is there (six rows stand 17 apart instead of 20). It asks with the level list's own question
   (0x2d8, 0x2d9) and starts on No; Triangle is No. Yes fades picture and music and ends the program as closing the window does. `asks_to_quit` in fe_flow.cpp; the page number stays 0xD.
   All 188 texts of the Europe release (182 in USA) were looked at in memory: none has a second language, so Quit Game, Yes and No are English only.
-- **The sides** (`menu_sides`): the renderer draws the background once more on either side, as in a mirror at the edge, then softer and darker the further out. Writing, figures and
-  the book are left out. `Backdrop` in draw.h marks what is background; `Reader::mirror`, and `side_of_page` in screen.frag. The names at the start stand on black and films are films: both keep black sides.
-  The model viewer's room is real: it is shown wide, with Rotate, Quit and the arrows in the corners. The pictures' last column is dirt that a television hid; the mirror covers it.
-- Tested: `tools/tour.sh` photographs every page at any shape. At 4:3, and with Black at 16:9, four pages are the same to the pixel as before.
+- **The wall** (`menu_border`): every 4:3 page is seen through a doorway in a stone wall, in a window of any shape: wide, or higher than wide. The game's doors shut inside it.
+  Its stone is the game's own: bricks (file 0x1000093, block 1), the same bricks carved (0x1000052, block 9) and a row of Atlantean letters (block 24), which stand round the doorway.
+  `src/native/wall.cpp` reads them from the disc when the game starts, `src/render/carvings.h` hands them over, `wall()` in screen.frag builds with them, at one size of point: 320 to the
+  picture's height, so whole letters fit. The colour is that of the menu's doors, copied when they are shut (`stone_now` in vulkan.cpp). The wall fades with the page. Films and the names
+  at the start keep black. The model viewer is 4:3 inside the doorway as well. The files are the same in both releases.
+- Tested: `tools/tour.sh` photographs every page at any shape; `ATLANTIS_LOOK_SIZE=WxH` makes the photographs show a window of that size.

@@ -34,7 +34,7 @@ const Page pages[Pages] = {
                   {"Text and HUD", "hud_filter", "ATLANTIS_HUD_FILTER", {{"Original", "original"}, {"Smooth", "smooth"}, {"Sharp", "sharp"}}},
                   {"View Distance", "distance", "ATLANTIS_DISTANCE", {{"Original", "original"}, {"Full", "full"}}, 1}}},
     {"HUD", {{"HUD Size", "hud_scale", "ATLANTIS_HUD_SCALE", Sizes, 5}, {"Menu Size", "menu_scale", "ATLANTIS_MENU_SCALE", Sizes, 5}, {"HUD Shape", "hud", "ATLANTIS_HUD", {{"Corrected", "corrected"}, {"Stretched", "stretched"}}},
-             {"Menu Sides", "menu_sides", "ATLANTIS_MENU_SIDES", {{"Filled", "filled"}, {"Black", "black"}}}}},
+             {"Menu Border", "menu_border", "ATLANTIS_MENU_BORDER", {{"Doorway", "doorway"}, {"Black", "black"}}}}},
     {"Sound", {{"Audio Mode", "audio", "ATLANTIS_AUDIO", {{"Mono", "mono"}, {"Stereo", "stereo"}}, 1}, {"Sound Quality", "sound", "ATLANTIS_SOUND", {{"Original", "original"}, {"Clean", "clean"}}, 1}, {"SFX Volume", "sfx_volume", "ATLANTIS_SFX_VOLUME", Steps, 7, true}, {"Speech Volume", "speech_volume", "ATLANTIS_SPEECH_VOLUME", Steps, 7, true}, {"Music Volume", "music_volume", "ATLANTIS_MUSIC_VOLUME", Steps, 5, true},
                {"Audio Delay", "audio_delay", "ATLANTIS_AUDIO_DELAY", {{"Normal", "normal"}, {"Low", "low"}}}}},
     {"Controller", {{"Bindings", "", "", {}, 0, false, Bindings}, {"Layout", "@layout", "", {{"Standard", ""}, {"PS1 A", ""}, {"PS1 B", ""}, {"PS1 C", ""}, {"Custom", ""}}},
@@ -164,7 +164,7 @@ void draw_board(int page) {
         if (on && now) text_write(FrontView, chalk_small, std::floor(edge - w) - 11, low, 0xb0b080, "<"); if (on && now < most) text_write(FrontView, chalk_small, edge + 1, low, 0xb0b080, ">");
     }
     guest(at(0x800a21fc, 0x800a2a38), 0xff, 0xba, 0x5000069, 0x90001e5); guest(at(0x800a21fc, 0x800a2a38), 0x17c, 0xba, 0x500006a, 0x9000181);     // Select, Exit
-    { const Backdrop here; call(at(0x8005ae84, 0x8005b134), {FrontView, 0x100, 0x78, 0x500, r32(RoomFile), 0x2000212, 0xff404040, 0}); }
+    { menu_page = true; call(at(0x8005ae84, 0x8005b134), {FrontView, 0x100, 0x78, 0x500, r32(RoomFile), 0x2000212, 0xff404040, 0}); }
 }
 u32 front_end_draw() {
     const bool ready = !r8(Starting) && front_end(); if (ready && r32(Screen) == MainMenu) pin = rec::MenuLayer;     // its writing has a size setting

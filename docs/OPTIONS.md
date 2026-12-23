@@ -22,7 +22,7 @@ The same pages open from the main menu (on Whitmore's blackboard) and from the p
 | | View Distance | Full, Original |
 | HUD | HUD Size, Menu Size | 100 down to 50 |
 | | HUD Shape | Corrected, Stretched |
-| | Menu Sides | Filled, Black |
+| | Menu Border | Doorway, Black |
 | Sound | Audio Mode, Sound Quality, SFX Volume, Speech Volume, Music Volume, Audio Delay | the original page, a speech slider, clean or original sound, and Normal or Low delay |
 | Controller | Bindings (On Foot, Driving, Flying and Submarine, Menus, Reset All), Layout, Feedback (Vibration, Menu Haptics, Light Bar, Trigger Effects), Dead Zone, Camera Speed, Invert Camera X, Y | docs/CONTROLS.md |
 
@@ -47,9 +47,9 @@ How it is built:
 Tested in both regions with hidden windows: every page, Quit Game, leaving with Start, loading a saved state (volumes stay). USA only: fullscreen from the menu and each Graphics
 and HUD row while paused, the attract demo, the original menus. Not tried: loading a save from the memory card after changing volumes; the pages on a real fullscreen window.
 
-## Loading Screens, Menu Sides, and the screen that stays awake
+## Loading Screens, Menu Border, and the screen that stays awake
 - **Loading Screens** (`loading_screens = fast` or `2s`): with 2 Seconds every loading picture stays at least two seconds. The game waits before the picture fades and counts no step, as it
   waited for the drive. Compared step by step over 261 steps after a level change: the same play as with Fast. The Game Over picture has its own five seconds.
-- **Menu Sides** (`menu_sides = filled` or `black`): what a wide window shows beside the flat menu pages. See MENUS.md. No difference at 4:3, or with HUD Shape Stretched.
+- **Menu Border** (`menu_border = doorway` or `black`): what stands round the 4:3 menu pages in a window of another shape. See MENUS.md. No difference at 4:3, or with HUD Shape Stretched.
 - **The screen stays awake** in a level. It may sleep when the window is minimised, or after ten minutes without a button in a menu, in pause or during the demo. No setting.
   `ATLANTIS_SLEEPY=seconds` shortens the ten minutes for tests. Not tested: a minimised window, and a real screen going dark.

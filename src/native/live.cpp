@@ -1,6 +1,6 @@
 // Shows the game: our renderer on a thread of its own, on a panel laid over the window. The panel ignores input: keys and mouse still reach the window.
 //   ATLANTIS_ANTIALIAS=4x  instead of the "antialias" line in settings.ini (off, fxaa, 2x, 4x)     ATLANTIS_VALIDATE=1  Vulkan's own checks
-//   Tests: ATLANTIS_SCALE=N  whole pixels per console pixel, not the window's size; ATLANTIS_PICTURE=3840x2160  drawn as for a window of that size;
+//   Tests: ATLANTIS_LOOK_SIZE=900x1600  the photographs of tools/gamerun.py show a window of that shape; ATLANTIS_SCALE=N  whole pixels per console pixel, not the window's size; ATLANTIS_PICTURE=3840x2160  drawn as for a window of that size;
 //   ATLANTIS_SLOWER=N,P  counts the graphics card's time N times for P pictures, to see the smoothing step down and up again
 //   ATLANTIS_LOOK=DIR     tests: when DIR/look appears (a file name), saves our picture there, 960 high
 //   ATLANTIS_SCREEN, _WINDOW, _VSYNC, _VARIABLE_REFRESH, _HUD_SCALE, _MENU_SCALE, _HUD: instead of the lines in settings.ini (docs/RENDERER_PLAN.md)
@@ -73,9 +73,9 @@ std::atomic<bool> failed{false}, finished{false}; std::thread worker; HWND panel
 void look(gfx::Vulkan& vk) {
     std::FILE* f = std::fopen((tests + "/look").c_str(), "r"); if (!f) return;
     char name[260] = ""; const bool ok = std::fscanf(f, "%259[^\n]", name) == 1; std::fclose(f); std::remove((tests + "/look").c_str());
-    std::vector<uint8_t> p; const int wide = int(1280 * (512 + 2 * added) / 512 + 0.5f); if (!ok || !vk.grab(wide, 960, p)) return;
+    std::vector<uint8_t> p; int wide = int(1280 * (512 + 2 * added) / 512 + 0.5f), high = 960; if (const char* e = std::getenv("ATLANTIS_LOOK_SIZE")) std::sscanf(e, "%dx%d", &wide, &high); if (!ok || !vk.grab(wide, high, p)) return;
     const std::string part = std::string(name) + "~"; f = std::fopen(part.c_str(), "wb"); if (!f) return;
-    std::fprintf(f, "P6 %d 960 255\n", wide); for (size_t i = 0; i < p.size(); i += 4) std::fwrite(&p[i], 1, 3, f);
+    std::fprintf(f, "P6 %d %d 255\n", wide, high); for (size_t i = 0; i < p.size(); i += 4) std::fwrite(&p[i], 1, 3, f);
     std::fclose(f); std::rename(part.c_str(), name);
 }
 

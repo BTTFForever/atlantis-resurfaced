@@ -5,6 +5,7 @@
 #include "maths.h"
 #include "motion.h"
 #include "controls.h"
+#include "wall.h"
 #include <algorithm>
 #include <cstdlib>
 #include <vector>
@@ -329,6 +330,7 @@ void directory_load() {
     to::shrink_memory(d, bytes); for (u32 i = 0; i < u32(MostLoaded); ++i) w32(LoadedFiles + i * 4, 0);
     to::allocate_memory(Lookup, r32(LookupSize) << 2, 0x40, 0); fill(r32(Lookup), 0, r32(LookupSize) << 2);
     w32(TextFont, find_file(Fonts)); w32(MenuFont, find_file(MenuPicture)); lookup_level_files();
+    wall_pictures([](u32 number) { const u32 file = find_file(number); return file ? r32(file) : 0u; });
 }
 void directory_load_if_needed() { if (!r32(Directory)) directory_load(); }
 
@@ -700,12 +702,12 @@ void splash_update() {
     w32(GameOverTime, r32(GameOverTime) - 1);
 }
 void splash_draw() {
-    to::view_set_borders(PictureView, 0, 0); to::view_select(PictureView); to::icon_setup_camera(52); const Backdrop here;
+    to::view_set_borders(PictureView, 0, 0); to::view_select(PictureView); to::icon_setup_camera(52); menu_page = true;
     call(icon_draw_model, PictureView, 256, at(120, 128), 0, find_file(EndPicture), s32(r32(ExitStep)) < 4 ? 0x2000220 : 0x2000221, 0xff404040, 0);
 }
 constexpr u32 MenuEntities = at(0x800966dc, 0x80096a5c), MenuEye = at(0x80096c50, 0x80096fd0), MenuMatrix = at(0x80096ba8, 0x80096f28);
 void front_end_draw_models() {
-    const Backdrop here;                                // the sea; the renderer leaves the book out
+    menu_page = true;
     w32(MenuEye, 0); w32(MenuEye + 8, 0); w32(MenuEye + 4, 0xffe00000);
     for (u32 e = r32(MenuEntities); e; e = r32(e + 0x48)) {
         to::entity_update(e); to::update_script_bones(e); to::update_animation(e); const u32 body = r32(e + BODY); if ((r32(e) & 0x380) != 0x80 || !body) continue;

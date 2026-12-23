@@ -15,7 +15,8 @@ struct Output {                                         // what the renderer has
     virtual void textures(const Box& changed) = 0;      // Reader::store changed here
     virtual void show_store(const Box& area) = 0;       // copy this part of the store to the screen picture as it is
     virtual void width(float side, bool wide) = 0;       // the drawing area is this much wider, left and right; wide: so is the picture shown
-    virtual void sides(float) {}                         // Side_::fill
+    virtual void wall(float) {}                         // Side_::wall
+    virtual void stone(int) {}                          // the closed doors stand in the picture that begins at this line, and nothing else yet
     virtual void keep(const Box& area) = 0;             // put this part of the screen picture aside
     virtual void copy(const Box& from, int x, int y) = 0;
     virtual void kept(int x, int y, uint32_t tint) = 0;  // draw what was put aside, grey and tinted
@@ -47,7 +48,6 @@ private:
     void triangle(const Vertex& a, const Vertex& b, const Vertex& c);
     void emit(const Vertex* v, int count, const Box& clip);
     void line(Vertex a, Vertex b);
-    void mirror(const Vertex* v, int count, bool whole);
     void find_slides(const uint32_t* w, size_t n);
     uint32_t slide(const rec::Face& f) const;
     struct Slide { int x, y, w, h, by; }; std::vector<Slide> slides;       // scrolling textures: their place in the store, and how many lines down they went in this step
@@ -55,7 +55,7 @@ private:
     void move(int sx, int sy, int dx, int dy, int w, int h);
     void fill(int x, int y, int w, int h, uint32_t colour);
     Output& out; std::vector<uint16_t> store; std::vector<rec::Face> faces; std::vector<rec::Place> was; uint32_t rank = 0;
-    float side = 0, fill_sides = -1; bool wide = false; struct Map { float ax = 1, bx = 0, ay = 1, by = 0; } map; int pin = 0;    // console units to where the layer drawn now goes
+    float side = 0; bool wide = false, shut = false; struct Map { float ax = 1, bx = 0, ay = 1, by = 0; } map; int pin = 0;    // console units to where the layer drawn now goes
     int left = 0, top = 0, right = 511, bottom = 511, dx = 0, dy = 0; uint32_t page = 0; bool on = true;
     Box clip() const {                                  // the console's full width stands for all of ours
         const int e = extra(), l = left == 0 ? -e : left, r = right == 511 || right == 512 ? 511 + e : right; return {l, top, r - l + 1, bottom - top + 1};

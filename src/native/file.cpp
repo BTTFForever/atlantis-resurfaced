@@ -2,6 +2,7 @@
 // interrupted by loading. Movies and speech have their own readers (movie.cpp, speech.cpp).
 #include "native.h"
 #include "calls.h"
+#include "wall.h"
 #include <algorithm>
 #include <cstdio>
 #include <mutex>
@@ -53,6 +54,9 @@ bool read_sectors(u32 lba, u32 to, u32 count) {
     const u8* const from = sectors_of(lba, count); if (from) copy_in(to, from, count * 2048); return from != nullptr;
 }
 
+}
+const u8* disc_sectors(u32 first, u32 count) { return sectors_of(first, count); }
+namespace {
 u32 update(); u32 wait();
 
 u32 read_start() {

@@ -3,7 +3,8 @@
 layout(set = 0, binding = 0) uniform usampler2D store;
 layout(set = 0, binding = 1) uniform sampler2D screen;
 layout(set = 0, binding = 2) uniform sampler2D aside;
-layout(set = 0, binding = 3) uniform sampler2D soft;             // the picture with its sides, small
+layout(set = 0, binding = 3) uniform sampler2D stone;            // the menu's stone doors, shut
+layout(set = 0, binding = 4) uniform sampler2D carved;           // carvings.h
 layout(push_constant) uniform Push { vec4 area; int kind; uint tint; float strip, shape, as; };    // kind 0 drawn, 4 drawn, with FXAA (area in pixels of "screen"); the others in console units: 1 packed 24 bit, 2 raw 16 bit, 3 put aside: grey, tinted
 layout(location = 0) in vec2 at;
 layout(location = 0) out vec4 result;
@@ -36,23 +37,46 @@ vec3 smoothed(vec2 p) {
     float point = clamp(abs((2.0 * (n + s + w + e) + nw + ne + sw + se) / 12.0 - m) / range, 0.0, 1.0); point = point * point * (3.0 - 2.0 * point);     // a lone bright or dark pixel
     return around(p + across * max(shift, point * point * 0.5));
 }
-// The sides of a menu page: strip is how much of the width each of them has, shape width : height. The further from the page, the softer and darker.
-vec3 side_of_page() {
-    float away = max(strip - at.x, at.x - 1.0 + strip) * shape; if (away <= 0.0) discard;           // in heights of the picture
-    float wide = as * min(0.004 + away * 0.16, 0.05); vec3 sum = vec3(0.0); float all = 0.0;
-    for (int y = -4; y <= 4; ++y) for (int x = -4; x <= 4; ++x) { float w = exp(-0.13 * float(x * x + y * y)); sum += texture(soft, at + vec2(x, y) * wide * 0.5 / vec2(shape, 1.0)).rgb * w; all += w; }
-    return mix(average(), sum / all, as * smoothstep(0.0, 0.07, away)) * mix(1.0, 0.45, as * smoothstep(0.0, 0.45, away));
+// ---- The wall round a menu page, with a doorway for the 4:3 picture. Lengths are in heights of the picture; its upper left corner is 0, 0; "area" is where it is in the window, "as" how bright all is.
+const float Point = 1.0 / 320.0;                                 // the size of a point of the stone pictures: a letter is a fifteenth of the doorway's height, so whole ones fit on every side
+const float Row = 32.0, Tile = 128.0;                            // in such points: the frame's width; the bricks repeat after so many
+float shadow() {                                                 // the frame's, on the picture: it lies further back. strip, shape: there is wall at the sides, above and below
+    if (as <= 0.0) return 1.0; vec2 a = at * vec2(4.0 / 3.0, 1.0), b = vec2(4.0 / 3.0, 1.0) - a;
+    vec2 near = smoothstep(vec2(0.0), vec2(0.045, 0.045), a) * smoothstep(vec2(0.0), vec2(0.02), b); return mix(1.0, 0.25 + 0.75 * near.x, strip) * mix(1.0, 0.25 + 0.75 * near.y, shape);
 }
-vec3 small() {                                                  // one pixel of "soft", with some of its neighbours: no grid shows when it is made large again; each look takes in four pixels
-    vec2 size = area.zw / vec2(192.0, 64.0) * 2.5, from = area.xy + at * area.zw - size * 0.5; ivec2 n = clamp(ivec2(ceil(size * 0.5)), ivec2(1), ivec2(40)); vec3 sum = vec3(0.0);
-    for (int y = 0; y < n.y; ++y) for (int x = 0; x < n.x; ++x) sum += around(from + size * (vec2(x, y) + 0.5) / vec2(n));
-    return sum / float(n.x * n.y);
+float chance(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec2 outside(vec2 p) { return max(-p, p - vec2(area.z / area.w, 1.0)) / Point; }      // of the doorway
+vec3 letters(vec2 p) {                                           // smooth between points, but not past the picture's rows; the row goes round
+    p -= 0.5; vec2 f = fract(p); ivec2 a = ivec2(floor(p)); vec3 c[4];
+    for (int i = 0; i < 4; ++i) { ivec2 q = a + ivec2(i & 1, i >> 1); c[i] = texelFetch(carved, ivec2(q.x & 127, 256 + clamp(q.y, 0, 31)), 0).rgb; }
+    return mix(mix(c[0], c[1], f.x), mix(c[2], c[3], f.x), f.y);
+}
+vec3 door(vec2 q, float id) {                                    // the stone of the doors, away from their A, with points as large as the rest: half of it is its plain colour, or the bricks could not be made out
+    vec2 size = vec2(0.28, 0.5) / Point; q = abs(mod(q + chance(vec2(id, 3.0)) * size, size * 2.0) - size); vec3 plain = vec3(0.0); for (int i = 0; i < 8; ++i) plain += textureLod(stone, vec2(0.03 + 0.05 * float(i & 3), i < 4 ? 0.2 : 0.42), 0.0).rgb / 8.0;
+    return mix(plain, textureLod(stone, vec2(0.004, 0.02) + q * Point * vec2(0.75, 1.0), 0.0).rgb, 0.4);
+}
+vec3 deeper(vec3 c) { c /= 0.53; return c * c * c; }             // the stone pictures are pale and even: 0.53 is what they have most of
+vec3 brick(ivec2 p) {                                            // a point of the wall. Three rows of bricks; some are carved, and in the last row one sign covers two
+    ivec2 q = p & 127, tile = p >> 7; int row = q.y < 33 ? 0 : q.y < 80 ? 1 : 2, i = row == 0 ? int(q.x > 60) : row == 1 ? 0 : int(q.x > 32) + int(q.x > 88);
+    float id = float(tile.x * 7 + i), down = float(tile.y * 3 + row); bool sign_ = chance(vec2(row == 2 && i == 1 ? id - 1.0 : id, down) + 40.0) < (row == 1 ? 0.3 : 0.24);
+    return deeper(texelFetch(carved, q + ivec2(0, sign_ ? 128 : 0), 0).rgb) * mix(0.8, 1.05, chance(vec2(id, down) + 7.0)) * door(vec2(p) + 0.5, 1.0);
+}
+vec3 wall(vec2 at_) {
+    vec2 o = outside(at_), p = at_ / Point; float far = max(o.x, o.y); if (far < 0.0) discard; vec3 c;
+    if (far < Row) {                                             // the frame: letters that stand on the doorway. It has no corners: the picture always reaches two edges of the window
+        bool side = o.x > 0.0; float along = side ? p.x < 0.0 ? 320.0 - p.y : p.y : p.x;
+        c = letters(vec2(along, side ? Row - o.x : p.y < 0.0 ? Row - o.y : o.y));
+        c = deeper(c) * mix(dot(door(p, 5.0), vec3(0.4, 0.4, 0.2)) * vec3(1.25, 0.98, 0.66), door(p, 5.0), 0.35) * 1.15;
+    } else {
+        vec2 q = p - 0.5, f = fract(q); ivec2 a = ivec2(floor(q)); c = mix(mix(brick(a), brick(a + ivec2(1, 0)), f.x), mix(brick(a + ivec2(0, 1)), brick(a + ivec2(1, 1)), f.x), f.y) * 0.95;
+        vec2 s = outside(at_ - vec2(0.022, 0.03)); c *= mix(0.35, 1.0, smoothstep(0.0, 18.0, max(s.x, s.y) - Row)) * mix(1.0, 0.5, smoothstep(48.0, 420.0, far));      // the frame's shadow; darker further away
+    }
+    return max(clamp(c, 0.0, 1.0) - (1.0 - as), 0.0);              // as the game fades
 }
 void main() {
-    if (kind == 5) { result = vec4(side_of_page(), 1.0); return; }
-    if (kind == 6) { result = vec4(small(), 1.0); return; }
-    if (kind == 0) { result = vec4(average(), 1.0); return; }
-    if (kind == 4) { result = vec4(smoothed(area.xy + at * area.zw), 1.0); return; }
+    if (kind == 5) { result = vec4(wall((gl_FragCoord.xy - area.xy) / area.w), 1.0); return; }
+    if (kind == 0) { result = vec4(average() * shadow(), 1.0); return; }
+    if (kind == 4) { result = vec4(smoothed(area.xy + at * area.zw) * shadow(), 1.0); return; }
     if (kind == 3) {
         vec2 p = area.x < 4096.0 ? vec2(0.5, 0.46875) + (at - vec2(0.5, 0.46875)) * area.x / 4096.0 : at;     // 0.46875: the middle of the 240 lines seen of 256
         float grey = dot(texture(aside, p).rgb, vec3(3.0, 4.0, 2.0) / 9.0);       // the game's own weights

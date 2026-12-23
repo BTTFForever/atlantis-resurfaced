@@ -29,9 +29,9 @@ void Reader::take(rec::Type t, const void* data, size_t bytes) {
     case rec::Upload: upload(r, reinterpret_cast<const uint16_t*>(b + sizeof r)); break;
     case rec::Move: { int16_t to[2]; std::memcpy(to, b + sizeof r, 4); move(r.x, r.y, to[0], to[1], r.w, r.h); break; }
     case rec::Clear: { uint32_t c; std::memcpy(&c, b + sizeof r, 4); fill(r.x, r.y, r.w, r.h, c); break; }
-    case rec::Display: { rec::Display_ d; std::memcpy(&d, data, sizeof d); out.picture({d.area.x, d.area.y, d.area.w, d.area.h}, d.rgb24, on); fresh(); break; }
+    case rec::Display: { rec::Display_ d; std::memcpy(&d, data, sizeof d); if (shut) out.stone(d.area.y); out.picture({d.area.x, d.area.y, d.area.w, d.area.h}, d.rgb24, on); fresh(); break; }
     case rec::Show: { uint32_t v; std::memcpy(&v, data, 4); on = v != 0; break; }
-    case rec::Side: { rec::Side_ s; std::memcpy(&s, data, sizeof s); side = s.side; wide = s.wide != 0; fill_sides = side > 0 ? s.fill : -1; out.width(side, wide); out.sides(fill_sides); break; }
+    case rec::Side: { rec::Side_ s; std::memcpy(&s, data, sizeof s); side = s.side; wide = s.wide != 0; out.width(side, wide); out.wall(s.wall < 0 || s.was < 0 ? s.wall : s.was + (s.wall - s.was) * blend); shut = s.shut != 0; break; }
     case rec::Keep: out.keep({r.x, r.y, r.w, r.h}); break;
     case rec::Copy: { int16_t to[2]; std::memcpy(to, b + sizeof r, 4); out.copy({r.x, r.y, r.w, r.h}, to[0], to[1]); break; }
     case rec::Kept: { uint32_t c; std::memcpy(&c, b + 4, 4); out.kept(r.x, r.y, c); break; }
@@ -96,22 +96,12 @@ void Reader::face(const rec::Face& f, const rec::Place* old) {
         for (int i = 0; i < f.count; ++i) { v[i].depth = range * hair * (small ? v[i].w / (v[i].w + f.push) : 1 - f.push * v[i].w / (far * far)); v[i].flags |= f.flags & rec::SeeThrough ? DepthTest : DepthTest | DepthWrite; }
     }
     if (show_depth) { if (!(v[0].flags & DepthWrite)) return; for (int i = 0; i < f.count; ++i) v[i].flags |= ShowDepth; }
+    if (shut && (f.flags & (rec::Whole | rec::SeeThrough | rec::Textured)) == (rec::Whole | rec::SeeThrough)) { out.stone(dy); shut = false; }     // before a fade darkens them
     if (f.flags & rec::Whole && wide) for (int i = 0; i < f.count; ++i) v[i].x = f.c[i].x <= 0 ? float(-extra()) : float(512 + extra());
     if (const uint32_t s = slide(f)) for (int i = 0; i < f.count; ++i) v[i].slide = s;
     if (f.u1 | f.v1) for (int i = 0; i < f.count; ++i) v[i].limits = f.u0 | f.v0 << 8 | f.u1 << 16 | uint32_t(f.v1) << 24; else set_limits(v, f.count);
     if (f.count == 2) { if (v[0].w <= 0 || v[1].w <= 0) return; if (exact) for (int i = 0; i < 2; ++i) { v[i].x /= v[i].w; v[i].y /= v[i].w; v[i].depth /= v[i].w; v[i].w = 1; } line(v[0], v[1]); return; }
-    if (fill_sides >= 0 && (f.flags & rec::Whole ? !wide : f.flags & rec::Backdrop && (f.flags & (rec::Flat | rec::SeeThrough) || !(f.flags & rec::Textured)))) mirror(v, f.count, f.flags & rec::Whole);       // the book on the main menu, solid and with a picture on it, is there once
     emit(v, 3, clip()); if (f.count == 4) emit(v + 1, 3, clip());
-}
-
-// The background of a flat menu page once more on either side, as in a mirror at the edge: it goes on without a seam. A box over everything (fades) covers the sides too.
-void Reader::mirror(const Vertex* v, int count, bool whole) {
-    const int e = int(side + 0.999f); if (left > 0 || right < 511) return;
-    for (int k = 0; k < 2; ++k) {
-        const int from = k ? !whole && !(v->flags & SeeThrough) ? 510 : 512 : -e;      // the pictures' last column is dirt, which a television hid: solid ones are turned over it
-        Vertex m[4]; for (int i = 0; i < count; ++i) { m[i] = v[i]; m[i].x = whole ? (v[i].x <= 0) == (k == 0) ? float(k ? 512 + e : -e) : float(k ? 512 : 0) : (k ? 1020.5f * v[i].w : 0) - v[i].x; }
-        const Box box{from, top, (k ? 512 + e : 0) - from, bottom - top + 1}; emit(m, 3, box); if (count == 4) emit(m + 1, 3, box);
-    }
 }
 
 void Reader::packet(const uint32_t* w, size_t n) {
@@ -135,7 +125,6 @@ void Reader::packet(const uint32_t* w, size_t n) {
                 if (all && x0 <= 0 && x1 >= 511) { over = true; for (Vertex& k : pt) k.x += k.x <= 0 ? -extra() : extra(); }
             }
             if (!over && moves(true)) for (int k = 0; k < count; ++k) { Vertex& v = pt[k]; v.x = (v.x - dx) * map.ax + map.bx + dx; v.y = (v.y - dy) * map.ay + map.by + dy; }
-            if (fill_sides >= 0 && !wide && !textured && count == 4 && std::all_of(pt, pt + 4, [](const Vertex& k) { return k.x <= 0 || k.x >= 511; }) && std::max(pt[1].x, pt[2].x) >= 511) mirror(pt, 4, true);
             triangle(pt[0], pt[1], pt[2]); if (count == 4) triangle(pt[1], pt[2], pt[3]);
         } else if (op >= 0x40 && op < 0x60) {           // lines
             const bool gouraud = op & 16, many = op & 8; Vertex a{}, b{}; b.w = 1; size_t k = 1; uint32_t colour = c & 0xffffff;
@@ -161,7 +150,6 @@ void Reader::packet(const uint32_t* w, size_t n) {
                 v[k] = {float(x + ox), float(y + oy), 1, c & 0xffffff, uint16_t((uv & 255) + ox), uint16_t((uv >> 8 & 255) + oy), page | (uv >> 16) << 16, flags, 0, 0, limits};
             }
             if (!over && moves(true)) for (Vertex& a : v) { a.x = (a.x - dx) * map.ax + map.bx + dx; a.y = (a.y - dy) * map.ay + map.by + dy; }
-            if (fill_sides >= 0 && !wide && !textured && x <= 0 && x + ww >= 511) mirror(v, 4, true);
             const Vertex six[6] = {v[0], v[1], v[2], v[1], v[2], v[3]}; emit(six, 6, clip());
         } else if (op >= 0x80 && op < 0xa0) { if (!need(4)) return; move(q[1] & 1023, q[1] >> 16 & 511, q[2] & 1023, q[2] >> 16 & 511, q[3] & 0xffff, q[3] >> 16);
         } else if (op == 0x02) { if (!need(3)) return; fill(q[1] & 0x3f0, q[1] >> 16 & 511, ((q[2] & 1023) + 15) & ~15, q[2] >> 16 & 511, c & 0xffffff);
@@ -184,7 +172,7 @@ void Reader::triangle(const Vertex& a, const Vertex& b, const Vertex& c) {
 }
 
 void Reader::emit(const Vertex* v, int count, const Box& box) {
-    if (box.w <= 0 || box.h <= 0 || (box.x >= Screen && fill_sides < 0)) return;
+    if (box.w <= 0 || box.h <= 0 || box.x >= Screen) return;
     const uint32_t f = v[0].flags;
     if (!(f & SeeThrough) || (f >> ModeShift & 3) != 2) { out.draw(v, count, box, false); return; }
     if (!(f & Textured)) { out.draw(v, count, box, true); return; }

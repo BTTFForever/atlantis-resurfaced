@@ -3,6 +3,7 @@
 #define VK_NO_PROTOTYPES
 #define VK_USE_PLATFORM_WIN32_KHR
 #include "vulkan.h"
+#include "carvings.h"
 #include <windows.h>
 #include <vulkan/vulkan.h>
 #include <algorithm>
@@ -82,7 +83,8 @@ public:
         const bool other = side != view_side; last_wide = wide; if (!other) return;
         const float was = view_side; view_side = side; resize(wanted(), was);
     }
-    void sides(float as) override { fill_sides = as; }
+    void wall(float bright) override { wall_bright = bright; }
+    void stone(int y) override { stone_now(y); }
     void keep(const Box& a) override { aside_side = view_side; open(); end_pass(); copy_image(screen, aside, a, a.x, 0); }
     void copy(const Box& a, int x, int y) override { open(); end_pass(); copy_image(screen, screen, a, x, y); }
     void kept(int x, int y, uint32_t tint) override {
@@ -107,7 +109,7 @@ public:
         open(); end_pass(); send_textures(); end_pass();
         Image t = make_image(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         Buffer b = make_buffer(size_t(w) * h * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
-        VkCommandBuffer c = frames[current].cmd; layout(c, t.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); everything(c); soften(c);
+        VkCommandBuffer c = frames[current].cmd; layout(c, t.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); everything(c);
         begin(c, t.view, w, h, true); if (last_on) shown(to_screen, w, h, fill); vkCmdEndRendering(c); everything(c);
         VkBufferImageCopy r{}; r.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; r.imageExtent = {uint32_t(w), uint32_t(h), 1};
         vkCmdCopyImageToBuffer(c, t.image, VK_IMAGE_LAYOUT_GENERAL, b.buffer, 1, &r); everything(c);
@@ -119,11 +121,11 @@ private:
     Settings set; Stats st; const uint16_t* store_pixels = nullptr; HMODULE dll = nullptr;
     VkInstance instance{}; VkDebugUtilsMessengerEXT messenger{}; VkPhysicalDevice gpu{}; VkPhysicalDeviceProperties props{}; VkPhysicalDeviceMemoryProperties memory{};
     VkDevice device{}; VkQueue queue{}; uint32_t family = 0; VkSurfaceKHR surface{}; VkCommandPool pool{};
-    Image store, screen, aside, depth, soft; bool depth_used = false; uint32_t batch_deep = 0; VkSampler sampler{}, nearest{}; VkDescriptorSetLayout set_layout{}; VkDescriptorPool set_pool{}; VkDescriptorSet descriptors{};
+    Image store, screen, aside, depth, stones, carved; bool depth_used = false; uint32_t batch_deep = 0; VkSampler sampler{}, nearest{}; VkDescriptorSetLayout set_layout{}; VkDescriptorPool set_pool{}; VkDescriptorSet descriptors{};
     VkPipelineLayout pipe_layout{}; VkPipeline scene{}, scene_subtract{}, in_screen{}, to_screen{}, to_window{};      // in_screen: as to_screen, among the shapes
     Frame frames[2]; int current = 0; bool recording = false, in_pass = false;
     std::vector<Box> dirty; int batch_first = 0, batch_count = 0; Box batch_clip{}; bool batch_subtract = false;
-    Box last{}; int last_kind = 0; bool last_on = true, last_wide = false, silent = false; float view_side = 0, aside_side = 0, fill_sides = -1;    // aside_side: the sides of the picture put aside
+    Box last{}; int last_kind = 0; bool last_on = true, last_wide = false, silent = false; float view_side = 0, aside_side = 0, wall_bright = -1; bool has_stone = false, has_carved = false;    // aside_side: the sides of the picture put aside
     // The drawing's size: sx and sy pixels for each console unit, so that the picture fits the window exactly (times the smoothing's factor).
     struct Size { float sx = 0, sy = 0; int w = 0, half = 0; bool operator==(const Size&) const = default; };     // w: with the sides; half: the height of one of the two screen buffers
     Size size, next; int still = 0, lowered = 0, slow = 0, fast = 0; VkQueryPool clocks{}; double gpu_ms = 0; unsigned timed = 0; std::chrono::steady_clock::time_point since = std::chrono::steady_clock::now();
@@ -261,13 +263,21 @@ private:
         r.srcOffset = {p.x, p.y, 0}; r.dstOffset = {q.x, q.y, 0}; r.extent = {uint32_t(w), uint32_t(h), 1};
         vkCmdCopyImage(c, from.image, VK_IMAGE_LAYOUT_GENERAL, to.image, VK_IMAGE_LAYOUT_GENERAL, 1, &r); everything(c);
     }
-    // The sides of a menu page: what was drawn there (Reader::mirror), more and more blurred and darkened away from the page. The blur is made from a small copy of the whole picture.
-    static constexpr int SoftWide = 192, SoftHigh = 64;
-    bool sides_shown() const { return view_side > 0 && fill_sides >= 0 && last_on && last_kind == 0 && last.x == 0 && last.w == 512 && !(set.stretched && !last_wide); }
-    void band(int kind, const VkViewport& v, float side, VkPipeline p) {      // side: how much of the sides there is room for
-        const float units = 512 + 2 * side, part[4] = {(view_side - side) * size.sx, float(row(last.y)), units * size.sx, last.h * size.sy}; quad(p, last, kind, v, 0, part, side / units, v.width / v.height, fill_sides);
+    // Round a menu page stands a wall of the menu's own stone doors: a picture of them, taken while they are shut, is kept for it (nothing before that: black).
+    static constexpr int StoneWide = 1024, StoneHigh = 768;
+    bool take_carvings() {
+        if (!carvings.there.load(std::memory_order_acquire)) return false;
+        const size_t bytes = sizeof carvings.points; if (frames[current].staging.used + bytes + 8 > frames[current].staging.size) submit(false);
+        open(); flush_batch(); end_pass(); Buffer& s = frames[current].staging; s.used = (s.used + 7) & ~size_t(7); std::memcpy(s.at + s.used, carvings.points, bytes);
+        VkBufferImageCopy c{}; c.bufferOffset = s.used; c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; c.imageExtent = {Carvings::Wide, Carvings::High, 1}; s.used += bytes;
+        vkCmdCopyBufferToImage(frames[current].cmd, s.buffer, carved.image, VK_IMAGE_LAYOUT_GENERAL, 1, &c); everything(frames[current].cmd); return has_carved = true;
     }
-    void soften(VkCommandBuffer c) { if (!sides_shown() || fill_sides == 0) return; begin(c, soft.view, SoftWide, SoftHigh, false); band(6, {0, 0, float(SoftWide), float(SoftHigh), 0, 1}, view_side, to_screen); vkCmdEndRendering(c); everything(c); }
+    void stone_now(int y) {
+        if (last_kind || last.x != 0 || last.w != 512) return;
+        if (!has_carved && !take_carvings()) return;
+        open(); flush_batch(); send_textures(); end_pass(); const Box a{0, y, 512, last.h}; const float part[4] = {view_side * size.sx, float(row(y)), 512 * size.sx, a.h * size.sy};
+        VkCommandBuffer c = frames[current].cmd; begin(c, stones.view, StoneWide, StoneHigh, false); quad(to_screen, a, 0, {0, 0, float(StoneWide), float(StoneHigh), 0, 1}, 0, part); vkCmdEndRendering(c); everything(c); has_stone = true;
+    }
     std::array<float, 4> whole(float more) const { return {(last.x + view_side - more) * size.sx, float(row(last.y)), (last.w + 2 * more) * size.sx, last.h * size.sy}; }
     // The finished picture as large as it fits, in its own shape, with black round it. A menu or movie is 4:3 inside a wide one.
     void shown(VkPipeline p, int w, int h, bool fill = false) {
@@ -275,11 +285,9 @@ private:
         float fw = float(w), fh = float(h); if (!fill) fit(shape(wide || (set.stretched && last_kind == 0)), fw, fh);
         const VkViewport v{float(int((w - fw) / 2)), float(int((h - fh) / 2)), fw, fh, 0, 1};
         if (last_kind) { quad(p, last, last_kind, v); return; }
-        if (sides_shown() && !fill && !(wide && fill_sides == 0)) {
-            const float unit = fw / (512 + 2 * more), room = std::min(view_side, ((float(w) - fw) / 2 + more * unit) / unit);
-            if (room >= 1) { const float x0 = v.x + (more - room) * unit; const VkViewport b{float(int(x0 + 0.5f)), v.y, 0, fh, 0, 1}; VkViewport all = b; all.width = 2 * (v.x + fw / 2 - b.x);
-                if (wide) quad(p, last, level() == 2 ? 4 : 0, v, 0, whole(more).data());
-                band(5, all, room, p); if (wide) return; }
+        if (wall_bright >= 0 && has_stone && last_on && !fill && !wide && (w - v.width >= 2 || h - v.height >= 2)) {      // the wall over the whole window, then the picture in its opening, in the shadow of the frame
+            const float hole[4] = {v.x, v.y, v.width, v.height}; quad(p, last, 5, {0, 0, float(w), float(h), 0, 1}, 0, hole, 0, 0, wall_bright);
+            quad(p, last, level() == 2 ? 4 : 0, v, 0, whole(0).data(), w - v.width >= 2 ? 1.f : 0.f, h - v.height >= 2 ? 1.f : 0.f, 1); return;
         }
         quad(p, last, level() == 2 ? 4 : 0, v, 0, whole(more).data());
     }
@@ -309,7 +317,7 @@ private:
         if (!recording) return;
         end_pass(); Frame& f = frames[current]; uint32_t image = 0; const bool show = finished && set.window && acquire(f, image);
         if (show) {
-            layout(f.cmd, swap_images[image], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); soften(f.cmd);
+            layout(f.cmd, swap_images[image], VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
             begin(f.cmd, swap_views[image], swap_size.width, swap_size.height, true);
             if (last_on && last.w > 0) shown(to_window, int(swap_size.width), int(swap_size.height));
             vkCmdEndRendering(f.cmd); layout(f.cmd, swap_images[image], VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
@@ -437,8 +445,8 @@ private:
         Image i = make_image(s.w, s.half * 2, Deep, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT); open(); layout(frames[current].cmd, i.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_ASPECT_DEPTH_BIT); return i;
     }
     void bind_images() {
-        const VkDescriptorImageInfo info[4] = {{nearest, store.view, VK_IMAGE_LAYOUT_GENERAL}, {sampler, screen.view, VK_IMAGE_LAYOUT_GENERAL}, {sampler, aside.view, VK_IMAGE_LAYOUT_GENERAL}, {sampler, soft.view, VK_IMAGE_LAYOUT_GENERAL}};
-        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstSet = descriptors; w.descriptorCount = 4; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = info;
+        const VkDescriptorImageInfo info[5] = {{nearest, store.view, VK_IMAGE_LAYOUT_GENERAL}, {sampler, screen.view, VK_IMAGE_LAYOUT_GENERAL}, {sampler, aside.view, VK_IMAGE_LAYOUT_GENERAL}, {sampler, stones.view, VK_IMAGE_LAYOUT_GENERAL}, {nearest, carved.view, VK_IMAGE_LAYOUT_GENERAL}};
+        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET}; w.dstSet = descriptors; w.descriptorCount = 5; w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; w.pImageInfo = info;
         vkUpdateDescriptorSets(device, 1, &w, 0, nullptr);
     }
 
@@ -451,14 +459,15 @@ private:
             f.vertices = make_buffer(sizeof(Vertex) * 6 * 40000, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT); f.staging = make_buffer(4 << 20, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
         store = make_image(1024, 512, VK_FORMAT_R16_UINT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        size = wanted(); screen = make_screen(size.w, size.half * 2); aside = make_screen(size.w, size.half); soft = make_screen(SoftWide, SoftHigh);
+        size = wanted(); screen = make_screen(size.w, size.half * 2); aside = make_screen(size.w, size.half); stones = make_screen(StoneWide, StoneHigh);
+        carved = make_image(Carvings::Wide, Carvings::High, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         VkQueryPoolCreateInfo qp{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO}; qp.queryType = VK_QUERY_TYPE_TIMESTAMP; qp.queryCount = 4; if (props.limits.timestampComputeAndGraphics) check(vkCreateQueryPool(device, &qp, nullptr, &clocks), "vkCreateQueryPool");
         VkSamplerCreateInfo sc{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO}; sc.magFilter = sc.minFilter = VK_FILTER_LINEAR;
         sc.addressModeU = sc.addressModeV = sc.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE; check(vkCreateSampler(device, &sc, nullptr, &sampler), "vkCreateSampler");
         sc.magFilter = sc.minFilter = VK_FILTER_NEAREST; check(vkCreateSampler(device, &sc, nullptr, &nearest), "vkCreateSampler");
-        VkDescriptorSetLayoutBinding b[4]{}; b[1].binding = 1; b[2].binding = 2; b[3].binding = 3; for (auto& x : b) { x.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; x.descriptorCount = 1; x.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT; }
-        VkDescriptorSetLayoutCreateInfo lc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 4, b}; check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &set_layout), "descriptor layout");
-        const VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4}; VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 1, 1, &ps};
+        VkDescriptorSetLayoutBinding b[5]{}; b[1].binding = 1; b[2].binding = 2; b[3].binding = 3; b[4].binding = 4; for (auto& x : b) { x.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER; x.descriptorCount = 1; x.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT; }
+        VkDescriptorSetLayoutCreateInfo lc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, nullptr, 0, 5, b}; check(vkCreateDescriptorSetLayout(device, &lc, nullptr, &set_layout), "descriptor layout");
+        const VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 5}; VkDescriptorPoolCreateInfo dp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, nullptr, 0, 1, 1, &ps};
         check(vkCreateDescriptorPool(device, &dp, nullptr, &set_pool), "descriptor pool"); VkDescriptorSetAllocateInfo da{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, set_pool, 1, &set_layout};
         check(vkAllocateDescriptorSets(device, &da, &descriptors), "descriptors"); bind_images();
         const VkPushConstantRange pr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(ScreenPush)};
@@ -470,7 +479,7 @@ private:
         if (surface) to_window = pipeline(screen_vert, sizeof screen_vert, screen_frag, sizeof screen_frag, false, 0, swap_format);
         // All pictures start black
         depth = make_depth(size); open(); VkCommandBuffer c = frames[current].cmd; layout(c, store.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); layout(c, screen.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
-        layout(c, aside.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); layout(c, soft.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        layout(c, aside.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); layout(c, stones.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); layout(c, carved.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
         begin(c, screen.view, screen.w, screen.h, true); vkCmdEndRendering(c); begin(c, aside.view, aside.w, aside.h, true); vkCmdEndRendering(c); everything(c);
     }
 
@@ -503,7 +512,7 @@ private:
             vkDeviceWaitIdle(device); drop_swapchain(); if (swap) vkDestroySwapchainKHR(device, swap, nullptr);
             for (VkPipeline p : {scene, scene_subtract, in_screen, to_screen, to_window}) vkDestroyPipeline(device, p, nullptr);
             vkDestroyQueryPool(device, clocks, nullptr); vkDestroyPipelineLayout(device, pipe_layout, nullptr); vkDestroyDescriptorPool(device, set_pool, nullptr); vkDestroyDescriptorSetLayout(device, set_layout, nullptr); vkDestroySampler(device, sampler, nullptr); vkDestroySampler(device, nearest, nullptr);
-            drop(store); drop(screen); drop(aside); drop(soft); drop(depth); for (Frame& f : frames) { drop(f.vertices); drop(f.staging); vkDestroyFence(device, f.done, nullptr); vkDestroySemaphore(device, f.acquired, nullptr); }
+            drop(store); drop(screen); drop(aside); drop(stones); drop(carved); drop(depth); for (Frame& f : frames) { drop(f.vertices); drop(f.staging); vkDestroyFence(device, f.done, nullptr); vkDestroySemaphore(device, f.acquired, nullptr); }
             vkDestroyCommandPool(device, pool, nullptr); vkDestroyDevice(device, nullptr);
         }
         if (surface) vkDestroySurfaceKHR(instance, surface, nullptr);

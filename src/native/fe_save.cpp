@@ -379,7 +379,7 @@ void draw_page() {
     if (message) for (s32 i = 0; i < message->lines; ++i) line_of(message->y + i * 16, message->first + u32(i));
     if (exit) button(197, TriangleButton, exit == NoKeep ? 0x180 : 0x181);
     if (action) button(179, action == YesOverwrite ? SquareButton : CrossButton, 0x181u + action);
-    { const Backdrop here; model(256, 120, 0x500, 0x2000224); }                 // the room, with the board
+    { menu_page = true; model(256, 120, 0x500, 0x2000224); }                 // the room, with the board
 }
 
 template <void (*F)()> u32 plain() { F(); return 0; }
