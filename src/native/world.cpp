@@ -3,6 +3,7 @@
 //   draw_world: draw_sections (far meshes, lamps, near meshes, water), draw_static_objects, draw_sky, weather
 // What the drawing functions below them need to know lies in the scratchpad (world.h). Every mesh, sky and clip window goes through "Drawing", at the top.
 #include "world.h"
+#include "calls.h"
 #include "collision.h"
 #include "maths.h"
 #include <algorithm>
@@ -24,15 +25,13 @@ constexpr u32 SearchFrom = at(0x800968b8, 0x80096c38);  // the section whose doo
 constexpr u32 Tall = at(240, 256), Across = 512;
 
 // Code of other parts
-constexpr u32 far_mesh = at(0x80045df0, 0x80045fb0), near_mesh = at(0x800460dc, 0x8004629c), sky_mesh = at(0x8004f160, 0x8004f320), add_clip_window = at(0x800508a4, 0x80050a78), view_select = at(0x80050d80, 0x80050f54), weather_draw_all = at(0x8005018c, 0x8005034c),
-              mesh_draw = at(0x8004c848, 0x8004ca08), model_draw = at(0x8004ecf4, 0x8004eeb4), draw_state_defaults = at(0x8004ee78, 0x8004f038), set_light_matrix = at(0x8004cd6c, 0x8004cf2c),
-              box_touches_lamps = at(0x80044d5c, 0x80044f1c), light_model = at(0x80045974, 0x80045b34), light_meshes = at(0x80048e74, 0x80049034),
-              stream_sections = at(0x80049e50, 0x8004a010), sfx_play = at(0x8002869c, 0x800287c0), set_music_mute = at(0x800668a8, 0x80066b80),
-              allocate = at(0x80069aac, 0x80069da8), free_now = at(0x80069c4c, 0x80069f48), join_free = at(0x80069ea4, 0x8006a1a0), free_later = at(0x8006a1a0, 0x8006a49c), memset_ = at(0x8007c744, 0x8007ca70),
-              set_rotation = at(0x8006eba4, 0x8006eea0), set_colours = at(0x8006ec04, 0x8006ef00), turn_long = at(0x8006e664, 0x8006e960), turn_onto_view = at(0x8006e574, 0x8006e870), matrix_zxy = at(0x8006ef34, 0x8006f230);
+constexpr u32 far_mesh = at(0x80045df0, 0x80045fb0), near_mesh = at(0x800460dc, 0x8004629c), add_clip_window = at(0x800508a4, 0x80050a78), view_select = at(0x80050d80, 0x80050f54), weather_draw_all = at(0x8005018c, 0x8005034c),
+              mesh_draw = at(0x8004c848, 0x8004ca08), draw_state_defaults = at(0x8004ee78, 0x8004f038), set_light_matrix = at(0x8004cd6c, 0x8004cf2c),
+              light_model = at(0x80045974, 0x80045b34), light_meshes = at(0x80048e74, 0x80049034),
+              stream_sections = at(0x80049e50, 0x8004a010), sfx_play = at(0x8002869c, 0x800287c0), join_free = at(0x80069ea4, 0x8006a1a0), memset_ = at(0x8007c744, 0x8007ca70),
+              set_rotation = at(0x8006eba4, 0x8006eea0), set_colours = at(0x8006ec04, 0x8006ef00);
 // Of this part, but with a wide-screen or distance version in front: always called by their addresses
-constexpr u32 zone_of = at(0x80049878, 0x80049a38), project_doorway = at(0x8005c048, 0x8005c2f8), visit_section = at(0x8005c578, 0x8005c828), add_sky_window = at(0x8004f628, 0x8004f7e8),
-              sections_hook = at(0x80045018, 0x800451d8), objects_hook = at(0x800453bc, 0x8004557c), movers_hook = at(0x80048a78, 0x80048c38);
+constexpr u32 zone_of = at(0x80049878, 0x80049a38), project_doorway = at(0x8005c048, 0x8005c2f8), visit_section = at(0x8005c578, 0x8005c828), sections_hook = at(0x80045018, 0x800451d8), objects_hook = at(0x800453bc, 0x8004557c), movers_hook = at(0x80048a78, 0x80048c38);
 
 s8 signed8(u32 a) { return s8(r8(a)); }
 u32 state_of(u32 section) { return r32(STATES) + section * STATE_BYTES; }
@@ -63,12 +62,11 @@ Window around(const Window& a, const Window& b) { return {std::min(a.l, b.l), st
 void advance(u32 next) { w32(NextWord, next); }         // the next free word of drawing memory
 void draw_far(u32 meshes) { advance(guest(far_mesh, meshes, r32(NextWord))); }
 void draw_near(u32 meshes) { advance(guest(near_mesh, meshes, r32(NextWord))); }
-void draw_sky_model(u32 model) { advance(guest(sky_mesh, model, r32(NextWord))); }
+void draw_sky_model(u32 model) { advance(to::sky_draw_mesh(model)); }
 bool clip(const Window& w, s32 slot) { return coll::guest5(add_clip_window, u32(w.l), u32(w.t), u32(w.r), u32(w.b), r32(r32(View) + 0x44) + u32(slot) * 4) != 0; }      // for everything in the list from this slot on; no: nothing of it is in the picture
 
 // ---- Level maps
 u32 refresh_worlds() { for (u32 i = 0; i < MOST_WORLDS; ++i) { const u32 a = WORLDS + i * WORLD_BYTES; w32(a + 4, map_of_file(r32(a))); } return 0; }
-u32 clear_worlds() { for (u32 i = 0; i < MOST_WORLDS; ++i) w32(WORLDS + i * WORLD_BYTES, 0); return 0; }
 
 // refresh_section_flags(level file's data): which sections are in memory
 void find_loaded(u32 data) {
@@ -78,50 +76,23 @@ void find_loaded(u32 data) {
     }
     refresh_worlds();
 }
-u32 refresh_flags() { find_loaded(arg(0)); return 0; }
 
 bool add_level(u32 file, u32 owner) {
     const u32 map = map_of_file(file);
     for (u32 i = 0; i < MOST_WORLDS; ++i) if (const u32 a = WORLDS + i * WORLD_BYTES; !r32(a)) {
-        w32(a, file); w32(a + OWNER, owner); guest(allocate, a + 8, r16(map) * STATE_BYTES, 2, 0); guest(memset_, r32(a + 8), 0, r16(map) * STATE_BYTES);
+        w32(a, file); w32(a + OWNER, owner); to::allocate_memory(a + 8, r16(map) * STATE_BYTES, 2, 0); guest(memset_, r32(a + 8), 0, r16(map) * STATE_BYTES);
         find_loaded(r32(file + FILE_DATA)); return true;
     }
     return false;
 }
 u32 world_add() { return add_level(arg(0), arg(1)); }
-u32 world_remove() {
-    const u32 file = arg(0), owner = arg(1);
-    for (u32 i = 0; i < MOST_WORLDS; ++i) if (const u32 a = WORLDS + i * WORLD_BYTES; r32(a) == file && r32(a + OWNER) == owner) { w32(a, 0); w32(a + 4, 0); guest(free_now, r32(a + 8)); guest(join_free); return 1; }
-    return 0;
-}
 
 // world_setup_zones(level file): its distances are brought into the form the drawing wants
-u32 setup_zones() {
-    const u32 file = arg(0); add_level(file, 0); for (u32 i = 0; i < 3; ++i) w8(BackColour + i, 0);
-    w8(LevelHasWeather, 0); const u32 map = map_of_file(file), zones = linked(map + ZONES);
-    for (u32 i = 0; i < r16(map + ZONE_COUNT); ++i) {
-        const u32 zone = zones + i * ZONE_BYTES, flags = r8(zone + ZONE_FLAGS); u32 end = r16(zone + FAR_END) >> 1; end = end ? std::min(end, 0x3f40u) : 0xc00;
-        w16(zone + NEAR_END, u32(h16(zone + NEAR_END) >> 1)); w16(zone + FAR_END, end << 1 | (flags & FarFlag ? 1 : 0)); if (flags & Weather) w8(LevelHasWeather, 1);
-    }
-    return 0;
-}
 
 // resolve_section(level file's data, section): where its data is in memory, 0 if its bank is not there
-u32 resolve_section() {
-    const u32 data = arg(0), map = map_in(data); if (!map) return 0;
-    const u32 record = map + RECORDS + arg(1) * RECORD_BYTES, from = r32(record + STARTS), number = r8(record + BANK); if (!number) return data + from;
-    const u32 bank = data + BANKS + number * BANK_BYTES; return r16(bank + BANK_STATE) == BankLoaded ? r32(r32(bank + BANK_MEMORY)) + from - r32(bank + BANK_START) : 0;
-}
-void free_pictures(u32 objects) { for (u32 i = 0; i < r32(objects); ++i) if (const u32 kept = r32(objects + 4 + i * OBJECT_BYTES)) guest(free_later, kept); }    // the packets an object keeps ready
+void free_pictures(u32 objects) { for (u32 i = 0; i < r32(objects); ++i) if (const u32 kept = r32(objects + 4 + i * OBJECT_BYTES)) to::free_memory_later(kept); }    // the packets an object keeps ready
 // section_free_object_data(level file's data, bank)
-u32 free_objects() {
-    const u32 bank = arg(1), map = map_in(arg(0)); if (!map) return 0;
-    for (u32 i = 0; i < r16(map); ++i) { const u32 record = map + RECORDS + i * RECORD_BYTES; if (r8(record + BANK) == bank) if (const u32 data = r32(record)) if (r32(data + OBJECTS)) free_pictures(linked(data + OBJECTS)); }
-    return 0;
-}
 
-u32 section_record() { return coll::section_record(arg(0)); }
-u32 section_data() { return coll::section_data(arg(0)); }
 u32 section_zone() { return coll::section_zone(arg(0)); }
 
 u32 section_in(s32 x, s32 y, s32 z) {                   // whole units. As coll::section_at, for numbers that do not fit there
@@ -132,15 +103,8 @@ u32 section_in(s32 x, s32 y, s32 z) {                   // whole units. As coll:
     } while (n > 0);
     return u32(-n);
 }
-u32 section_at_point() { return section_in(s32(arg(0)), s32(arg(1)), s32(arg(2))); }
-u32 section_at_position() { const u32 p = arg(0); return section_in(s32(r32(p)) >> 10, s32(r32(p + 4)) >> 10, coll::add(s32(r32(p + 8)) >> 10, s32(arg(1)))); }
 
 // find_level_marker(number, where to copy it)
-u32 find_marker() {
-    const u32 map = r32(MAP), number = arg(0) & 0xffff, out = arg(1); if (!map) return 0;
-    const u32 list = linked(map + MARKERS); for (u32 i = 0; i < r32(list); ++i) if (const u32 marker = list + 4 + i * MARKER_BYTES; r16(marker + 0x18) == number) { move(out, marker, MARKER_BYTES); return 1; }
-    return 0;
-}
 
 // ---- Doorways
 void open_doorway(s32 number, bool open) { const u32 a = doorways(0) + u32(number) * 4; w16(a + 2, open ? r16(a) : u32(Closed)); }      // numbers count words from the first doorway of all
@@ -167,7 +131,7 @@ u32 attach_to_portal() { const u32 e = arg(0); if (r8(e + 0xa6) == 4 && r32(e) &
 u32 underwater_order() {
     const bool under = r8(r32(Camera) + InWater) == 2, both = under && r8(r32(Player) + InWater) == 2;
     for (u32 i = 0; i < 4; ++i) w16(WaterOrder + i * 2, i == (under ? 0u : 2u) ? 0xc0 : 0);
-    w8(EyeUnder, under); w8(BothUnder, both); if (!r8(LevelMode)) guest(stream_sections); return 0;
+    w8(EyeUnder, under); w8(BothUnder, both); if (!r8(LevelMode)) to::stream_sections(); return 0;
 }
 
 // The section of a point 300 units behind the camera, or of the player if that one is not loaded; and the sounds below water.
@@ -185,10 +149,10 @@ u32 start_section() {
     const u32 section = section_in(from[0] >> 10, from[1] >> 10, from[2] >> 10) & 0xffff; w16(SeenFromSection, section);
     if (!(r16(state_of(section)) & LoadedBits)) { const u32 player = r32(Player); move(SeenFrom, player, 12); w16(SeenFromSection, r16(player + OfSection)); }
     if (r8(WasUnder) == r8(EyeUnder)) return 0;
-    if (r8(EyeUnder)) { coll::guest5(sfx_play, UnderwaterSound, 0, 255, 0x2000, 0x8000); if (r8(GameMode) != 11) guest(set_music_mute, 1); }
+    if (r8(EyeUnder)) { coll::guest5(sfx_play, UnderwaterSound, 0, 255, 0x2000, 0x8000); if (r8(GameMode) != 11) to::set_music_mute_view(1); }
     else {
         for (u32 v = Voices; v < Voices + 16 * VoiceBytes; v += VoiceBytes) if (r8(v + 3) && r16(v + 0x14) == UnderwaterSound) { w8(v + 3, 3); w8(v + 5, 4); }      // it fades out
-        guest(set_music_mute, 0);
+        to::set_music_mute_view(0);
     }
     w8(WasUnder, r8(EyeUnder)); return 0;
 }
@@ -260,7 +224,7 @@ u32 find_visible() {
     const u32 players = coll::section_zone(u32(h16(r32(Player) + OfSection))), zone = coll::section_zone(u32(section)); w8(WeatherKind, 0);
     if (r8(players + ZONE_FLAGS) & r8(zone + ZONE_FLAGS) & Weather) { w8(WeatherKind, 1); w32(WeatherOf, r32(signed8(r32(Control) + PadMode) ? Camera : Player)); }
     const Frame whole(16); put(whole.a, {0, 0, s32(Across) - 1, s32(Tall) - 1}); w32(SkyWindowCount, 0);
-    if (r16(zone + SKY) != 0xffff) guest(add_sky_window, zone, 1, whole.a);
+    if (r16(zone + SKY) != 0xffff) to::sky_add_window(zone, 1, whole.a);
     for (u32 i = 0; i < 3; ++i) w8(BackColour + i, r8(zone + BACKGROUND + i));
     w32(ColourChosen, 1); guest(visit_section, u32(section), whole.a, 1); return 0;
 }
@@ -269,8 +233,8 @@ u32 find_visible() {
 u32 draw_world() {
     const u32 file = r32(WORLDS); w32(NOW_FILE, file); w32(NOW_DATA, r32(file + FILE_DATA)); for (u32 i = 0; i < 8; i += 2) w16(DRAW_ORDER + i, r16(WaterOrder + i));
     guest(set_rotation, ViewRotation); shift(ViewShift); guest(set_colours, Colours);
-    guest(sections_hook); guest(objects_hook); guest(at(0x8004f3ec, 0x8004f5ac)); guest(weather_draw_all);
-    const u32 lamps = r32(Lamps); w32(Lamps, u32(s32(lamps) >> 16) | (lamps & 0xffff0000)); guest(view_select, MainView); return 0;     // the lamps of this picture go out in the next, unless they are lit again
+    guest(sections_hook); guest(objects_hook); to::sky_draw_all(); to::weather_draw_all();
+    const u32 lamps = r32(Lamps); w32(Lamps, u32(s32(lamps) >> 16) | (lamps & 0xffff0000)); to::view_select(MainView); return 0;     // the lamps of this picture go out in the next, unless they are lit again
 }
 
 // project_bounding_box(box, window): 0 if it cannot be seen, else its nearest depth and its farthest << 16
@@ -291,7 +255,7 @@ void distances(u32 zone) { w16(NOW_NEAR_END, r16(zone + NEAR_END)); w16(NOW_FAR_
 void draw_section(u32 section, u32 data) {
     const Frame f(0x40); const u32 place = f.a, seen = f.a + 16, through = f.a + 32;
     for (u32 i = 0; i < 12; i += 4) w32(place + i, r32(data + ORIGIN + i) - r32(Eye + i));
-    guest(turn_long, ViewRotation, place, seen); for (u32 i = 0; i < 12; i += 4) w32(seen + i, r32(seen + i) + r32(ViewShift + i)); shift(seen);
+    to::ApplyMatrixLV(ViewRotation, place, seen); for (u32 i = 0; i < 12; i += 4) w32(seen + i, r32(seen + i) + r32(ViewShift + i)); shift(seen);
     const u32 zone = guest(zone_of, section), meshes = linked(data + MESHES), boxes = linked(data + MESH_BOXES); distances(zone); put(through, window(state_of(section) + WINDOW));
     u32 near = 0, far = 0, moving = 0;
     for (u32 a = linked(data + SHOWN), n; (n = r16(a)) != 0xffff; a += 2) {
@@ -300,12 +264,12 @@ void draw_section(u32 section, u32 data) {
         const s32 end = r16(NOW_NEAR_END); const u32 which = (end < s16(depths) ? 1 : 0) | (end < s32(depths) >> 16 ? 2 : 0) | (flags & NearAndFar), draw = 0xb9aa5100u >> which * 2;
         if (draw & 1) { w32(mesh + NEXT_NEAR, near); near = mesh; }
         if (draw & 2) { w32(mesh + NEXT_FAR, far); far = mesh; }
-        if (flags & LitByLamps) moving |= guest(box_touches_lamps, mesh, box, data);
+        if (flags & LitByLamps) moving |= to::box_touches_lights(mesh, box, data);
         if (flags & OwnLight) moving = 1;
     }
     if (far) draw_far(far);
-    if (near) { if (moving) moving = guest(light_meshes, near, data, u32(h16(zone + LIGHT))); draw_near(near); }
-    if (moving) guest(at(0x80048b28, 0x80048ce8), data);
+    if (near) { if (moving) moving = to::light_section_meshes(near, data, u32(h16(zone + LIGHT))); draw_near(near); }
+    if (moving) to::animate_section_meshes(data);
 }
 u32 draw_sections() {
     w32(NOW_TINT, r32(BackColour));
@@ -323,15 +287,15 @@ void static_object(u32 object, u32 number, u32 through) {
     const Window w = window(through); const Point m = on_screen(); if (m.x < w.l - round || m.x > w.r + round || m.y < w.t - round / 2 || m.y > w.b + round / 2) return;
 
     const Frame f(0x40); const u32 turned = f.a, seen = f.a + 0x20; short_vector(u32(p[0]), u32(p[1]), u32(p[2])); run(TurnRest); for (u32 i = 0; i < 3; ++i) w32(seen + i * 4, u32(eye(int(i))));
-    if (r32(object + TILT)) guest(matrix_zxy, object + TILT, turned);
+    if (r32(object + TILT)) to::RotMatrixZXY(object + TILT, turned);
     else { const u32 a = r16(object + HEADING), sine = u32(coll::sine(a)), cosine = u32(coll::cosine(a)) & 0xffff; w32(turned, cosine - (sine << 16)); w32(turned + 4, sine << 16); w32(turned + 8, cosine); w32(turned + 12, 0); w32(turned + 16, 4096); }
-    guest(draw_state_defaults); w32(NOW_WINDOW, through); const u32 flags = r16(object + OBJECT_FLAGS), model = r16(object + MODEL);
-    if (!(flags & OneMesh)) { guest(turn_onto_view, turned); guest(model_draw, r32(NOW_FILE), model, turned, 0xffffffff); return; }
+    to::draw_state_defaults(); w32(NOW_WINDOW, through); const u32 flags = r16(object + OBJECT_FLAGS), model = r16(object + MODEL);
+    if (!(flags & OneMesh)) { to::MulRotMatrix(turned); to::model_draw_animated_standalone(r32(NOW_FILE), model, turned, 0xffffffff); return; }
     const u32 data = r32(NOW_DATA), mesh = data + r32(data + 0x28) + model * 0x28, how = r32(mesh + 4); shift(seen);
     if (how & 0x100) rotation(FacingRotation);          // keeps facing the camera
     for (u32 c = 0; c < 6; c += 2) { short_vector(r16(turned + c), r16(turned + c + 6), r16(turned + c + 12)); run(TurnRest); for (u32 i = 0; i < 3; ++i) w16(turned + c + i * 6, cpu->gte_data[9 + i]); }
-    rotation(turned); if (how & 0x10) guest(set_light_matrix, turned, ViewRotation);
-    guest(mesh_draw, mesh, object, model, flags & OwnPicture ? ~number : 0);
+    rotation(turned); if (how & 0x10) to::set_light_matrix(turned, ViewRotation);
+    to::mesh_draw(mesh, object, model, flags & OwnPicture ? ~number : 0);
 }
 u32 draw_static_objects() {
     const u32 map = r32(MAP); if (!map) return 0;
@@ -348,30 +312,16 @@ u32 draw_static_model() {
     if (r32(mesh) & HasFar) { s32 both = h16(model + 0x1e) / 2; if (!both) both = 0x400; const s32 end = r16(NOW_NEAR_END); near = z < end + both; far = end - both < z; }
     const u32 order = r16(OBJECT_ORDER); for (u32 i = 0; i < 8; i += 2) w16(DRAW_ORDER + i, order);
     if (near) {
-        if (r32(mesh) & Lit) guest(light_model, mesh);
+        if (r32(mesh) & Lit) to::light_model(mesh);
         if (r32(mesh) & OwnLight && guest(light_meshes, mesh)) guest(movers_hook, mesh);
         if (r32(NextWord)) draw_near(mesh);
     }
     if (far && r32(NextWord)) draw_far(mesh);
-    if (const u32 old = r32(kept)) guest(free_later, old);      // packets from before it was drawn this way
+    if (const u32 old = r32(kept)) to::free_memory_later(old);      // packets from before it was drawn this way
     return 0;
 }
 
 // The skies, each in the windows it was seen through, one behind the other from the third place from the end of the depth list
-u32 draw_sky() {
-    const u32 file = r32(WORLDS), data = file ? r32(file + FILE_DATA) : 0; if (s32(data) >= 0 || !r32(NextWord)) return 0;
-    guest(draw_state_defaults); w32(NOW_FILE, file); w32(NOW_DATA, data); w32(SkySlot, r16(r32(View) + 0x18) - 3u);
-    for (u32 i = 0; s32(i) < s32(r32(SkyWindowCount)); ++i) {
-        const u32 sky = SkyWindows + i * 0x18; const Window w = window(sky); if (w.r < w.l || w.b < w.t || !clip(w, s32(r32(SkySlot)))) continue;
-        const Frame f(0x20); const u32 up = f.a, seen = f.a + 16; w32(SkySlot, r32(SkySlot) - 1); const u32 height = r32(sky + 0x14);
-        w32(up, 0); w32(up + 4, 0); w32(up + 8, height ? (height - u32(s32(r32(EyeFine + 8)) >> 10)) / 24 : 0);       // it moves a little against the camera's height
-        guest(turn_long, ViewRotation, up, seen); shift(seen); guest(set_rotation, ViewRotation);
-        const u32 mesh = data + r32(data + 0x28) + r16(sky + 0x0c) * 0x28u;
-        if (const u32 model = r32(mesh + 0x0c)) { draw_sky_model(model); w32(SkySlot, r32(SkySlot) - 4); }
-        if (r32(mesh + 4) & 0x20000) break;             // covers everything
-    }
-    clip({0, 0, s32(Across), s32(Tall)}, s32(r32(SkySlot)) - 1); w32(SkyWindowCount, 0); return 0;
-}
 
 // ---- Fog on the corners of a polygon. (corners in the mesh or the layer's record, fog colours, packet, flags: 0x100 four corners.) The depths are still in the maths unit.
 s32 fogged(u32 i) { return coll::shl(s32((cpu->gte_data[16 + i] & 0xffff) - r16(NOW_NEAR_END) + 0x600), 2); }
@@ -406,10 +356,6 @@ void move_mesh(u32 mesh) {
     for (u32 i = 0; i < n; ++i) { const u32 mover = r32(Movers + r16(a + 2) * 4u); if (!mover) return; a = guest(mover, a + 4, corners, r16(a)); }
 }
 u32 run_mesh_animators() { move_mesh(arg(0)); return 0; }
-u32 animate_section_meshes() {                          // by its address, for the water's corners in the smooth motion
-    const u32 data = arg(0); if (!r32(data + ANIMATED)) return 0;
-    const u32 list = linked(data + ANIMATED), meshes = linked(data + MESHES); for (u32 i = 0; i < r16(list); ++i) guest(movers_hook, linked(meshes + r16(list + 2 + i * 2) * 4u)); return 0;
-}
 
 // world_mesh_lookup(records, light, corners, how many): a light with a strength of its own shines on corners of a mesh. Record: +0 which corner, +3 how much; +4 the corner's colour without light
 u32 light_corners() {
@@ -429,10 +375,10 @@ namespace atl {
 void add_world() {
     using namespace world; const auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { add("world", name, at(usa, eu), fn); };
     on("entity_attach_to_portal", 0x8002b738, 0x8002b92c, attach_to_portal);
-    on("world_setup_zones", 0x800408f8, 0x80040ab8, setup_zones);
+    on("world_setup_zones", 0x800408f8, 0x80040ab8, by_table<to::world_setup_zones>);
     on("underwater_draw_order", 0x80041630, 0x800417f0, underwater_order);
     on("camera_start_section", 0x80041700, 0x800418c0, start_section);
-    on("section_free_object_data", 0x8004217c, 0x8004233c, free_objects);
+    on("section_free_object_data", 0x8004217c, 0x8004233c, by_table<to::section_free_object_data>);
     on("draw_world", 0x80044c74, 0x80044e34, draw_world);
     on("project_bounding_box", 0x80044e84, 0x80045044, project_bounding_box);
     on("draw_sections", 0x80045018, 0x800451d8, draw_sections);
@@ -443,21 +389,21 @@ void add_world() {
     on("mesh_animator_a", 0x800488f4, 0x80048ab4, move_corners<false>);
     on("mesh_animator_b", 0x800489a0, 0x80048b60, move_corners<true>);
     on("run_mesh_animators", 0x80048a78, 0x80048c38, run_mesh_animators);
-    on("animate_section_meshes", 0x80048b28, 0x80048ce8, animate_section_meshes);
+    on("animate_section_meshes", 0x80048b28, 0x80048ce8, by_table<to::animate_section_meshes>);
     on("mesh_light", 0x80048c54, 0x80048e14, light_corners);
-    on("section_at_point", 0x8004957c, 0x8004973c, section_at_point);
-    on("section_at_position", 0x80049658, 0x80049818, section_at_position);
-    on("resolve_section", 0x80049790, 0x80049950, resolve_section);
-    on("section_record", 0x8004981c, 0x800499dc, section_record);
-    on("section_data", 0x80049848, 0x80049a08, section_data);
+    on("section_at_point", 0x8004957c, 0x8004973c, by_table<to::section_at_point>);
+    on("section_at_position", 0x80049658, 0x80049818, by_table<to::section_at_position>);
+    on("resolve_section", 0x80049790, 0x80049950, by_table<to::resolve_section>);
+    on("section_record", 0x8004981c, 0x800499dc, by_table<to::section_record>);
+    on("section_data", 0x80049848, 0x80049a08, by_table<to::section_data>);
     on("section_zone", 0x80049878, 0x80049a38, section_zone);
-    on("find_level_marker", 0x80049db0, 0x80049f70, find_marker);
-    on("refresh_section_flags", 0x8004a064, 0x8004a224, refresh_flags);
-    on("worlds_clear", 0x8004a11c, 0x8004a2dc, clear_worlds);
+    on("find_level_marker", 0x80049db0, 0x80049f70, by_table<to::find_level_marker>);
+    on("refresh_section_flags", 0x8004a064, 0x8004a224, by_table<to::refresh_section_flags>);
+    on("worlds_clear", 0x8004a11c, 0x8004a2dc, by_table<to::worlds_clear>);
     on("worlds_refresh", 0x8004a13c, 0x8004a2fc, refresh_worlds);
     on("world_add", 0x8004a198, 0x8004a358, world_add);
-    on("world_remove", 0x8004a280, 0x8004a440, world_remove);
-    on("sky_draw_all", 0x8004f3ec, 0x8004f5ac, draw_sky);
+    on("world_remove", 0x8004a280, 0x8004a440, by_table<to::world_remove>);
+    on("sky_draw_all", 0x8004f3ec, 0x8004f5ac, by_table<to::sky_draw_all>);
     on("clear_section_visibility", 0x8005bc54, 0x8005bf04, clear_visibility);
     on("find_box_tree_leaf", 0x8005bcbc, 0x8005bf6c, find_leaf);
     on("project_section_window", 0x8005be0c, 0x8005c0bc, project_section_window);
@@ -467,4 +413,60 @@ void add_world() {
     on("set_door_portals_open", 0x8005cc14, 0x8005cec4, set_door_portals_open);
     on("find_door_portals", 0x8005cc54, 0x8005cf04, find_door_portals);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace world;
+u32 resolve_section(u32 a0, u32 a1) {
+    const u32 data = a0, map = map_in(data); if (!map) return 0;
+    const u32 record = map + RECORDS + a1 * RECORD_BYTES, from = r32(record + STARTS), number = r8(record + BANK); if (!number) return data + from;
+    const u32 bank = data + BANKS + number * BANK_BYTES; return r16(bank + BANK_STATE) == BankLoaded ? r32(r32(bank + BANK_MEMORY)) + from - r32(bank + BANK_START) : 0;
+}
+u32 section_at_position(u32 a0, u32 a1) { const u32 p = a0; return section_in(s32(r32(p)) >> 10, s32(r32(p + 4)) >> 10, coll::add(s32(r32(p + 8)) >> 10, s32(a1))); }
+u32 section_data(u32 a0) { return coll::section_data(a0); }
+u32 find_level_marker(u32 a0, u32 a1) {
+    const u32 map = r32(MAP), number = a0 & 0xffff, out = a1; if (!map) return 0;
+    const u32 list = linked(map + MARKERS); for (u32 i = 0; i < r32(list); ++i) if (const u32 marker = list + 4 + i * MARKER_BYTES; r16(marker + 0x18) == number) { move(out, marker, MARKER_BYTES); return 1; }
+    return 0;
+}
+u32 section_at_point(u32 a0, u32 a1, u32 a2) { return section_in(s32(a0), s32(a1), s32(a2)); }
+u32 section_free_object_data(u32 a0, u32 a1) {
+    const u32 bank = a1, map = map_in(a0); if (!map) return 0;
+    for (u32 i = 0; i < r16(map); ++i) { const u32 record = map + RECORDS + i * RECORD_BYTES; if (r8(record + BANK) == bank) if (const u32 data = r32(record)) if (r32(data + OBJECTS)) free_pictures(linked(data + OBJECTS)); }
+    return 0;
+}
+void refresh_section_flags(u32 a0) { find_loaded(a0); }
+u32 world_remove(u32 a0, u32 a1) {
+    const u32 file = a0, owner = a1;
+    for (u32 i = 0; i < MOST_WORLDS; ++i) if (const u32 a = WORLDS + i * WORLD_BYTES; r32(a) == file && r32(a + OWNER) == owner) { w32(a, 0); w32(a + 4, 0); to::free_memory(r32(a + 8)); guest(join_free); return 1; }
+    return 0;
+}
+u32 section_record(u32 a0) { return coll::section_record(a0); }
+u32 world_setup_zones(u32 a0) {
+    const u32 file = a0; add_level(file, 0); for (u32 i = 0; i < 3; ++i) w8(BackColour + i, 0);
+    w8(LevelHasWeather, 0); const u32 map = map_of_file(file), zones = linked(map + ZONES);
+    for (u32 i = 0; i < r16(map + ZONE_COUNT); ++i) {
+        const u32 zone = zones + i * ZONE_BYTES, flags = r8(zone + ZONE_FLAGS); u32 end = r16(zone + FAR_END) >> 1; end = end ? std::min(end, 0x3f40u) : 0xc00;
+        w16(zone + NEAR_END, u32(h16(zone + NEAR_END) >> 1)); w16(zone + FAR_END, end << 1 | (flags & FarFlag ? 1 : 0)); if (flags & Weather) w8(LevelHasWeather, 1);
+    }
+    return 0;
+}
+void worlds_clear() { for (u32 i = 0; i < MOST_WORLDS; ++i) w32(WORLDS + i * WORLD_BYTES, 0); }
+void sky_draw_all() {
+    const u32 file = r32(WORLDS), data = file ? r32(file + FILE_DATA) : 0; if (s32(data) >= 0 || !r32(NextWord)) return;
+    to::draw_state_defaults(); w32(NOW_FILE, file); w32(NOW_DATA, data); w32(SkySlot, r16(r32(View) + 0x18) - 3u);
+    for (u32 i = 0; s32(i) < s32(r32(SkyWindowCount)); ++i) {
+        const u32 sky = SkyWindows + i * 0x18; const Window w = window(sky); if (w.r < w.l || w.b < w.t || !clip(w, s32(r32(SkySlot)))) continue;
+        const Frame f(0x20); const u32 up = f.a, seen = f.a + 16; w32(SkySlot, r32(SkySlot) - 1); const u32 height = r32(sky + 0x14);
+        w32(up, 0); w32(up + 4, 0); w32(up + 8, height ? (height - u32(s32(r32(EyeFine + 8)) >> 10)) / 24 : 0);       // it moves a little against the camera's height
+        to::ApplyMatrixLV(ViewRotation, up, seen); shift(seen); guest(set_rotation, ViewRotation);
+        const u32 mesh = data + r32(data + 0x28) + r16(sky + 0x0c) * 0x28u;
+        if (const u32 model = r32(mesh + 0x0c)) { draw_sky_model(model); w32(SkySlot, r32(SkySlot) - 4); }
+        if (r32(mesh + 4) & 0x20000) break;             // covers everything
+    }
+    clip({0, 0, s32(Across), s32(Tall)}, s32(r32(SkySlot)) - 1); w32(SkyWindowCount, 0); }
+void animate_section_meshes(u32 a0) {                          // by its address, for the water's corners in the smooth motion
+    const u32 data = a0; if (!r32(data + ANIMATED)) return;
+    const u32 list = linked(data + ANIMATED), meshes = linked(data + MESHES); for (u32 i = 0; i < r16(list); ++i) guest(movers_hook, linked(meshes + r16(list + 2 + i * 2) * 4u)); }
 }

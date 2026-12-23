@@ -1,5 +1,6 @@
 // The game's mathematics and the parts of Sony's geometry library it uses. See maths.h.
 #include "maths.h"
+#include "calls.h"
 #include <utility>
 
 namespace atl {
@@ -305,18 +306,17 @@ void seed() { for (u32 g : {gameplay, visual}) { w32(g, 0xbc4ff2); w32(g + 4, 0x
 // The game's functions
 namespace {
 Vector vector(int i) { return load_vector(arg(i)); }
-Vector flat_vector(int i) { return {s32(r32(arg(i))), s32(r32(arg(i) + 4)), 0}; }
+Vector flat_at(u32 a) { return {s32(r32(a)), s32(r32(a + 4)), 0}; }
+Vector flat_vector(int i) { return flat_at(arg(i)); }
 s32 number(int i) { return s32(arg(i)); }
 u32 player_position() { return r32(r32(player) + 12); }
 s32 apart(Vector a, Vector b) { return length_of<true>(minus(a, b), TOO_FAR); }
 
 u32 staggered_frame() { const u32 n = r32(frame) + u32(number(0) >> 7), by = arg(1); return by ? n % by : n; }
 u32 vector_normalise() { store_vector(arg(1), normalised<true>(vector(0))); return 0; }
-u32 random_gameplay() { return gameplay_random(); }
 u32 random_visual() { return random(visual); }
 u32 random_gameplay_range() { const u32 limit = arg(0); if (!limit) return 0; leading<true>(limit); return u32(below(gameplay_random(), s32(limit))); }
 u32 random_visual_range() { const u32 limit = arg(0); if (!limit) return 0; leading<true>(limit); return u32(below(random(visual), s32(limit))); }
-u32 random_seed() { seed(); return 0; }
 
 u32 angles_to_point(u32 out, u32 now) {
     const Vector d = minus(vector(0), vector(1));
@@ -380,50 +380,20 @@ void words(u32 to, u32 from, s32 bytes) {
 }
 void fill(u32 to, u32 value, u32 bytes) { for (; bytes; --bytes) w8(to++, value); }
 u32 copy_words() { words(arg(0), arg(1), number(2)); return 0; }
-u32 copy_memory() {
-    u32 to = arg(0), from = arg(1), bytes = arg(2);
-    if ((to | from | bytes) & 3) for (; bytes; --bytes) w8(to++, r8(from++));
-    else words(to, from, s32(bytes));
-    return 0;
-}
 u32 fill_bytes() { fill(arg(0), arg(1), arg(2)); return 0; }
-u32 fill_memory() {
-    u32 to = arg(0), bytes = arg(2); const u32 value = arg(1) & 0xff;
-    if (!(to & 3)) for (; bytes >= 4; bytes -= 4, to += 4) w32(to, value * 0x01010101);
-    fill(to, value, bytes); return 0;
-}
 
 // Matrices. Sony's multiplications also write the two bytes after the ninth number.
 u32 store_product(u32 a, const Matrix& m) { store_matrix(a, m); w16(a + 18, m.m[8] < 0 ? 0xffff : 0); return a; }
 u32 multiply_at(u32 a, u32 b, u32 out) { const Matrix m = load_matrix(a); leave_matrix(0, m); return store_product(out, product<true>(m, load_matrix(b))); }
-u32 multiply_matrices() {
-    const u32 out = arg(2), turned = arg(3); multiply_at(arg(0), arg(1), out);
-    if (turned) for (u32 r = 0; r < 3; ++r) for (u32 c = 0; c < 3; ++c) w16(turned + r * 6 + c * 2, r16(out + c * 6 + r * 2));
-    return 0;
-}
 u32 matrix_from_angles() { store_matrix(arg(0), rotation_game(number(1), number(2), number(3))); return 0; }
-u32 invert_matrix() {
-    Matrix m = load_matrix(arg(0)), out; const bool same = arg(0) == arg(1);
-    const bool ok = invert(m.m, same ? m.m : out.m, number(2));
-    store_matrix(arg(1), same ? m : out); return ok;
-}
-u32 scale_transposed_matrix() {
-    for (u32 r = 0; r < 3; ++r) for (u32 c = 0; c < 3; ++c) w16(arg(1) + r * 6 + c * 2, u32(times(s16(r16(arg(0) + c * 6 + r * 2)), number(2)) >> 12));
-    return 0;
-}
 u32 scale_at(u32 a, u32 x, u32 y, u32 z) { Matrix m = load_matrix(a); scale_rows<true>(m, s16(x), s16(y), s16(z)); store_matrix(a, m); return 0; }
 u32 scale_matrix() { return scale_at(arg(0), arg(1), arg(1), arg(1)); }
 u32 scale_matrix_rows() { return scale_at(arg(0), arg(1), arg(2), arg(3)); }
 
 // Sony's library
 u32 kept() { return cpu->gpr[2]; }                      // for functions without a result
-u32 SquareRoot0() { return u32(root<true>(number(0))); }
 u32 SquareRoot12() { return u32(root_12<true>(number(0))); }
-u32 MulMatrix0() { return multiply_at(arg(0), arg(1), arg(2)); }
-u32 MulRotMatrix() { return store_product(arg(0), product<true>(unit_matrix(), load_matrix(arg(0)))); }
-u32 SetMulMatrix() { const Matrix m = load_matrix(arg(0)), b = load_matrix(arg(1)); leave_matrix(0, product<true>(m, b)); return arg(0); }
 u32 SetMulRotMatrix() { leave_matrix(0, product<true>(unit_matrix(), load_matrix(arg(0)))); return arg(0); }
-u32 ApplyMatrixLV() { const Matrix m = load_matrix(arg(0)); leave_matrix(0, m); store_vector(arg(2), transformed<true>(m, vector(1))); return arg(2); }
 u32 ApplyRotMatrixLV() { store_vector(arg(1), transformed<true>(unit_matrix(), vector(0))); return arg(1); }
 u32 ApplyMatrix() {
     const Matrix m = load_matrix(arg(0)); const Angles v = load_angles(arg(1)); const Product p = apply(m, v.x, v.y, v.z, 12);
@@ -437,7 +407,6 @@ u32 SetGeomOffset() { cpu->gte_ctrl[24] = arg(0) << 16; cpu->gte_ctrl[25] = arg(
 u32 SetGeomScreen() { cpu->gte_ctrl[26] = wide(s16(arg(0))); return kept(); }
 u32 TransposeMatrix() { store_matrix(arg(1), transpose(load_matrix(arg(0)))); return arg(1); }
 u32 RotMatrix() { store_matrix(arg(1), rotation_xyz(load_angles(arg(0)))); return arg(1); }
-u32 RotMatrixZXY() { store_matrix(arg(1), rotation_zxy(load_angles(arg(0)))); return arg(1); }
 u32 RotMatrixYZX() { store_matrix(arg(1), rotation_yzx(load_angles(arg(0)))); return arg(1); }
 u32 RotMatrix_gte() { store_matrix(arg(1), fast_rotation<true>(load_angles(arg(0)))); return arg(1); }
 }
@@ -448,11 +417,11 @@ void add_math() {
     add("math", "distance_to_player_or_zero", at(0x80012634, 0x80012634), distance_to_player_or_zero);
     add("math", "staggered_frame_modulo", at(0x8001399c, 0x8001399c), staggered_frame);
     add("math", "vector_normalise", at(0x80029210, 0x80029334), vector_normalise);
-    add("math", "random_gameplay", at(0x800292e0, 0x80029404), random_gameplay);
+    add("math", "random_gameplay", at(0x800292e0, 0x80029404), by_table<to::random_gameplay>);
     add("math", "random_gameplay_range", at(0x80029334, 0x80029458), random_gameplay_range);
     add("math", "random_visual", at(0x800293d8, 0x800294fc), random_visual);
     add("math", "random_visual_range", at(0x80029404, 0x80029528), random_visual_range);
-    add("math", "random_seed", at(0x80029484, 0x800295a8), random_seed);
+    add("math", "random_seed", at(0x80029484, 0x800295a8), by_table<to::random_seed>);
     add("math", "scaled_angle_to_point", at(0x8002a10c, 0x8002a300), scaled_angle_to_point);
     add("math", "angle_difference_to_point", at(0x8002a16c, 0x8002a360), angle_difference_to_point);
     add("math", "distance_largest_axis", at(0x8002a268, 0x8002a45c), distance_largest_axis);
@@ -470,9 +439,9 @@ void add_math() {
     add("math", "distance_body_centres", at(0x8002aae8, 0x8002acdc), distance_body_centres);
     add("math", "atan2", at(0x8002adc8, 0x8002afbc), atan2_hook);
     add("math", "lerp_1024", at(0x8004f78c, 0x8004f94c), lerp_hook);
-    add("math", "copy_memory", at(0x800615f8, 0x800618a8), copy_memory);
+    add("math", "copy_memory", at(0x800615f8, 0x800618a8), by_table<to::copy_memory>);
     add("math", "fill_bytes", at(0x80061650, 0x80061900), fill_bytes);
-    add("math", "fill_memory", at(0x80061670, 0x80061920), fill_memory);
+    add("math", "fill_memory", at(0x80061670, 0x80061920), by_table<to::fill_memory>);
     add("math", "approximate_distance", at(0x800628a8, 0x80062b58), approximate_distance);
     add("math", "step_towards", at(0x80062998, 0x80062c48), step_towards_hook);
     add("math", "normalise_vector", at(0x800629d0, 0x80062c80), normalise_vector);
@@ -483,20 +452,20 @@ void add_math() {
     add("math", "multiply_20_12_symmetric", at(0x80063fb4, 0x80064264), multiply_20_12_symmetric_hook);
     add("math", "multiply_20_12", at(0x80064000, 0x800642b0), multiply_20_12_hook);
     add("math", "copy_words", at(0x8006a20c, 0x8006a508), copy_words);
-    add("math", "multiply_matrices", at(0x8006af90, 0x8006b28c), multiply_matrices);
+    add("math", "multiply_matrices", at(0x8006af90, 0x8006b28c), by_table<to::multiply_matrices>);
     add("math", "matrix_from_angles", at(0x8006b010, 0x8006b30c), matrix_from_angles);
-    add("math", "invert_matrix", at(0x8006b1ac, 0x8006b4a8), invert_matrix);
-    add("math", "scale_transposed_matrix", at(0x8006b470, 0x8006b76c), scale_transposed_matrix);
+    add("math", "invert_matrix", at(0x8006b1ac, 0x8006b4a8), by_table<to::invert_matrix>);
+    add("math", "scale_transposed_matrix", at(0x8006b470, 0x8006b76c), by_table<to::scale_transposed_matrix>);
     add("math", "scale_matrix", at(0x8006b4d4, 0x8006b7d0), scale_matrix);
     add("math", "scale_matrix_rows", at(0x8006b59c, 0x8006b898), scale_matrix_rows);
 
-    add("math", "SquareRoot0", at(0x8006e334, 0x8006e630), SquareRoot0);
+    add("math", "SquareRoot0", at(0x8006e334, 0x8006e630), by_table<to::SquareRoot0>);
     add("math", "SquareRoot12", at(0x8006e3c4, 0x8006e6c0), SquareRoot12);
-    add("math", "MulMatrix0", at(0x8006e464, 0x8006e760), MulMatrix0);
-    add("math", "MulRotMatrix", at(0x8006e574, 0x8006e870), MulRotMatrix);
-    add("math", "ApplyMatrixLV", at(0x8006e664, 0x8006e960), ApplyMatrixLV);
+    add("math", "MulMatrix0", at(0x8006e464, 0x8006e760), by_table<to::MulMatrix0>);
+    add("math", "MulRotMatrix", at(0x8006e574, 0x8006e870), by_table<to::MulRotMatrix>);
+    add("math", "ApplyMatrixLV", at(0x8006e664, 0x8006e960), by_table<to::ApplyMatrixLV>);
     add("math", "ReadRotMatrix", at(0x8006e7c4, 0x8006eac0), ReadRotMatrix);
-    add("math", "SetMulMatrix", at(0x8006e814, 0x8006eb10), SetMulMatrix);
+    add("math", "SetMulMatrix", at(0x8006e814, 0x8006eb10), by_table<to::SetMulMatrix>);
     add("math", "ApplyRotMatrixLV", at(0x8006e924, 0x8006ec20), ApplyRotMatrixLV);
     add("math", "SetMulRotMatrix", at(0x8006ea64, 0x8006ed60), SetMulRotMatrix);
     add("math", "ApplyMatrix", at(0x8006eb54, 0x8006ee50), ApplyMatrix);
@@ -507,8 +476,45 @@ void add_math() {
     add("math", "SetGeomScreen", at(0x8006ec54, 0x8006ef50), SetGeomScreen);
     add("math", "TransposeMatrix", at(0x8006ec64, 0x8006ef60), TransposeMatrix);
     add("math", "RotMatrix", at(0x8006eca4, 0x8006efa0), RotMatrix);
-    add("math", "RotMatrixZXY", at(0x8006ef34, 0x8006f230), RotMatrixZXY);
+    add("math", "RotMatrixZXY", at(0x8006ef34, 0x8006f230), by_table<to::RotMatrixZXY>);
     add("math", "RotMatrixYZX", at(0x8006f1c4, 0x8006f4c0), RotMatrixYZX);
     add("math", "RotMatrix_gte", at(0x8006f454, 0x8006f750), RotMatrix_gte);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace math;
+u32 RotMatrixZXY(u32 a0, u32 a1) { store_matrix(a1, rotation_zxy(load_angles(a0))); return a1; }
+u32 copy_memory(u32 a0, u32 a1, u32 a2) {
+    u32 to = a0, from = a1, bytes = a2;
+    if ((to | from | bytes) & 3) for (; bytes; --bytes) w8(to++, r8(from++));
+    else words(to, from, s32(bytes));
+    return 0;
+}
+u32 random_gameplay() { return gameplay_random(); }
+u32 scale_transposed_matrix(u32 a0, u32 a1, u32 a2) {
+    for (u32 r = 0; r < 3; ++r) for (u32 c = 0; c < 3; ++c) w16(a1 + r * 6 + c * 2, u32(times(s16(r16(a0 + c * 6 + r * 2)), s32(a2)) >> 12));
+    return 0;
+}
+u32 invert_matrix(u32 a0, u32 a1, u32 a2) {
+    Matrix m = load_matrix(a0), out; const bool same = a0 == a1;
+    const bool ok = invert(m.m, same ? m.m : out.m, s32(a2));
+    store_matrix(a1, same ? m : out); return ok;
+}
+u32 multiply_matrices(u32 a0, u32 a1, u32 a2, u32 a3) {
+    const u32 out = a2, turned = a3; multiply_at(a0, a1, out);
+    if (turned) for (u32 r = 0; r < 3; ++r) for (u32 c = 0; c < 3; ++c) w16(turned + r * 6 + c * 2, r16(out + c * 6 + r * 2));
+    return 0;
+}
+u32 MulMatrix0(u32 a0, u32 a1, u32 a2) { return multiply_at(a0, a1, a2); }
+u32 SetMulMatrix(u32 a0, u32 a1) { const Matrix m = load_matrix(a0), b = load_matrix(a1); leave_matrix(0, product<true>(m, b)); return a0; }
+void fill_memory(u32 a0, u32 a1, u32 a2) {
+    u32 to = a0, bytes = a2; const u32 value = a1 & 0xff;
+    if (!(to & 3)) for (; bytes >= 4; bytes -= 4, to += 4) w32(to, value * 0x01010101);
+    fill(to, value, bytes); }
+void random_seed() { seed(); }
+u32 SquareRoot0(u32 a0) { return u32(root<true>(s32(a0))); }
+u32 ApplyMatrixLV(u32 a0, u32 a1, u32 a2) { const Matrix m = load_matrix(a0); leave_matrix(0, m); store_vector(a2, transformed<true>(m, load_vector(a1))); return a2; }
+u32 MulRotMatrix(u32 a0) { return store_product(a0, product<true>(unit_matrix(), load_matrix(a0))); }
 }

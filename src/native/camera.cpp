@@ -1,5 +1,6 @@
 // The camera. See camera.h. Everything here gives the same numbers as the game's own code, down to its rounding.
 #include "camera.h"
+#include "calls.h"
 #include "controls.h"
 #include "journal.h"
 #include "maths.h"
@@ -53,14 +54,8 @@ constexpr u32 SCRIPT = 8, BODY = 0xc, SETUP = 0x18, PATH_BODY = 0x20, KIND = 0xa
               SPEED = 0x18, FACING = 0x2c, STANDING_ON = 0x58, PATH = 0x5c, NODE = 0x60, LAST_NODE = 0x44, SECTION = 0x6c, BODY_FLAGS = 0x74, WATER = 0x78, SURFACE = 0x88, SIZE = 0xa8, CENTRE = 0xaa;
 
 // ---- Code of other parts
-constexpr u32 section_at = at(0x80049658, 0x80049818), section_data = at(0x80049848, 0x80049a08), section_zone = at(0x80049878, 0x80049a38), find_marker = at(0x80049db0, 0x80049f70),
-              apply_state = at(0x8002d4b0, 0x8002d6a4), despawn_check = at(0x8002e89c, 0x8002eab0), debug_print = at(0x8002fee0, 0x800300f4),
-              set_animation = at(0x80039e24, 0x8003a06c), script_is_class = at(0x8003e098, 0x8003e2e0), set_borders = at(0x80051070, 0x80051244), set_fade = at(0x800510c0, 0x80051290),
-              line_blocked = at(0x80053c8c, 0x80053e84), line_of_sight = at(0x800562e8, 0x800564e0), sphere_vs_section = at(0x80057b44, 0x80057d3c),
-              vs_objects = at(0x80058d84, 0x80058f7c), vs_props = at(0x80059258, 0x80059450), find_sections = at(0x8005ca00, 0x8005ccb0), volume_flags = at(0x8005d43c, 0x8005d6ec),
-              floor_below = at(0x8005df64, 0x8005e214), surface_above = at(0x8005e420, 0x8005e6d0), update_floor = at(0x8005e924, 0x8005ebd4),
-              nearest_on_segment = at(0x800616ec, 0x8006199c), rumble = at(0x800688f4, 0x80068bcc),
-              node_event = at(0x80027314, 0x80027438), path_of = at(0x8004a2f4, 0x8004a4b4), nearest_node = at(0x80027dcc, 0x80027ef0);
+constexpr u32 section_data = at(0x80049848, 0x80049a08), section_zone = at(0x80049878, 0x80049a38), debug_print = at(0x8002fee0, 0x800300f4),
+              script_is_class = at(0x8003e098, 0x8003e2e0), line_of_sight = at(0x800562e8, 0x800564e0), find_sections = at(0x8005ca00, 0x8005ccb0);
 
 // ---- Numbers
 s32 add(s32 a, s32 b) { return s32(u32(a) + u32(b)); }
@@ -84,10 +79,10 @@ struct Frame { u32 a, n; explicit Frame(u32 bytes) : n(bytes) { a = cpu->gpr[29]
 
 u32 player_body() { return r32(r32(PLAYER) + BODY); }
 u32 zone_of(u32 body) { return guest(section_zone, u32(h16(body + SECTION))); }
-void find_section(u32 body, s32 above) { w16(body + SECTION, guest(section_at, body, u32(above))); }
+void find_section(u32 body, s32 above) { w16(body + SECTION, to::section_at_position(body, u32(above))); }
 Vector chest(u32 body) { Vector v = load_vector(body); v.z = add(v.z, h16(body + CENTRE) * 1024); return v; }
-bool player_script_is(u32 sort) { return (guest(script_is_class, r32(r32(r32(PLAYER) + SCRIPT) + 4), sort) & 0xff) != 0; }
-void borders(u32 bars) { guest(set_borders, BORDERS, 0, bars); }
+bool player_script_is(u32 sort) { return (to::script_is_class(r32(r32(r32(PLAYER) + SCRIPT) + 4), sort) & 0xff) != 0; }
+void borders(u32 bars) { to::view_set_borders(BORDERS, 0, bars); }
 
 // ---- The matrices of the view
 void set_rotation(const Matrix& m) {                    // of the vector unit
@@ -118,7 +113,6 @@ Matrix projection(s32 degrees, s32 wide, s32 high, s32 close, s32 far) {     // 
 }
 void store_inverse(u32 from, u32 to) { Matrix out; invert(load_matrix(from).m, out.m, 0); store_matrix(to, out); }
 
-u32 build_look_matrix() { store_matrix(arg(0), look_along({s32(arg(1)), s32(arg(2)), s32(arg(3))})); return 0; }
 u32 build_projection_matrix() {
     const u32 out = arg(0), more = cpu->gpr[29] + 16;
     store_matrix(out, projection(s32(arg(1)), s32(arg(2)), s32(arg(3)), l32(more), l32(more + 4))); return 0;
@@ -170,7 +164,7 @@ s32 shake() {                                           // up and down, stronger
     const s32 steps = l32(c + SHAKE_STEPS), ramp = l32(c + SHAKE_RAMP), done = difference(steps, left); s32 strength = 1024;
     if (done < ramp) { if (ramp) strength = quotient(shl(done, 10), ramp); }
     else if (steps != ramp) strength = difference(1024, quotient(shl(difference(done, ramp), 10), difference(steps, ramp)));
-    guest(rumble, 0, 3, 20, 0);
+    to::rumble_at_position(0, 3, 20, 0);
     c = r32(FOLLOW_SETTINGS); s32 by = times(l32(c + SHAKE_SIZE), strength); const u32 now = r32(c + SHAKE_LEFT) - 1; w32(c + SHAKE_LEFT, now);
     if (now & 1) by = difference(0, by);
     change(c + LOOK + 8, by); return by;
@@ -200,7 +194,7 @@ void update_reach() {
 bool collide(u32 body, u32 radius, bool shifted) {
     store_vector(body + SPEED, {0, 0, 0}); w32(body + SIZE, (r32(body + SIZE) & 0xffff0000) | (radius & 0x3fff) << 2); w16(body + CENTRE, 0);
     if (shifted) store_vector(body, plus(load_vector(body), load_vector(ORIGIN)));
-    find_section(body, 0); guest(vs_objects, 0, body); guest(vs_props, 0, body); guest(sphere_vs_section, body, 8);
+    find_section(body, 0); to::object_vs_objects(0, body); to::object_vs_static_props(0, body); to::sphere_vs_map_section(body, 8);
     if (shifted) store_vector(body, minus(load_vector(body), load_vector(ORIGIN)));
     return (r32(body + BODY_FLAGS) & 0x20000) != 0;
 }
@@ -217,7 +211,7 @@ void apply_goal(Vector goal) {
             store_vector(GHOST_BODY, plus(goal, {part(d.x, 48 << 16) >> 6, part(d.y, 48 << 16) >> 6, part(d.z, 48 << 16) >> 6}));
             collide(GHOST_BODY, 96, true);
         } else {
-            auto room = [&](u32 body) { const s32 top = s32(guest(surface_above, body)); return difference(top, l32(body + 8)) >> 10; };
+            auto room = [&](u32 body) { const s32 top = s32(to::find_surface_above(body)); return difference(top, l32(body + 8)) >> 10; };
             if ((room(eye) >= 100 || room(milo) >= 200) && l32(REACH) > 0x3333) change(REACH, -0xccc);
         }
     }
@@ -268,7 +262,7 @@ void orbit(u32 why) {                                   // 0 the fixed place is 
     Frame f(0x80); s32 hit[5] = {}; Vector from[5], ray[5];     // 16.16: how far along the line something is in the way
     auto offset = [&](s32 round, s32 up) { const s32 s = sine_16(up); return Vector{mul(mul(sine_16(round), away), s), mul(mul(cosine_16(round), away), s), mul(cosine_16(up), away)}; };
     auto put = [&](int i, Vector o) { from[i] = plus(fine, o); ray[i] = minus({0, 0, 0}, o); };
-    auto blocked = [&](int i) { store_vector(f.a, from[i]); store_vector(f.a + 16, ray[i]); return (hit[i] = s32(guest(line_blocked, f.a, f.a + 16))) != 0; };
+    auto blocked = [&](int i) { store_vector(f.a, from[i]); store_vector(f.a + 16, ray[i]); return (hit[i] = s32(to::camera_line_blocked(f.a, f.a + 16))) != 0; };
     auto finish = [&](Vector o) { apply_goal(plus(middle, {o.x >> 6, o.y >> 6, o.z >> 6})); };
     auto finish_first = [&] { apply_goal({from[0].x >> 6, from[0].y >> 6, from[0].z >> 6}); };
     auto count_clear = [&] { const s32 n = s16(h16(CLEAR_STEPS) + 1); w16(CLEAR_STEPS, u32(n)); if (n > 10) change(REACH_GOAL, 0x1999); };
@@ -342,7 +336,7 @@ void mode_fixed() {
         const Vector p = load_vector(body); Frame f(0x20);
         auto fine = [](s32 a) { return shl(a, 6); };
         store_vector(f.a, {fine(p.x), fine(p.y), fine(p.z)}); store_vector(f.a + 16, {difference(fine(place.x), fine(p.x)), difference(fine(place.y), fine(p.y)), difference(fine(place.z), fine(p.z))});
-        hidden = guest(line_blocked, f.a, f.a + 16) != 0;
+        hidden = to::camera_line_blocked(f.a, f.a + 16) != 0;
         if (hidden) orbit(0); else { store_vector(c + FIXED_PLACE, {0, 0, 0}); store_vector(c + GOAL_EYE, place); }
     }
     if (!hidden) {
@@ -360,8 +354,8 @@ void find_free_spot() {
         for (s32 aside = 0; aside < 2048; aside += 64) for (int way : {-1, 1}) {
             const s32 heading = behind + aside * way; const u32 milo = r32(PLAYER_BODY);
             store_vector(GHOST_BODY, {add(l32(milo), mul(sine_16(heading), away) >> 6), add(l32(milo + 4), mul(cosine_16(heading), away) >> 6), l32(r32(SETTINGS) + GOAL_EYE + 8)});
-            if (guest(line_of_sight, GHOST_BODY, goal, 0) || collide(GHOST_BODY, 128, false)) continue;
-            const u32 section = guest(section_at, GHOST_BODY, 0);
+            if (to::line_of_sight(GHOST_BODY, goal, 0) || collide(GHOST_BODY, 128, false)) continue;
+            const u32 section = to::section_at_position(GHOST_BODY, 0);
             if (r16(r32(SECTION_MARKS) + section * 10) & 0xf000) { store_vector(r32(SETTINGS) + GOAL_EYE, load_vector(GHOST_BODY)); return; }
         }
         w32(DISTANCE, 0);
@@ -391,12 +385,12 @@ void init_level() {
     reset();
     const u32 c = r32(SETTINGS), eye = r32(CAMERA_BODY), milo = r32(PLAYER_BODY);
     store_vector(c + GOAL_EYE, load_vector(eye)); store_vector(c + LOOK, load_vector(milo)); store_vector(c + GOAL_LOOK, load_vector(milo));
-    find_section(eye, 0); guest(update_floor, r32(CAMERA), r32(CAMERA_BODY), 1);
+    find_section(eye, 0); to::update_actor_floor(r32(CAMERA), r32(CAMERA_BODY), 1);
     if (const s32 d = h16(zone_of(r32(CAMERA_BODY)) + 2)) w32(DISTANCE, u32(shl(d, 16)));
 }
 void check_water() {
-    find_section(r32(CAMERA_BODY), 0); const u32 flags = guest(volume_flags, r32(CAMERA_BODY)); bool under = flags == 2;
-    if (!under && flags != 4) { guest(floor_below, r32(CAMERA_BODY)); under = r32(FLOOR_POLY) && !r32(WATER_RECORD) && (r8(r32(FLOOR_RECORD) + 10) & 2); }
+    find_section(r32(CAMERA_BODY), 0); const u32 flags = to::get_volume_flags_at(r32(CAMERA_BODY)); bool under = flags == 2;
+    if (!under && flags != 4) { to::find_floor_below(r32(CAMERA_BODY)); under = r32(FLOOR_POLY) && !r32(WATER_RECORD) && (r8(r32(FLOOR_RECORD) + 10) & 2); }
     w8(r32(CAMERA_BODY) + WATER, under ? 2 : 0);
 }
 void reset_behind_player(u32 mode) {
@@ -411,7 +405,7 @@ void end_scene() {
     const u32 player = r32(PLAYER), body = r32(player + BODY);
     w32(SCENE_FLAGS, 0); set_bits(player, 0x80); w32(SCENE, 0);
     copy_state(r32(player + 0x14) + GOAL_EYE, SCENE_KEPT); set_mode(Normal, SCENE_KEPT, 0, 10, 52);
-    borders(0); w8(body + 0x7a, 0); set_bits(r32(PLAYER), 0x20); guest(find_sections); guest(despawn_check);
+    borders(0); w8(body + 0x7a, 0); set_bits(r32(PLAYER), 0x20); guest(find_sections); to::static_entities_despawn_check();
 }
 void update_scene() {
     w8(player_body() + 0x7a, 54);
@@ -429,14 +423,14 @@ void update_scene() {
         const s32 by = b8(FADE_STEP), next = r8(FADE) + by, end = r8(FADE_TO); w16(FADE_LEFT, n - 1);
         if (by > 0 ? next < end : end < next) w8(FADE, u32(next));
     } else w8(FADE, r8(FADE_TO));
-    guest(set_fade, BORDERS, r8(FADE));
+    to::view_set_fade(BORDERS, r8(FADE));
     if (const s32 left = h16(SCENE_LEFT); left >= 0) w16(SCENE_LEFT, u32(left - 1));
 }
 
 // ---- Each step of the game
 void update() {
     w32(FOLLOWED, player_body()); w32(FOLLOW_SETTINGS, r32(r32(PLAYER) + 0x14)); const u32 mine = r32(CAMERA_BODY); w32(FOLLOWER, r32(r32(CAMERA) + BODY));
-    store_vector(ORIGIN, whole(load_vector(guest(section_data, u32(h16(mine + SECTION))) + 0x30)));
+    store_vector(ORIGIN, whole(load_vector(to::section_data(u32(h16(mine + SECTION))) + 0x30)));
     if (r32(SCENE_FLAGS) & 1) update_scene();
     if (!(r16(r32(SECTION_MARKS) + u32(h16(r32(FOLLOWER) + SECTION) * 10)) & 0xf00)) return;       // the camera's section is not in memory
     check_tap();
@@ -467,15 +461,15 @@ void update() {
 struct PathPlace { Vector at; s32 heading, first, second; };   // first and second: the two settings of the path's points
 // path: count, then from +0xc points of 24 bytes: place in whole units, two settings.
 PathPlace on_path(u32 body, u32 from, u32 entity) {
-    const u32 path = guest(path_of, r32(body + PATH)); s32 here = s32(guest(nearest_node, path, from)), before = std::max(here - 1, 0);
+    const u32 path = to::level_get_path(r32(body + PATH)); s32 here = s32(to::path_nearest_node(path, from)), before = std::max(here - 1, 0);
     if (entity) {
         const u32 last = r32(body + NODE); w32(body + NODE, u32(here)); w32(body + LAST_NODE, last);
-        if (last != u32(here)) { w32(body + LAST_NODE, u32(here)); guest(node_event, entity); w32(body + LAST_NODE, last); }
+        if (last != u32(here)) { w32(body + LAST_NODE, u32(here)); to::path_node_event(entity); w32(body + LAST_NODE, last); }
     }
     auto point = [&](s32 n) { return load_vector(path + 12 + u32(n) * 24); };
     auto following = [&](s32 n) { const s32 count = l32(path); return n + 1 < count ? n + 1 : count; };
     Frame f(0x40); const Vector p = load_vector(from); store_vector(f.a, {p.x >> 10, p.y >> 10, p.z >> 10});
-    auto nearest = [&](s32 to, Vector& out) { store_vector(f.a + 16, point(here)); store_vector(f.a + 32, point(to)); const s32 far = s32(guest(nearest_on_segment, f.a, f.a + 16, f.a + 32, f.a + 48)); out = load_vector(f.a + 48); return far; };
+    auto nearest = [&](s32 to, Vector& out) { store_vector(f.a + 16, point(here)); store_vector(f.a + 32, point(to)); const s32 far = s32(to::nearest_point_on_segment(f.a, f.a + 16, f.a + 32, f.a + 48)); out = load_vector(f.a + 48); return far; };
     s32 next = following(here), after = following(next); Vector ahead, behind; const s32 far = nearest(next, ahead);
     if (nearest(before, behind) < far) { here = std::max(here - 1, 0); before = std::max(here - 1, 0); next = following(here); after = following(next); ahead = behind; }
     const Vector a = point(before), b = point(here), c = point(next), d = point(after);
@@ -495,7 +489,7 @@ enum : u32 { Active = 0x20, Fresh = 0x100 };            // entity flags: Fresh u
 void stop_player() {
     const u32 script = r32(r32(PLAYER) + SCRIPT), body = player_body();
     w32(script + 12, 0x4000002); w8(body + 0x79, 53); w8(body + 0x7a, 0);
-    if (!(guest(script_is_class, r32(script + 4), 14) & 0xff)) guest(set_animation, r32(PLAYER), 1, 1, 4);
+    if (!(to::script_is_class(r32(script + 4), 14) & 0xff)) to::set_animation_script(r32(PLAYER), 1, 1, 4);
 }
 bool waiting(u32 trigger, u32 setup) {
     if (r32(setup + 0x38) & 8) return true;
@@ -509,12 +503,12 @@ void update_trigger(u32 trigger) {
     if (waiting(trigger, setup)) {
         set_bits(setup + 0x38, 0, 1); borders(0); set_bits(r32(PLAYER), 0xa0);
         if (!(r32(trigger) & Fresh)) set_mode(Normal, 0, 0, 0, 50);
-        set_bits(trigger, Fresh, Active); set_bits(setup + 0x38, 0x80); guest(apply_state, trigger); return;
+        set_bits(trigger, Fresh, Active); set_bits(setup + 0x38, 0x80); to::entity_apply_state_flags(trigger); return;
     }
     if (r32(trigger) & Fresh) set_mode(Normal, 0, 0, 0, 50);
     w8(trigger + 0xa8, 10); const bool on_rails = r8(trigger + SORT) == 4; if (on_rails) w16(setup + 0x24, 4);
     const u32 body = r32(trigger + BODY); if (r32(SCENE_FLAGS) & 1) return;
-    if (!on_rails) for (u32 end : {0u, 1u}) if (!guest(find_marker, r16(setup + 0x1c + end * 2), end ? SHOT_TO : SHOT_FROM)) {
+    if (!on_rails) for (u32 end : {0u, 1u}) if (!to::find_level_marker(r16(setup + 0x1c + end * 2), end ? SHOT_TO : SHOT_FROM)) {
         guest(debug_print, 1, end ? at(0x800959f4, 0x80095d64) : at(0x800959cc, 0x80095d3c)); return;      // the original stopped the game here
     }
     if (r32(trigger) & Fresh) {
@@ -553,16 +547,16 @@ void update_trigger(u32 trigger) {
     if (h16(body + 0x68) > 0) { w16(body + 0x68, r16(body + 0x68) - 1u); if (h16(body + 0x68) > 0) return; }
     if (h16(setup + 0x1a) == -1) return;
     const s32 more = h16(body + 0x6e); w16(body + 0x6e, u32(more - 1)); if (more > 0) return;
-    set_bits(setup + 0x38, 0x80); guest(apply_state, trigger); borders(0);      // over: everything back as it was
+    set_bits(setup + 0x38, 0x80); to::entity_apply_state_flags(trigger); borders(0);      // over: everything back as it was
     move(settings, KEPT_PLAYER_SETTINGS, 172); move(eye, KEPT_CAMERA_BODY, 180); set_bits(r32(PLAYER), 0xa0);
     const bool kept = h16(setup + 0x28) == 1; if (kept) copy_state(r32(SETTINGS) + GOAL_EYE, KEPT_STATE);
     set_mode(Normal, kept ? KEPT_STATE : 0, 0, 0, 50);
-    set_bits(trigger, Fresh, Active); w8(milo + 0x79, 0); w8(milo + 0x7a, 0); guest(find_sections); guest(despawn_check);
+    set_bits(trigger, Fresh, Active); w8(milo + 0x79, 0); w8(milo + 0x7a, 0); guest(find_sections); to::static_entities_despawn_check();
 }
 void cancel_triggers() {
     for (u32 list = 0; list < 2; ++list) for (u32 t = r32(TRIGGERS + list * 4), next; t; t = next) {
         next = r32(t + 0x80 + list * 8);
-        if (r8(t + KIND) == 5 && r8(t + SORT) - 3u < 2) { set_bits(r32(t + SETUP) + 0x38, 0x80); guest(apply_state, t); }
+        if (r8(t + KIND) == 5 && r8(t + SORT) - 3u < 2) { set_bits(r32(t + SETUP) + 0x38, 0x80); to::entity_apply_state_flags(t); }
     }
 }
 
@@ -615,7 +609,7 @@ void build_view() {
     const u32 view = r32(VIEW); const Matrix flat = projection(r8(r32(SETTINGS) + VIEW_ANGLE) << 16, mul(shl(h16(view + 4), 16), across), mul(shl(h16(view + 6), 16), down), 48, 4096);
     store_matrix(SCREEN_MATRIX, transpose(flat)); store_inverse(SCREEN_MATRIX, SCREEN_INVERSE);
     store_matrix(SCREEN_MATRIX, transpose(multiply(look_along({0, 0x1f4000, 0}), flat)));      // for the light: seen straight ahead
-    const u32 eye = r32(CAMERA_BODY); store_vector(SECTION_ORIGIN, load_vector(guest(section_data, u32(h16(eye + SECTION))) + 0x30)); store_vector(EYE, load_vector(r32(CAMERA_BODY)));
+    const u32 eye = r32(CAMERA_BODY); store_vector(SECTION_ORIGIN, load_vector(to::section_data(u32(h16(eye + SECTION))) + 0x30)); store_vector(EYE, load_vector(r32(CAMERA_BODY)));
     const u32 c = r32(SETTINGS); const s32 mode = b8(c + MODE);
     if (mode == FirstPerson && distance(load_vector(r32(PLAYER_BODY)), load_vector(r32(CAMERA_BODY))) < 160) set_bits(r32(PLAYER), 0, 0x80);     // Milo is not drawn
     const Vector to = minus(mode >= 0 && mode < 6 ? load_vector(c + LOOK) : Vector{0, 0, 0}, load_vector(EYE)); Matrix screen = flat;
@@ -638,8 +632,8 @@ void add_camera() {
     const auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { add("camera", name, at(usa, eu), fn); };
     on("path_project_position", 0x80027eb4, 0x80027fd8, path_project_position);
     on("camera_jump_to", 0x8002b554, 0x8002b748, [] { jump_to(arg(0), arg(1)); return 0u; });
-    on("camera_reset_behind_player", 0x8002b63c, 0x8002b830, [] { reset_behind_player(arg(0)); return 0u; });
-    on("camera_trigger_update", 0x8002f274, 0x8002f488, [] { update_trigger(arg(0)); return 0u; });
+    on("camera_reset_behind_player", 0x8002b63c, 0x8002b830, by_table<to::camera_reset_behind_player>);
+    on("camera_trigger_update", 0x8002f274, 0x8002f488, by_table<to::camera_trigger_update>);
     on("camera_triggers_cancel", 0x8002fe08, 0x8003001c, plain<cancel_triggers>);
     // build_view_matrices: hooked in motion.cpp
     on("world_to_screen", 0x800501e0, 0x800503a0, world_to_screen);
@@ -667,8 +661,20 @@ void add_camera() {
     on("camera_set_mode", 0x80055ad0, 0x80055cc8, camera_set_mode);
     on("cutscene_camera_end", 0x80055e34, 0x8005602c, plain<end_scene>);
     on("cutscene_camera_update", 0x80055efc, 0x800560f4, plain<update_scene>);
-    on("camera_copy_state", 0x80056278, 0x80056470, [] { copy_state(arg(0), arg(1)); return 0u; });
-    on("build_look_matrix", 0x8006abe0, 0x8006aedc, build_look_matrix);
+    on("camera_copy_state", 0x80056278, 0x80056470, by_table<to::camera_copy_state>);
+    on("build_look_matrix", 0x8006abe0, 0x8006aedc, by_table<to::build_look_matrix>);
     on("build_projection_matrix", 0x8006ad20, 0x8006b01c, build_projection_matrix);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace camera;
+u32 camera_copy_state(u32 a0, u32 a1) { copy_state(a0, a1); return 0u; }
+u32 camera_trigger_update(u32 a0) { update_trigger(a0); return 0u; }
+void build_look_matrix(u32 a0, u32 a1, u32 a2, u32 a3) { store_matrix(a0, look_along({s32(a1), s32(a2), s32(a3)})); }
+u32 camera_reset_behind_player(u32 a0) { reset_behind_player(a0); return 0u; }
+void camera_triggers_cancel() { cancel_triggers(); }
+void camera_update() { update(); }
+void camera_water_check() { check_water(); }
 }

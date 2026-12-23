@@ -1,6 +1,7 @@
 // Saves: Sony's memory card library, answered from the PC file at once. The file stays an ordinary 128 KB card image,
 // so saves made by the original code, by this one and by PS1 emulators can be exchanged.
 #include "native.h"
+#include "calls.h"
 namespace atl {
 namespace {
 constexpr u32 v = at(0x8009d270, 0x8009d5f0), done_what = v, done_result = v + 4, busy = v + 0x10, result = v + 0x14, finished = v + 0x18,
@@ -45,29 +46,6 @@ u32 finish(u32 what, u32 r) {                           // the game picks this u
 bool is_known(u32 chan) { return r32(known) >> (chan & 31) & 1; }
 void set_known(u32 chan) { w32(known, r32(known) | 1u << (chan & 31)); }
 
-u32 init() { return 0; }
-u32 start() {
-    for (u32 a : {known, callback, busy, result, finished}) w32(a, 0);
-    w32(handle, 0xffffffff);
-    return 0;
-}
-u32 exist() { w32(channel, arg(0)); return finish(1, !shell::card_there(card_of(arg(0))) ? NO_CARD : is_known(arg(0)) ? NONE : NEW_CARD); }
-u32 accept() {
-    Directory d; const u32 r = d.load(arg(0)); const bool was_known = is_known(arg(0));
-    w32(channel, arg(0));
-    if (r != NO_CARD) set_known(arg(0));
-    return finish(2, r ? r : was_known ? NONE : NEW_CARD);
-}
-
-u32 open() {                                            // handle: card and first block
-    if (s32(r32(handle)) >= 0) return 0xffffffff;
-    Directory d; const u32 r = d.load(arg(0)); if (r) return r;
-    const int i = d.find(Name(arg(1)).s); if (i < 0) return NO_FILE;
-    w32(channel, arg(0)); w32(handle, u32(d.card << 8 | i));
-    return NONE;
-}
-u32 close() { if (s32(r32(handle)) >= 0) { shell::card_keep(int(r32(handle) >> 8)); w32(handle, 0xffffffff); } return 0; }
-
 u32 transfer(bool writing) {
     const u32 memory = arg(0), offset = arg(1), bytes = arg(2);
     if (s32(r32(handle)) < 0 || (offset | bytes) & 127) return 0;
@@ -104,9 +82,29 @@ u32 list() {                                            // (channel, pattern, 40
     return r;
 }
 
-u32 create() {
-    const Name name(arg(1)); const u32 blocks = arg(2); Directory d; const u32 r = d.load(arg(0));
-    set_known(arg(0));
+}
+
+void add_card() {
+    add("card", "MemCardInit", at(0x80080b10, 0x80080e3c), by_table<to::MemCardInit>);
+    add("card", "MemCardStart", at(0x80080bac, 0x80080ed8), by_table<to::MemCardStart>);
+    add("card", "MemCardExist", at(0x80080c1c, 0x80080f48), by_table<to::MemCardExist>);
+    add("card", "MemCardAccept", at(0x80080fa0, 0x800812cc), by_table<to::MemCardAccept>);
+    add("card", "MemCardOpen", at(0x800812b0, 0x800815dc), by_table<to::MemCardOpen>);
+    add("card", "MemCardClose", at(0x80081438, 0x80081764), by_table<to::MemCardClose>);
+    add("card", "MemCardReadData", at(0x8008147c, 0x800817a8), read_data);
+    add("card", "MemCardWriteData", at(0x800816e4, 0x80081a10), write_data);
+    add("card", "MemCardGetDirentry", at(0x80081948, 0x80081c74), list);
+    add("card", "MemCardCreateFile", at(0x80081cd4, 0x80082000), by_table<to::MemCardCreateFile>);
+    add("card", "MemCardDeleteFile", at(0x8008343c, 0x80083768), by_table<to::MemCardDeleteFile>);
+    add("card", "MemCardFormat", at(0x80081dd0, 0x800820fc), by_table<to::MemCardFormat>);
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 MemCardCreateFile(u32 a0, u32 a1, u32 a2) {
+    const Name name(a1); const u32 blocks = a2; Directory d; const u32 r = d.load(a0);
+    set_known(a0);
     if (r) return r;
     if (d.find(name.s) >= 0) return EXISTS;
     int use[BLOCKS]; u32 n = 0;
@@ -121,20 +119,23 @@ u32 create() {
     shell::card_keep(d.card);
     return NONE;
 }
-u32 remove() {
-    Directory d; const u32 r = d.load(arg(0)); if (r) return r;
-    int i = d.find(Name(arg(1)).s); if (i < 0) return NO_FILE;
-    for (int guard = 0; i < BLOCKS && guard < BLOCKS; ++guard) {
-        Frame& f = d.f[i]; const int next = f.next();
-        f.b[0] = 0xa0 | (f.b[0] & 0x0f);
-        if (!f.write(d.card, i + 1)) return NO_CARD;
-        i = next;
-    }
-    shell::card_keep(d.card);
+u32 MemCardOpen(u32 a0, u32 a1) {                                            // handle: card and first block
+    if (s32(r32(handle)) >= 0) return 0xffffffff;
+    Directory d; const u32 r = d.load(a0); if (r) return r;
+    const int i = d.find(Name(a1).s); if (i < 0) return NO_FILE;
+    w32(channel, a0); w32(handle, u32(d.card << 8 | i));
     return NONE;
 }
-u32 format() {
-    const int card = card_of(arg(0)); if (!shell::card_there(card)) return NO_CARD;
+u32 MemCardClose() { if (s32(r32(handle)) >= 0) { shell::card_keep(int(r32(handle) >> 8)); w32(handle, 0xffffffff); } return 0; }
+u32 MemCardExist(u32 a0) { w32(channel, a0); return finish(1, !shell::card_there(card_of(a0)) ? NO_CARD : is_known(a0) ? NONE : NEW_CARD); }
+u32 MemCardAccept(u32 a0) {
+    Directory d; const u32 r = d.load(a0); const bool was_known = is_known(a0);
+    w32(channel, a0);
+    if (r != NO_CARD) set_known(a0);
+    return finish(2, r ? r : was_known ? NONE : NEW_CARD);
+}
+u32 MemCardFormat(u32 a0) {
+    const int card = card_of(a0); if (!shell::card_there(card)) return NO_CARD;
     Frame f; std::memset(f.b, 0, FRAME); f.b[0] = 'M'; f.b[1] = 'C';
     f.write(card, 0); f.write(card, 63);
     std::memset(f.b, 0, FRAME); f.b[0] = 0xa0; f.set_next(0xffff);
@@ -144,20 +145,22 @@ u32 format() {
     shell::card_keep(card);
     return NONE;
 }
+u32 MemCardDeleteFile(u32 a0, u32 a1) {
+    Directory d; const u32 r = d.load(a0); if (r) return r;
+    int i = d.find(Name(a1).s); if (i < 0) return NO_FILE;
+    for (int guard = 0; i < BLOCKS && guard < BLOCKS; ++guard) {
+        Frame& f = d.f[i]; const int next = f.next();
+        f.b[0] = 0xa0 | (f.b[0] & 0x0f);
+        if (!f.write(d.card, i + 1)) return NO_CARD;
+        i = next;
+    }
+    shell::card_keep(d.card);
+    return NONE;
 }
-
-void add_card() {
-    add("card", "MemCardInit", at(0x80080b10, 0x80080e3c), init);
-    add("card", "MemCardStart", at(0x80080bac, 0x80080ed8), start);
-    add("card", "MemCardExist", at(0x80080c1c, 0x80080f48), exist);
-    add("card", "MemCardAccept", at(0x80080fa0, 0x800812cc), accept);
-    add("card", "MemCardOpen", at(0x800812b0, 0x800815dc), open);
-    add("card", "MemCardClose", at(0x80081438, 0x80081764), close);
-    add("card", "MemCardReadData", at(0x8008147c, 0x800817a8), read_data);
-    add("card", "MemCardWriteData", at(0x800816e4, 0x80081a10), write_data);
-    add("card", "MemCardGetDirentry", at(0x80081948, 0x80081c74), list);
-    add("card", "MemCardCreateFile", at(0x80081cd4, 0x80082000), create);
-    add("card", "MemCardDeleteFile", at(0x8008343c, 0x80083768), remove);
-    add("card", "MemCardFormat", at(0x80081dd0, 0x800820fc), format);
+u32 MemCardInit() { return 0; }
+u32 MemCardStart() {
+    for (u32 a : {known, callback, busy, result, finished}) w32(a, 0);
+    w32(handle, 0xffffffff);
+    return 0;
 }
 }

@@ -2,13 +2,14 @@
 // through the doorways between them; a wider first one widens everything that follows. The HUD's items are pinned to the picture's sides.
 // "side" is what is added left and right, in the console's units (its picture is 512 across). 0: the game's own view, to the byte.
 #include "menu.h"
+#include "calls.h"
 #include "motion.h"
 #include <algorithm>
 
 namespace atl {
 int side = 0, pin = 0; bool world_drawn = false;
 namespace {
-constexpr u32 Zone = at(0x80049878, 0x80049a38), Data = at(0x80049848, 0x80049a08), Marks = at(0x800967a8, 0x80096b28);
+constexpr u32 Zone = at(0x80049878, 0x80049a38), Marks = at(0x800967a8, 0x80096b28);
 constexpr int Tall = at(0xf0, 0x100); struct Window { int l, t, r, b; };
 Window window(u32 a) { return {s16(r16(a)), s16(r16(a + 2)), s16(r16(a + 4)), s16(r16(a + 6))}; }
 void widen(u32 a) { if (side && r32(a) == 0 && r16(a + 4) == 0x1ff) { w16(a, u32(-side)); w16(a + 4, u32(0x1ff + side)); } }
@@ -25,7 +26,6 @@ void sky_window(u32 zone, u32 whole, const Window& w) {
     if (s32(n) >= 4) return;
     w16(a, u32(w.l)); w16(a + 2, u32(w.t)); w16(a + 4, u32(w.r)); w16(a + 6, u32(w.b)); w16(a + 12, r16(zone + 0x10)); w16(a + 14, whole); w32(a + 20, u32(s32(s16(r16(zone + 12))))); w32(count, n + 1);
 }
-u32 add_sky() { widen(arg(2)); sky_window(arg(0), arg(1), window(arg(2))); return 0; }
 
 // project_portal(doorway, window it is seen through, resulting window, doorways away): what can be seen through it, or 0
 u32 portal() {
@@ -46,7 +46,7 @@ u32 portal() {
             w.l = std::min(w.l, x); w.r = std::max(w.r, x); w.t = std::min(w.t, y); w.b = std::max(w.b, y);
         }
         vector_unit(0x1400006); if (s32(cpu->gte_data[24]) > 0) return 0;          // seen from behind
-        if (const u32 d = guest(Data, here); d && r32(d + 0x24)) {                        // frames in this section that hide what is beyond them
+        if (const u32 d = to::section_data(here); d && r32(d + 0x24)) {                        // frames in this section that hide what is beyond them
             const u32 list = d + 0x24 + r32(d + 0x24); for (u32 i = 0, n = r32(list); i < n; ++i) { const u32 f = list + 4 + i * 0x3c; if (const int z = s32(r32(f + 0x38)); z < most) { from = f + 0x30; most = z; } }
         }
         const Window in = window(from); w = {std::max(in.l, w.l), std::max(in.t, w.t), std::min(in.r, w.r), std::min(in.b, w.b)};
@@ -84,11 +84,16 @@ void hud_picture(u32 id, int x, int y) {
 }
 void add_wide() {
     add("wide", "visit_section_portals", at(0x8005c578, 0x8005c828), visit);
-    add("wide", "sky_add_window", at(0x8004f628, 0x8004f7e8), add_sky);
+    add("wide", "sky_add_window", at(0x8004f628, 0x8004f7e8), by_table<to::sky_add_window>);
     add("wide", "project_portal", at(0x8005c048, 0x8005c2f8), portal);
     add("wide", "hud_draw", at(0x800597ec, 0x800599e4), hud_draw);
     add("wide", "message_draw", at(0x80029c90, 0x80029db4), message);
     add("wide", "icon_draw_model", at(0x8005ae84, 0x8005b134), icon);
     add("wide", "icon_draw_animated", at(0x8005afb8, 0x8005b268), icon);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+void sky_add_window(u32 a0, u32 a1, u32 a2) { widen(a2); sky_window(a0, a1, window(a2)); }
 }

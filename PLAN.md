@@ -39,7 +39,7 @@ What still ran of the console's code was counted over six levels, the menus and 
 | H4 Disc and memory card start-up | CdInit, callbacks, MemCardSync | file.cpp, card.cpp do the work already | done in src/shell |
 | H5 Pictures in video memory | PutDispEnv, SetDrawEnv, SetDefDispEnv and what they call; the rest is answered by draw.cpp, which keeps the 1 MB itself | the renderer | done in src/shell |
 | H6 Time | VSync, interrupts, events, OpenBIOS | our own clock, paced by the renderer | done in src/shell |
-| H7 Calls between native functions | they still go through the console's registers, stack and addresses | direct C++ calls, part by part | |
+| H7 Calls between native functions | 1,170 of about 1,500 are plain C++ calls (`calls.h`). By address still: what the game's own data points to, functions something is put around, and code loaded only sometimes | 23 December 2026 | every level and menu screen the same as 0.1.0 at every step |
 | H8 One ordinary PC program | recompiled code, OpenBIOS and the emulated chips leave the program | own start-up, window and first-run disc choice | runs; what is left is listed below |
 
 From a fresh start into the first level about 60 of Sony's 478 functions still run (a third of them only once, while starting). Then: the Mini-Games page (docs/JOURNAL.md has the recipe), smooth motion for the levels' own objects, widescreen menu backgrounds.
@@ -54,5 +54,5 @@ native code, with no recompiled code, no OpenBIOS and no emulated chips, and psx
 1. Version 0.2.0: docs/RELEASE_0.2.0.md. (0.1.0 came out on 23 December 2026.)
 2. Playing it from start to end, both regions; other graphics cards than NVIDIA.
 3. The Mini-Games page (docs/JOURNAL.md has the recipe), Strong vibration, widescreen menu backgrounds.
-4. H7: native functions call each other through the console's registers, stack and addresses; direct C++ calls, part by part. Changes nothing for the player.
+4. H7 is done as far as it is useful: see the table.
 5. Perhaps: one program for both regions.

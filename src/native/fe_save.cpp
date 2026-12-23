@@ -1,6 +1,7 @@
 // The Load Game and Save Game pages, translated exactly from the console's code. Layout of a save, states and names are in fe_save.h; docs/MENUS.md explains the pages.
 // The card code runs once a step: it looks after the card (is there one, is it another one), reads the list and every file's icon, and writes a save.
 #include "fe_save.h"
+#include "calls.h"
 #include "draw.h"
 #include "maths.h"
 
@@ -49,14 +50,14 @@ template <class... More> u32 call(u32 fn, u32 a, u32 b, u32 c, u32 d, More... mo
 }
 enum Sounds : u32 { Accepted = 0x709, WentBack = 0x70a };
 void sound(u32 id) { call(sfx_play, id, 0, 255, 0x2000, 0x8000); }
-void say(u32 lines) { guest(menu_say, 0, lines); }
+void say(u32 lines) { to::menu_say(0, lines); }
 
 // ---------- drawing: all of it goes through these
 void picture(s32 x, s32 y, s32 depth, u32 in, u32 id, s32 piece = 0, u32 wide = 0x100, u32 colour = Grey) { call(draw_sprite_2d, FrontView, u32(x), u32(y + Lower), u32(depth), in, id, piece, wide, 0x100, colour); }
 void model(s32 x, s32 y, s32 depth, u32 id) { call(icon_draw_model, FrontView, u32(x), u32(y + Lower), u32(depth), r32(RoomFile), id, 0xff404040, 0); }
 void line(s32 y, u32 how, u32 letters) { call(text_print, FrontView, 0x1000164, 0x2000000 | u32(y + Lower), how, 0x4000006, letters); }     // on the middle of the board
-void line_of(s32 y, u32 id) { line(y, 0x6000000 | White, guest(text_get, Text | id)); }
-void button(s32 y, u32 which, u32 id) { guest(menu_button, 0x110, u32(y), which, Text | id); }
+void line_of(s32 y, u32 id) { line(y, 0x6000000 | White, to::text_get(Text | id)); }
+void button(s32 y, u32 which, u32 id) { to::menu_button(0x110, u32(y), which, Text | id); }
 
 // ---------- names, titles and checksums
 u32 sum(u32 from, u32 bytes) {
@@ -102,7 +103,7 @@ u32 level_row(u32 level) { for (u32 row = Levels; r32(row + 4); row += 12) if (r
 s32 level_name(u32 level) { const u32 row = level_row(level); return row ? word(row + 4) : level == 16 ? s32(Text | 0x1f4) : -1; }
 s32 level_title(u32 level) { const u32 row = level_row(level); return row ? word(row + 8) : -1; }
 void make_title(u32 progress, u32 to) {
-    const s32 id = level_title(r16(progress + LEVEL)); guest(sprintf_, to, JustText, guest(text_get, id != -1 ? u32(id) : Text | 0x248));
+    const s32 id = level_title(r16(progress + LEVEL)); guest(sprintf_, to, JustText, to::text_get(id != -1 ? u32(id) : Text | 0x248));
 }
 
 // ---------- the files on the card
@@ -124,8 +125,8 @@ void clear_grid() {
 }
 void add_icon(s32 i, s32 size, u32 palette, u32 pixels) {   // the save's own icon takes the place of a picture of the menu's
     const u32 palette_place = PalettePlaces + u32(i) * 8, place = IconPlaces + u32(i) * 8;
-    if (!call(texture_vram_rect, r32(ButtonFile), r32(IconPictures + u32(i) * 4), 0, place, palette_place)) return;
-    guest(LoadImage, palette_place, palette); guest(LoadImage, place, pixels); guest(DrawSync, 0);
+    if (!to::texture_vram_rect(r32(ButtonFile), r32(IconPictures + u32(i) * 4), 0, place, palette_place)) return;
+    to::LoadImage(palette_place, palette); to::LoadImage(place, pixels); to::DrawSync();
     const s32 used = word(GridUsed);
     for (s32 k = used; k < used + size; ++k) w32(Grid + u32(k) * 4, u32(i));
     w32(FileBlocks + u32(i) * 4, u32(size)); w32(GridUsed, u32(used + size)); w32(BlocksUsed, r32(BlocksUsed) + u32(size));
@@ -169,9 +170,9 @@ void list_failed() { w32(StateNow, Idle); w32(FilesFound, 0xffffffff); }
 void write_save(u32 name) {
     const s32 i = word(FileNow);
     if (i < word(FilesFound) && letter_of(i)) guest(sprintf_, name, JustName, entry(i)); else make_name(name);
-    if (!guest(MemCardCreateFile, 0, name, 1) && !guest(MemCardOpen, 0, name, 2)) {
+    if (!to::MemCardCreateFile(0, name, 1) && !to::MemCardOpen(0, name)) {
         if (guest(MemCardWriteData, r32(Files) + NEW_SAVE, 0, FILE_BYTES)) { w32(StateNow, Written); return; }
-        guest(MemCardClose);
+        to::MemCardClose();
     }
     w32(StateNow, Fail10);
 }
@@ -185,15 +186,15 @@ void update_card() {
     switch (state) {
     case Idle: w32(Timer, 10); w32(StateNow, Watching); break;
     case Watching:
-        if (!still_waiting() && finished) { guest(MemCardExist, 0); w32(StateNow, Checking); break; }
+        if (!still_waiting() && finished) { to::MemCardExist(0); w32(StateNow, Checking); break; }
         if (!r32(Want)) break;
         switch (word(Want)) { case WantFormat: w32(StateNow, Format); break; case WantList: w32(StateNow, List); break; case WantWrite: w32(StateNow, MayWrite); break; }
         w32(Timer, 5); w32(Want, Nothing);
         break;
-    case Accepting: if (finished) { guest(MemCardAccept, 0); w32(StateNow, Checking); } break;
+    case Accepting: if (finished) { to::MemCardAccept(0); w32(StateNow, Checking); } break;
     case Format:
         w32(ShownNow, Formatting); if (still_waiting()) break;
-        w32(StateNow, guest(MemCardFormat, 0) ? Fail11 : Accepting); w32(Want, Nothing);
+        w32(StateNow, to::MemCardFormat(0) ? Fail11 : Accepting); w32(Want, Nothing);
         break;
     case List:
         clear_grid(); w32(ShownNow, Reading); if (still_waiting()) break;
@@ -204,9 +205,9 @@ void update_card() {
     case OpenFile: {
         const s32 i = word(FileNow);
         if (i >= word(FilesFound)) { list_done(); break; }
-        if (guest(MemCardOpen, 0, entry(i), 1)) { list_failed(); break; }
+        if (to::MemCardOpen(0, entry(i))) { list_failed(); break; }
         if (guest(MemCardReadData, file(i), 0, letter_of(i) ? FILE_BYTES : HEADER_BYTES)) { w32(StateNow, ReadFile); break; }
-        list_failed(); guest(MemCardClose);
+        list_failed(); to::MemCardClose();
         break;
     }
     case ReadFile: {
@@ -216,19 +217,19 @@ void update_card() {
             const s32 i = word(FileNow); add_icon(i, blocks(i), file(i) + ICON_PALETTE, file(i) + ICON);
             const bool bad = is_broken(i); w32(StateNow, OpenFile); w32(Broken + u32(i) * 4, bad); w32(FileNow, u32(i + 1));
         }
-        guest(MemCardClose);
+        to::MemCardClose();
         break;
     }
     case MayWrite: if (word(FileNow) < word(FilesFound)) { w32(ShownNow, MayOverwrite); w32(StateNow, Idle); } else w32(StateNow, Delete); break;
     case Delete: {
         w32(ShownNow, Writing); if (still_waiting()) break;
-        const s32 i = word(FileNow); w32(StateNow, i < word(FilesFound) && guest(MemCardDeleteFile, 0, entry(i)) ? Fail10 : Write);
+        const s32 i = word(FileNow); w32(StateNow, i < word(FilesFound) && to::MemCardDeleteFile(0, entry(i)) ? Fail10 : Write);
         break;
     }
     case Write: write_save(name); break;
     case Written:
         if (finished != 1) break;
-        guest(MemCardClose); if (r32(result)) w32(ShownNow, 0x10);     // meant to show a fault, but the next line takes it back
+        to::MemCardClose(); if (r32(result)) w32(ShownNow, 0x10);     // meant to show a fault, but the next line takes it back
         rescan();
         break;
     case Stop: w32(Timer, 20); w32(StateNow, Stopped); break;
@@ -259,7 +260,7 @@ bool choose_file() {                                    // the list is there. Tr
     const u32 progress = progress_of(word(Selected));
     if (!progress || level_name(r16(progress + LEVEL)) == -1) return false;
     move(Record, progress, PROGRESS_BYTES);
-    sound(Accepted); guest(checkpoint_restore_progress); say(SayDone); return true;
+    sound(Accepted); to::checkpoint_restore_progress(); say(SayDone); return true;
 }
 void update_page() {
     bool leave = false, loaded = false;
@@ -282,7 +283,7 @@ void update_page() {
     if (!leave) return;
     if (!loaded && r8(LevelNow) != 15) w32(Next, MainMenu);
     else if (!r8(FromLevel)) w32(Next, LevelList);
-    else { w32(Next, BackToLevel); guest(fade_music, 0, 0x80, 0); }
+    else { w32(Next, BackToLevel); to::fade_music(0, 0x80, 0); }
     w32(Doors, 5); w32(Wait, at(150, 125)); say(SayGoodbye);
 }
 
@@ -308,7 +309,7 @@ void draw_frame(s32 selected, s32 used) {               // blinking, around each
 void draw_title_letters(u32 title) {
     Block places(0x10); const u32 place = places, palette_place = places + 8; w32(place + 4, 0);     // no picture there: nothing is sent. The original sent it wherever its stack happened to say
     for (u32 i = 0; i < u32(TITLE_LETTERS); ++i, title += 2) {
-        call(texture_vram_rect, r32(RoomFile), TitlePieces, i, place, palette_place);
+        to::texture_vram_rect(r32(RoomFile), TitlePieces, i, place, palette_place);
         const u32 code = r16(title), rows = guest(console_letter, (code & 0xff) << 8 | code >> 8);
         u8 out[256] = {}; u8* to = out;
         if (rows != 0xffffffff) for (u32 y = 0; y < 15; ++y) {
@@ -316,7 +317,7 @@ void draw_title_letters(u32 title) {
             for (int half : {7, 15}) for (int b = half; b > half - 8; b -= 2) *to++ = u8((row >> b & 1) | (row >> (b - 1) & 1) << 4);
         }
         copy_in(Pixels, out, sizeof out);
-        guest(LoadImage, place, Pixels); guest(DrawSync, 0);
+        to::LoadImage(place, Pixels); to::DrawSync();
     }
 }
 void draw_other_title() {                               // it slides through a window of 13 letters
@@ -330,9 +331,9 @@ void draw_other_title() {                               // it slides through a w
 }
 bool draw_our_title(s32 l) {                            // its letter and level. False: it is broken
     const s32 i = word(Selected); const u32 progress = progress_of(i); const s32 name = progress ? level_name(r16(progress + LEVEL)) : -1;
-    line(144, 0x6000000 | Yellowish, guest(text_get, Text | 0x27a));
+    line(144, 0x6000000 | Yellowish, to::text_get(Text | 0x27a));
     Block words(0x38);
-    if (name == -1) guest(sprintf_, words, BrokenSave); else { const u32 letters = guest(text_get, u32(name)); guest(sprintf_, words, TitleAndLetter, u32(l + 0x40), letters); }
+    if (name == -1) guest(sprintf_, words, BrokenSave); else { const u32 letters = to::text_get(u32(name)); guest(sprintf_, words, TitleAndLetter, u32(l + 0x40), letters); }
     line(160, 0x6000000 | Yellowish, words); return name != -1;
 }
 
@@ -344,7 +345,7 @@ enum Exit { NoExit, NoKeep, Leave };                    // texts 0x180 and 0x181
 
 void draw_page() {
     const Message* message = nullptr; Action action = NoAction; Exit exit = NoExit;
-    guest(font_board); line(40, 0x5001010, guest(text_get, Text | (saving() ? 0x15f : 0x15e))); guest(font_board_small);
+    to::font_board(); line(40, 0x5001010, to::text_get(Text | (saving() ? 0x15f : 0x15e))); to::font_board_small();
     switch (word(ShownNow)) {
     case NoCard: message = &NoCardText; exit = Leave; w8(TitleDone, 0); break;
     case NewCard: message = &NewCardText; exit = Leave; w8(TitleDone, 0); break;
@@ -403,10 +404,10 @@ void add_fe_save() {
     on("save_level_title", 0x800a6aec, 0x800a7340, [] { return u32(level_title(arg(0))); });
     on("save_title_make", 0x800a6c7c, 0x800a7528, [] { make_title(arg(0), arg(1)); return 0u; });
     on("save_title_letters", 0x800a6d54, 0x800a7600, [] { draw_title_letters(arg(0)); return 0u; });
-    on("card_update", 0x800a77c4, 0x800a8094, [] { if (r32(Running)) update_card(); return 0u; });
+    on("card_update", 0x800a77c4, 0x800a8094, by_table<to::card_update>);
     on("card_update_body", 0x800a77cc, 0x800a809c, [] { if (cpu->gpr[2]) update_card(); return 0u; });
-    on("card_stop", 0x800a8008, 0x800a88d8, [] { w32(MustStop, 1); return 0u; });
-    on("card_stopped", 0x800a8018, 0x800a88e8, [] { return u32(word(StateNow) == Stopped && !r32(Timer)); });
+    on("card_stop", 0x800a8008, 0x800a88d8, by_table<to::card_stop>);
+    on("card_stopped", 0x800a8018, 0x800a88e8, by_table<to::card_stopped>);
     on("card_rescan", 0x800a8048, 0x800a8918, plain<rescan>);
     on("card_shown", 0x800a8074, 0x800a8944, [] { return r32(ShownNow); });
     on("card_want_format", 0x800a8084, 0x800a8954, [] { w32(Want, WantFormat); return 0u; });
@@ -431,4 +432,14 @@ void add_fe_save() {
     on("checksum_right", 0x800a89a4, 0x800a9274, [] { return u32(sum_right(arg(0), arg(1), arg(2))); });
     on("checksum", 0x800a89e0, 0x800a92b0, [] { return sum(arg(0), arg(1)); });
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace fe_save;
+u32 card_stop() { w32(MustStop, 1); return 0u; }
+u32 card_stopped() { return u32(word(StateNow) == Stopped && !r32(Timer)); }
+u32 card_update() { if (r32(Running)) update_card(); return 0u; }
+void save_page_update() { update_page(); }
+void save_page_draw() { draw_page(); }
 }

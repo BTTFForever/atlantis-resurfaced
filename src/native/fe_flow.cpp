@@ -1,6 +1,7 @@
 // The running of the front end, translated exactly from the console's code. Screens and doors are in fe_flow.h, the variables in docs/MENUS.md.
 // Code of other parts is called with guest(), in the original's order: it sees the same memory at each call.
 #include "fe_flow.h"
+#include "calls.h"
 #include "journal.h"
 #include "controls.h"
 #include "../shell/shell.h"
@@ -52,11 +53,10 @@ constexpr u32 LevelsReached = Record + 0x84, LevelsComplete = Record + 0x88, Cho
 
 constexpr u32 sfx_play = at(0x8002869c, 0x800287c0), random_gameplay = at(0x800292e0, 0x80029404), find_file = at(0x80043660, 0x80043820), file_load_by_id = at(0x80042a44, 0x80042c04), file_unload_by_id = at(0x80042d68, 0x80042f28), file_unload = at(0x80042d90, 0x80042f50),
               bank_request_by_id = at(0x80042024, 0x800421e4), bank_request = at(0x80042064, 0x80042224), bank_unload = at(0x80042390, 0x80042550), bank_is_loaded = at(0x80044bd0, 0x80044d90), anim_frame_count = at(0x80044640, 0x80044800);
-constexpr u32 play_movie = at(0x80063b18, 0x80063dc8), stream_command = at(0x80066044, 0x8006631c), play_music = at(0x80066664, 0x8006693c), fade_music = at(0x80066814, 0x80066aec), start_rumble = at(0x800687c4, 0x80068a9c), clear_screen_buffers = at(0x800695b4, 0x800698b0),
+constexpr u32 stream_command = at(0x80066044, 0x8006631c), fade_music = at(0x80066814, 0x80066aec), start_rumble = at(0x800687c4, 0x80068a9c), clear_screen_buffers = at(0x800695b4, 0x800698b0),
               allocate_memory = at(0x80069aac, 0x80069da8), free_memory = at(0x80069c4c, 0x80069f48), join_free_memory = at(0x80069ea4, 0x8006a1a0), start_fade_in = at(0x8006aa4c, 0x8006ad48), start_fade_out = at(0x8006aa84, 0x8006ad80);
 constexpr u32 spawn_effect_model = at(0x80025cb4, 0x80025de4), entity_delete = at(0x80040318, 0x800404d8), new_game_progress_reset = at(0x80039608, 0x80039848), load_chosen_level = at(0x80039714, 0x80039954), checkpoint_store_progress = at(0x8003973c, 0x8003997c);
 // In this block, but in fe_save
-constexpr u32 card_page_update = at(0x800a3390, 0x800a3bcc), card_menu_update = at(0x800a77c4, 0x800a8094), card_finish = at(0x800a8008, 0x800a88d8), card_finished = at(0x800a8018, 0x800a88e8);
 
 s32 number(u32 a) { return s32(r32(a)); }
 s32 byte(u32 a) { return s8(r8(a)); }
@@ -69,17 +69,17 @@ u32 call(u32 fn, std::initializer_list<u32> args) {     // those after the fourt
 enum Sounds : u32 { Moved = 0x708, Accept, Back, NewPicture, DoorsMove = 0x70d, DoorsShut };
 void sound(u32 id) { call(sfx_play, {id, 0, 0xff, 0x2000, 0x8000}); }
 enum Songs : u32 { MenuSong, CreditSong = 2, FeatureSong };
-void music(u32 song, u32 fade = 0) { call(play_music, {Buttons, song, 0xff, fade, 0}); }     // fade: how slowly the song before goes
-void music_away() { guest(fade_music, 0, 0x80, 0); }
-s32 random(s32 below) { return s32(guest(random_gameplay)) % below; }
+void music(u32 song, u32 fade = 0) { to::play_music_from_bank(Buttons, song, 0xff, fade, 0); }     // fade: how slowly the song before goes
+void music_away() { to::fade_music(0, 0x80, 0); }
+s32 random(s32 below) { return s32(to::random_gameplay()) % below; }
 bool loaded(u32 entry) { return entry && s32(r32(entry + 4)) < 0; }
 bool file_loaded(u32 variable) { return loaded(r32(variable)); }
-bool loaded_by_id(u32 file) { return loaded(guest(find_file, file)); }
-void unload(std::initializer_list<u32> files) { for (u32 f : files) guest(file_unload_by_id, f); }
-void load(std::initializer_list<u32> files) { for (u32 f : files) guest(file_load_by_id, f, 0); }
+bool loaded_by_id(u32 file) { return loaded(to::find_file(file)); }
+void unload(std::initializer_list<u32> files) { for (u32 f : files) to::file_unload_by_id(f); }
+void load(std::initializer_list<u32> files) { for (u32 f : files) to::file_load_by_id(f, 0); }
 constexpr u32 get_fade_state = at(0x8006aab4, 0x8006adb0);
-void fade_out() { guest(start_fade_out, 16); }
-void fade_in() { guest(start_fade_in, 16); }
+void fade_out() { to::start_fade_out(16); }
+void fade_in() { to::start_fade_in(16); }
 void clear_background(bool on) { w8(ViewFlags, on ? r8(ViewFlags) | ClearsWindow : r8(ViewFlags) & ~ClearsWindow); }       // off while a full picture covers everything
 void count_down(u32 timer) { w32(timer, r32(timer) - 1); }
 
@@ -108,13 +108,13 @@ void cancel_option(u32 option) { w8(Record + option, r8(OldRecord + option)); }
 static void say_at(u32 volume, bool interrupt, u32 list) {
     if (!volume || (r16(Streaming) & 1 && !interrupt)) return;
     const u32 count = r16(list); if (count - 1 >= 9) return;
-    const u32 line = u32(random(s32(count))); guest(stream_command, 1, r16(list + 2 + line * 2), 0xff, 0xff);
+    const u32 line = u32(random(s32(count))); to::stream_command(1, r16(list + 2 + line * 2), 0xff, 0xff);
 }
 void menu_say(bool interrupt, u32 list) { say_at(r8(Record + SOUND_VOLUME), interrupt, list); }
 static void delay_remark() { w32(RemarkIn, u32(random(10 * Second) + 12 * Second)); }
 static void figure_measure() {                          // the length of the movement that starts
     const u32 who = r32(Figure), file = r32(who ? MiloFile : WhitmoreFile);
-    w32(FigureFrames, guest(anim_frame_count, file, r32(r32(FigureMoves + who * 4) + r32(FigureMove) * 4)));
+    w32(FigureFrames, to::anim_frame_count(file, r32(r32(FigureMoves + who * 4) + r32(FigureMove) * 4)));
 }
 static void figure_start(u32 who) {                     // 0 Whitmore, 1 Milo
     w32(FigureMove, 0); w32(Figure, who); w32(FigureNext, 0);
@@ -128,7 +128,7 @@ static void figure_update(u32 remark_in) {
         menu_say(false, r32(Figure) ? lines::MiloWaits : screen == Features || screen == CrystalNote ? lines::FeaturesWait : lines::WhitmoreWaits); delay_remark();
     }
     if (r32(FigureStill)) count_down(FigureStill);
-    else if (!r32(FigureMove) && !r32(FigureNext)) { const s32 r = s32(guest(random_gameplay)); w32(FigureNext, u32(r % number(FigureMoveCounts + r32(Figure) * 4) + 1)); }
+    else if (!r32(FigureMove) && !r32(FigureNext)) { const s32 r = s32(to::random_gameplay()); w32(FigureNext, u32(r % number(FigureMoveCounts + r32(Figure) * 4) + 1)); }
     // A movement always ends before the next one starts. Standing still goes on until one is chosen.
     w32(FigureFrame, r32(FigureFrame) + 1); if (number(FigureFrame) < number(FigureFrames)) return;
     w32(FigureFrame, 1); if (!r32(FigureMove) && !r32(FigureNext)) return;
@@ -139,9 +139,9 @@ static void figure_update(u32 remark_in) {
 // ---- The book that floats before the main menu, an ordinary thing of the game
 static void book_add() {
     if (r32(Book)) return;
-    constexpr u32 book = 0x4008127, for_ever = 0xffffffff; w32(Book, call(spawn_effect_model, {0, 0, 0, Title, book, for_ever, 0}));
+    constexpr u32 book = 0x4008127, for_ever = 0xffffffff; w32(Book, to::spawn_effect_model(0, 0, 0, Title, book, for_ever, 0));
 }
-static void book_remove() { if (const u32 book = r32(Book)) { guest(entity_delete, book); w32(Book, 0); } }
+static void book_remove() { if (const u32 book = r32(Book)) { to::entity_delete(book); w32(Book, 0); } }
 #ifdef ATLANTIS_EU
 // Europe does not draw it while the shut doors shake
 constexpr u32 IsDrawn = 0x80;
@@ -154,14 +154,14 @@ bool asks_to_quit = false; static bool quitting = false;       // see quit_quest
 static void card_memory_take() {
     constexpr u32 PictureBytes = 0x280, FileBytes = 0x6810, Tag = 0x49, IconPlace = 0x6180;
     w32(CardReady, 0); w32(CardState + 0x18, 0xffffffff); w32(CardState + 8, 0); w32(CardState + 0x10, 10); w32(CardState + 0x1c, 0xffffffff); w32(CardState, 0); w32(CardState + 4, 0); w32(CardState + 0x14, 0);
-    if (!r32(CardPicture)) guest(allocate_memory, CardPicture, PictureBytes, Tag, 0);
-    if (!r32(CardMemory)) guest(allocate_memory, CardMemory, FileBytes, Tag, 0);
+    if (!r32(CardPicture)) to::allocate_memory(CardPicture, PictureBytes, Tag, 0);
+    if (!r32(CardMemory)) to::allocate_memory(CardMemory, FileBytes, Tag, 0);
     w32(CardData, (r32(CardMemory) + 15) & ~15u);
     const u32 icon = r32(CardData) + IconPlace; for (u32 i = 0; i < 0x100; ++i) w8(icon + i, r8(CardIcon + i));
     w32(CardReady, 1);
 }
 static void card_memory_free() {
-    for (u32 block : {CardMemory, CardPicture}) if (const u32 memory = r32(block)) { guest(free_memory, memory); guest(join_free_memory); w32(block, 0); }
+    for (u32 block : {CardMemory, CardPicture}) if (const u32 memory = r32(block)) { to::free_memory(memory); guest(join_free_memory); w32(block, 0); }
     w32(CardData, 0); w32(CardReady, 0);
 }
 static void count_crystals() {                          // the special features need 13 levels with all their crystals
@@ -178,15 +178,15 @@ static void menu_start() {
                                  {CreditFile, CreditPictures},
 #endif
     };
-    for (auto& [variable, file] : wanted) w32(variable, guest(find_file, file));
+    for (auto& [variable, file] : wanted) w32(variable, to::find_file(file));
     asks_to_quit = quitting = false; w8(DemoNext, 1); w32(Idle, u32(30 * Second)); w32(Dirs, 0); w32(DirsHeld, 0); w32(ModelFile, 0); w32(ShutAlready, 1);
     w32(Row, 0); w32(Doors, Closing); w32(Gap, 0); w32(Screen, NoScreen); w32(Wait, AtOnce); w32(Entered, 0); w32(Book, 0);
     w32(LevelCount, 0); while (r32(Levels + r32(LevelCount) * LEVEL)) w32(LevelCount, r32(LevelCount) + 1);
     cheat_forget(); w32(Unnamed928, 0);
     const u32 why = r8(LevelNow);
-    if (why == FromSaving) { w32(Next, SaveGame); guest(checkpoint_store_progress); }
+    if (why == FromSaving) { w32(Next, SaveGame); to::checkpoint_store_progress(); }
     else if (why == FromEnding) w32(Screen, AfterEnding);
-    else if (r8(PowerOn)) { guest(file_load_by_id, Logos, 1); w32(Screen, Logo1); w8(PowerOn, 0); }
+    else if (r8(PowerOn)) { to::file_load_by_id(Logos, 1); w32(Screen, Logo1); w8(PowerOn, 0); }
     else { w32(Next, MainMenu); music(MenuSong); }
     copy_record(); count_crystals();
 }
@@ -195,36 +195,36 @@ static void menu_start() {
 static u32 power_on(u32 screen) {
     constexpr s32 LogoTime = 5 * Second;
     auto bank = [](u32 logo) { return 0x8000000 + logo; };
-    auto here = [&](u32 logo) { return guest(bank_is_loaded, r32(LogoFile), bank(logo)) != 0; };
-    auto request = [&](u32 logo) { guest(bank_request, r32(LogoFile), bank(logo), 1); };       // 1: waits for it
+    auto here = [&](u32 logo) { return to::bank_is_loaded(r32(LogoFile), bank(logo)) != 0; };
+    auto request = [&](u32 logo) { to::bank_request(r32(LogoFile), bank(logo), 1); };       // 1: waits for it
     // Ours: cross ends the logo that is up, start all of them. Pressed while one is fading in, it waits for that: turning round halfway would flash.
     static bool skip = false, skip_all = false; const bool logos = screen >= Logo1 && screen <= IntroFilmOver; controls::escape_starts = logos; if (!logos) skip = skip_all = false;
     if (screen == Logo1 || screen == Logo2Shown || screen == Logo3Shown) skip |= pressed(Cross); else skip = false;
     if (logos && screen < IntroFilm) skip_all |= pressed(StartButton);
     // A logo is shown until its time is over, then it fades
     auto show = [&] {
-        const bool now = (skip || skip_all) && !guest(get_fade_state);
+        const bool now = (skip || skip_all) && !to::get_fade_state();
         if (!now && r32(Timer)) { count_down(Timer); if (r32(Timer)) return; }
         w32(Screen, screen + 1); clear_background(false); fade_out(); w32(Timer, u32(now ? 17 : Second)); skip = false;
     };
-    auto go_on = [&](u32 to) { if (skip_all) { guest(file_unload, r32(LogoFile)); to = IntroFilm; } w32(Screen, to); };
-    auto over = [&](u32 logo) { if (r32(Timer)) { count_down(Timer); return false; } guest(bank_unload, r32(LogoFile), bank(logo)); return true; };
+    auto go_on = [&](u32 to) { if (skip_all) { to::file_unload(r32(LogoFile)); to = IntroFilm; } w32(Screen, to); };
+    auto over = [&](u32 logo) { if (r32(Timer)) { count_down(Timer); return false; } to::bank_unload(r32(LogoFile), bank(logo)); return true; };
     switch (screen) {
     case Logo1:
-        if (!file_loaded(LogoFile)) { guest(file_load_by_id, Logos, 1); w32(Timer, u32(LogoTime)); }
+        if (!file_loaded(LogoFile)) { to::file_load_by_id(Logos, 1); w32(Timer, u32(LogoTime)); }
         else if (!here(1)) { w32(Timer, u32(LogoTime)); request(1); }
         else show();
         return 1;
     case Logo1Out: if (over(1)) go_on(FirstFilm); return 1;
-    case FirstFilm: guest(play_movie, at(15, 0), 0xffffffff); skip_all |= pressed(StartButton); w32(Timer, 10); w32(Screen, FirstFilmOver); return 1;
+    case FirstFilm: to::play_movie_and_restore(at(15, 0), 0xffffffff); skip_all |= pressed(StartButton); w32(Timer, 10); w32(Screen, FirstFilmOver); return 1;
     case FirstFilmOver: if (number(Timer) > 0) count_down(Timer); else go_on(Logo2); return 1;
     case Logo2: if (here(2)) { w32(Screen, Logo2Shown); w32(Timer, u32(LogoTime)); fade_in(); } else request(2); return 1;
     case Logo2Shown: if (here(2)) show(); return 1;
     case Logo2Out: if (over(2)) go_on(Logo3); return 1;
     case Logo3: if (here(3)) { w32(Screen, Logo3Shown); w32(Timer, u32(6 * Second)); fade_in(); } else request(3); return 1;
     case Logo3Shown: if (here(3)) show(); else { w32(Timer, u32(LogoTime)); request(3); fade_in(); } return 1;
-    case Logo3Out: if (over(3)) { guest(file_unload, r32(LogoFile)); w32(Screen, IntroFilm); } return 1;
-    case IntroFilm: guest(play_movie, at(0, 1), 30); w32(Screen, IntroFilmOver); w32(Timer, u32(Second)); fade_in(); music(MenuSong); return 1;
+    case Logo3Out: if (over(3)) { to::file_unload(r32(LogoFile)); w32(Screen, IntroFilm); } return 1;
+    case IntroFilm: to::play_movie_and_restore(at(0, 1), 30); w32(Screen, IntroFilmOver); w32(Timer, u32(Second)); fade_in(); music(MenuSong); return 1;
     case IntroFilmOver:
         if (r32(Timer)) { count_down(Timer); return 1; }
         w32(Next, MainMenu); w32(Screen, NoScreen); w32(ShutAlready, 1); w32(Doors, Closing); w32(Gap, 0); w32(Wait, AtOnce); w32(Entered, 0); return 0;
@@ -235,31 +235,31 @@ static u32 after_ending_update() {
     if (r32(Screen) == AfterEnding) { fade_out(); w32(Timer, u32(Second)); w32(Screen, EndingFilm); return 1; }
     if (r32(Screen) != EndingFilm) return 0;
     if (r32(Timer)) { count_down(Timer); return 1; }
-    guest(play_movie, at(14, 15), 30); w32(Next, Credits); fade_in();
+    to::play_movie_and_restore(at(14, 15), 30); w32(Next, Credits); fade_in();
     w32(ShutAlready, 1); w32(Doors, Closing); w32(Gap, 0); w32(Wait, AtOnce); w32(Screen, NoScreen); w32(Entered, 0); music(CreditSong); return 1;
 }
 static void credits_update() {
 #ifdef ATLANTIS_EU
     const u32 file = r32(CreditFile);
 #else
-    const u32 file = guest(find_file, CreditPictures);
+    const u32 file = to::find_file(CreditPictures);
 #endif
     no_rows(); const u32 next = r32(Item) + 1;
     if (r32(Part) == Ready) {
-        count_down(Timer); if (number(Timer) == 2 * Second) guest(bank_unload, file, credit_picture(next - 1));
+        count_down(Timer); if (number(Timer) == 2 * Second) to::bank_unload(file, credit_picture(next - 1));
         if (r32(Timer)) return;
         if (credit_picture(next) == NoPicture) { go_to(MainMenu, AtOnce); sound(DoorsMove); music(MenuSong, 0x7f); }
-        else { guest(bank_request, file, at(movie_picture(next), credit_picture(next)), 0); w32(Part, Loading); }     // the USA version looks in the movies' table: it has the same numbers there
-    } else if (r32(Part) == Loading && guest(bank_is_loaded, file, credit_picture(next))) { w32(Part, Ready); w32(Timer, u32(6 * Second)); w32(Item, next); }
+        else { to::bank_request(file, at(movie_picture(next), credit_picture(next)), 0); w32(Part, Loading); }     // the USA version looks in the movies' table: it has the same numbers there
+    } else if (r32(Part) == Loading && to::bank_is_loaded(file, credit_picture(next))) { w32(Part, Ready); w32(Timer, u32(6 * Second)); w32(Item, next); }
 }
 
 // ---- Loading and entering screens
 static void model_viewer_load() {
     load({ViewerRoom}); w8(NoLevelFiles, 1); w32(ModelBefore, 0); w32(ModelTurn, 0); w32(Model, 0); w8(TurnsAlone, 1);
-    load({model_file(0)}); w32(ModelFile, guest(find_file, model_file(r32(Model))));
+    load({model_file(0)}); w32(ModelFile, to::find_file(model_file(r32(Model))));
 }
-static void model_viewer_close() { if (const u32 file = r32(ModelFile)) { guest(file_unload, file); w32(ModelFile, 0); } w8(NoLevelFiles, 0); }
-static void model_measure() { w32(ModelFrame, 1); w32(ModelFrames, guest(anim_frame_count, r32(ModelFile), 0x3000040)); }
+static void model_viewer_close() { if (const u32 file = r32(ModelFile)) { to::file_unload(file); w32(ModelFile, 0); } w8(NoLevelFiles, 0); }
+static void model_measure() { w32(ModelFrame, 1); w32(ModelFrames, to::anim_frame_count(r32(ModelFile), 0x3000040)); }
 static void model_viewer_start() {
     u32 count = 0; while (model_file(count)) ++count; w32(ModelCount, count);
     model_measure(); w32(Part, Ready); w32(Timer, u32(3 * Second)); w8(TurnsAlone, 1);
@@ -278,7 +278,7 @@ static void load_screen(u32 screen) {                   // behind the shut doors
     case LoadGame: case SaveGame: book_remove(); unload({Title, LevelLetters}); load({Milo, CardThings, Chalk}); break;
     case LevelList: unload({CardThings, Milo, Chalk}); load({LevelListThings, LevelLetters}); break;
     case Personnel: unload({Chalk, FeatureThings, Whitmore}); load({PersonnelPictures}); break;
-    case NewGame: case ChosenLevel: case BackToLevel: book_remove(); guest(card_finish); fade_out(); break;
+    case NewGame: case ChosenLevel: case BackToLevel: book_remove(); to::card_stop(); fade_out(); break;
 #ifdef ATLANTIS_EU
     case QuitProgram: fade_out(); break;
     case ScreenAdjust:
@@ -322,7 +322,7 @@ static void screen_enter(bool with_doors) {
     case MovieList: nothing_shown(); w32(Entered, 1); figure_start(1); break;
     case Credits: w32(Timer, u32(6 * Second)); nothing_shown(); break;
     case ConceptArt: nothing_shown(); break;
-    case IntroAgain: guest(play_movie, at(0, 1), 30); music(MenuSong); w32(Next, MainMenu); w32(Doors, Closing); w32(ShutAlready, 1); break;
+    case IntroAgain: to::play_movie_and_restore(at(0, 1), 30); music(MenuSong); w32(Next, MainMenu); w32(Doors, Closing); w32(ShutAlready, 1); break;
     case ModelViewer: clear_background(true); model_viewer_start(); break;
     case Features: if (before == MainMenu) music(FeatureSong); figure_start(0); clear_background(true); break;
 #ifdef ATLANTIS_EU
@@ -333,7 +333,7 @@ static void screen_enter(bool with_doors) {
 }
 static bool files_ready(u32 screen) {
     // The first picture of a viewer is asked for here, as soon as its file is there
-    auto first_picture = [](u32 variable, u32 file, u32 bank) { if (guest(bank_is_loaded, r32(variable), bank)) return true; guest(bank_request_by_id, file, bank, 0); return false; };
+    auto first_picture = [](u32 variable, u32 file, u32 bank) { if (to::bank_is_loaded(r32(variable), bank)) return true; to::bank_request_by_id(file, bank, 0); return false; };
     switch (screen) {
     case MainMenu: return file_loaded(TitleFile) && loaded_by_id(LevelLetters);
     case Options: return file_loaded(RoomFile) && file_loaded(WhitmoreFile) && loaded_by_id(Chalk);
@@ -341,20 +341,20 @@ static bool files_ready(u32 screen) {
     case LevelList: return loaded_by_id(LevelListThings) && loaded_by_id(LevelLetters);
     case Personnel: return file_loaded(PersonnelFile) && first_picture(PersonnelFile, PersonnelPictures, 0x8000001);
     case LevelSelector: return file_loaded(TitleFile);
-    case NewGame: case ChosenLevel: case BackToLevel: if (!guest(card_finished)) return false; card_memory_free(); return true;
+    case NewGame: case ChosenLevel: case BackToLevel: if (!to::card_stopped()) return false; card_memory_free(); return true;
     case MovieList: return file_loaded(MovieFile) && file_loaded(MiloFile) && first_picture(MovieFile, MoviePictures, movie_picture(0));
 #ifdef ATLANTIS_EU
     case Credits: return file_loaded(CreditFile) && first_picture(CreditFile, CreditPictures, credit_picture(0));
 #else
     case Credits: if (!loaded_by_id(CreditPictures)) return false;
-        if (guest(bank_is_loaded, guest(find_file, CreditPictures), credit_picture(0))) return true;
-        guest(bank_request_by_id, CreditPictures, credit_picture(0), 0); return false;
+        if (to::bank_is_loaded(to::find_file(CreditPictures), credit_picture(0))) return true;
+        to::bank_request_by_id(CreditPictures, credit_picture(0), 0); return false;
 #endif
     case IntroAgain: if (number(Timer) <= 0) return true; count_down(Timer); return false;
     case ModelViewer: return file_loaded(ViewerFile) && file_loaded(ModelFile);
     case ConceptArt: if (!file_loaded(ArtFile)) return false;
-        if (guest(bank_is_loaded, r32(ArtFile), art_picture(0))) return true;
-        guest(bank_request, r32(ArtFile), art_picture(0), 0); return false;
+        if (to::bank_is_loaded(r32(ArtFile), art_picture(0))) return true;
+        to::bank_request(r32(ArtFile), art_picture(0), 0); return false;
     case Features: return file_loaded(FeatureFile) && file_loaded(WhitmoreFile) && loaded_by_id(Chalk);
     default: return true;                               // the Options pages need no files of their own
     }
@@ -398,7 +398,7 @@ static void film_before_level() {                       // the film of the level
 // Ours: Quit Game, the last row of the main menu. Yes: the picture and the music fade, then the program ends. The card files and settings.ini were written when they changed.
 u32 quit_row() { return r32(Cheats) & AllLevels ? 5 : 4; }
 static void quit_question() {
-    if (quitting) { no_rows(); if (!guest(get_fade_state)) shell::leave(); return; }
+    if (quitting) { no_rows(); if (!to::get_fade_state()) shell::leave(); return; }
     last_row(1); const bool yes = pressed(Cross) && !r32(Row); if (!pressed(Cross | Triangle) || r32(Doors) != Open) return;
     if (yes) { sound(Accept); quitting = true; fade_out(); music_away(); return; }
     sound(pressed(Cross) ? Accept : Back); asks_to_quit = false; w32(Row, quit_row()); w32(Tick, 0);
@@ -408,7 +408,7 @@ static bool main_menu_update() {                        // true: left alone for 
         w32(Idle, u32(30 * Second)); asks_to_quit = false;
         if (r8(DemoNext)) { w8(DemoNext, 0); w32(Next, IntroAgain); }
         else {
-            w8(DemoNext, 1); const s32 r = s32(guest(random_gameplay)); w8(Demo, 1); w32(Next, NewGame);
+            w8(DemoNext, 1); const s32 r = s32(to::random_gameplay()); w8(Demo, 1); w32(Next, NewGame);
             choose_level(u32(r % (number(LevelCount) - 1)));    // never the last one
         }
         music_away(); w32(Doors, Closing); w32(Wait, AtOnce); sound(DoorsMove); return true;
@@ -439,7 +439,7 @@ static void options_update() {
 static void controller_update() {
     last_row(1);
     if (!r32(Row)) {
-        auto change = [](bool may, u32 by) { if (!may) return; w8(Record + VIBRATION, r8(Record + VIBRATION) + by); w32(Tick, 1); guest(start_rumble, 0, 10, 0xff); };
+        auto change = [](bool may, u32 by) { if (!may) return; w8(Record + VIBRATION, r8(Record + VIBRATION) + by); w32(Tick, 1); to::start_rumble(0, 10, 0xff); };
         change(pushed(Left) && r8(Record + VIBRATION), 0xff); change(pushed(Right) && r8(Record + VIBRATION) < 3, 1);
     }
     const bool cross = pressed(Cross); if (!cross && !pressed(Triangle)) return;
@@ -490,8 +490,8 @@ static void features_update() {
 static void crystal_note_update() { no_rows(); if (number(Timer) > 0) count_down(Timer); else w32(Screen, Features); }
 static void nothing_at_leaving() {}
 static void leave(bool new_game) {
-    if (new_game) guest(new_game_progress_reset);
-    guest(load_chosen_level); w32(Doors, Leaving); w32(Gap, 0); w32(Screen, NoScreen); nothing_at_leaving();
+    if (new_game) to::new_game_progress_reset();
+    to::load_chosen_level(); w32(Doors, Leaving); w32(Gap, 0); w32(Screen, NoScreen); nothing_at_leaving();
     if (r8(SaveAsked) || r8(Demo) == 1) return;
     // Two levels show their film only when they are reached by playing on
     const u32 level = r16(ChosenLevelNumber), before = r16(LevelBefore); if ((level == 5 && before != 4) || (level == 9 && before != 8)) return;
@@ -503,13 +503,13 @@ static void movie_list_update() {
     if (r32(Entered)) { menu_say(true, lines::Movies); w32(Entered, 0); }
     switch (r32(Part)) {
     case Loading:                                       // the old picture stays until the new one is there
-        if (guest(bank_is_loaded, r32(MovieFile), movie_picture(r32(Item)))) { guest(bank_unload, r32(MovieFile), movie_picture(r32(Shown))); w32(Part, Ready); w32(Shown, r32(Item)); }
-        else guest(bank_request, r32(MovieFile), movie_picture(r32(Item)), 0);
+        if (to::bank_is_loaded(r32(MovieFile), movie_picture(r32(Item)))) { to::bank_unload(r32(MovieFile), movie_picture(r32(Shown))); w32(Part, Ready); w32(Shown, r32(Item)); }
+        else to::bank_request(r32(MovieFile), movie_picture(r32(Item)), 0);
         break;
     case Ready:
         if (pushed(Left) && number(Item) > 0) { w32(Item, r32(Item) - 1); w32(Tick, 1); }
         else if (pushed(Right) && movie_picture(r32(Item) + 1) != NoPicture) { w32(Item, r32(Item) + 1); w32(Tick, 1); }
-        if (r32(Item) != r32(Shown)) { guest(bank_request, r32(MovieFile), movie_picture(r32(Item)), 0); w32(Part, Loading); }
+        if (r32(Item) != r32(Shown)) { to::bank_request(r32(MovieFile), movie_picture(r32(Item)), 0); w32(Part, Loading); }
         else if (pressed(Triangle)) { sound(Back); go_to(Features, ALine); }
         else if (pressed(Cross)) {
             sound(Accept);
@@ -518,7 +518,7 @@ static void movie_list_update() {
         break;
     case PlayingFilm:
         if (r32(Timer)) { count_down(Timer); break; }
-        unload({Milo}); guest(play_movie, r32(Movies + r32(Item) * MOVIE + FILM), 30); guest(clear_screen_buffers); guest(file_load_by_id, Milo, 1);       // the film needs his memory
+        unload({Milo}); to::play_movie_and_restore(r32(Movies + r32(Item) * MOVIE + FILM), 30); to::clear_screen_buffers(); to::file_load_by_id(Milo, 1);       // the film needs his memory
         music(FeatureSong); w32(Part, Ready); fade_in(); break;
     }
 }
@@ -553,7 +553,7 @@ static void level_list_update() {
 static void level_selector_update() {                   // the cheat's
     if (number(Row) >= number(LevelCount)) w32(Row, r32(LevelCount) - 1);
     if (pressed(Triangle)) { go_to(MainMenu, AtOnce); sound(DoorsMove); sound(Back); }
-    if (pressed(Cross)) { guest(new_game_progress_reset); w32(Doors, Closing); w32(Wait, AtOnce); choose_level(r32(Row)); sound(DoorsMove); w32(Next, ChosenLevel); sound(Accept); music_away(); }
+    if (pressed(Cross)) { to::new_game_progress_reset(); w32(Doors, Closing); w32(Wait, AtOnce); choose_level(r32(Row)); sound(DoorsMove); w32(Next, ChosenLevel); sound(Accept); music_away(); }
 }
 
 // The two books of pictures: left and right turn the page. The old picture goes before the new one is loaded
@@ -562,8 +562,8 @@ static void turn_pages(const Pictures& book) {
     no_rows(); auto file = [&] { return r32(book.file); };
     switch (r32(Part)) {
     case Loading:
-        if (!guest(bank_is_loaded, file(), book.picture(r32(Item)))) break;
-        w32(Part, Settling); w32(Timer, book.settle); if (book.people) guest(bank_unload, file(), book.picture(r32(Shown)));
+        if (!to::bank_is_loaded(file(), book.picture(r32(Item)))) break;
+        w32(Part, Settling); w32(Timer, book.settle); if (book.people) to::bank_unload(file(), book.picture(r32(Shown)));
         w32(Shown, r32(Item)); sound(NewPicture); break;
     case Settling: if (number(Timer) > 0) count_down(Timer); else w32(Part, Ready); break;
     case Ready: {
@@ -571,8 +571,8 @@ static void turn_pages(const Pictures& book) {
         const bool back = pushed(Left) && number(Item) > 0; if (back) w32(Item, r32(Item) - 1);
         if (pushed(Right) && !(back && book.people) && !book.ends(r32(Item) + 1)) w32(Item, r32(Item) + 1);
         if (r32(Item) == r32(Shown)) break;
-        clear_background(false); guest(bank_unload, file(), book.picture(r32(Shown)));
-        w32(Part, Loading); guest(bank_request, file(), book.picture(r32(Item)), 0); break;
+        clear_background(false); to::bank_unload(file(), book.picture(r32(Shown)));
+        w32(Part, Loading); to::bank_request(file(), book.picture(r32(Item)), 0); break;
     }
     }
 }
@@ -592,7 +592,7 @@ static void model_viewer_update() {                     // the models turn by th
         if (r32(Model) != r32(ModelBefore)) { w32(Part, Loading); load({model_file(r32(Model))}); }
     } else if (r32(Part) == Loading) {
         const u32 wanted = model_file(r32(Model)); if (!loaded_by_id(wanted)) return;
-        w32(Part, Ready); w32(ModelFile, guest(find_file, wanted)); model_measure();
+        w32(Part, Ready); w32(ModelFile, to::find_file(wanted)); model_measure();
         if (const u32 old = model_file(r32(ModelBefore)); old != model_file(r32(Model))) unload({old});
         w32(ModelTurn, 0); w8(TurnsAlone, 1); w32(Timer, u32(3 * Second)); w32(ModelBefore, r32(Model));
     }
@@ -634,7 +634,7 @@ static void doors_update() {
 static void menu_update() {
     w32(Tick, 0); if (r8(Starting) == 1) menu_start();
     read_dirs(); if (power_on(r32(Screen)) || after_ending_update()) return;
-    guest(card_menu_update);
+    to::card_update();
     switch (r32(Screen)) {
     case Options: case LoadGame: case SaveGame: case ControllerPage: case LayoutPage: case SoundPage: case MovieList: case Features: case CrystalNote:
 #ifdef ATLANTIS_EU
@@ -648,7 +648,7 @@ static void menu_update() {
         switch (r32(Screen)) {
         case MainMenu: if (main_menu_update()) return; break;
         case Options: options_update(); break;
-        case LoadGame: case SaveGame: guest(card_page_update); break;
+        case LoadGame: case SaveGame: to::save_page_update(); break;
         case LevelList: case LevelListSure: level_list_update(); break;
         case Personnel: personnel_update(); break;
         case LevelSelector: level_selector_update(); break;
@@ -677,7 +677,7 @@ void add_fe_flow() {
     auto hook = [](const char* name, u32 addr, Fn fn) { add("fe_flow", name, addr, fn, FrontEnd); };
     hook("menu_start", at(0x8009e794, 0x8009eba4), [] { menu_start(); return 0u; });
     hook("menu_on_leaving", at(0x8009ea8c, 0x8009eeb0), [] { nothing_at_leaving(); return 0u; });
-    hook("menu_update", at(0x8009ea94, 0x8009eeb8), [] { menu_update(); return 0u; });
+    hook("menu_update", at(0x8009ea94, 0x8009eeb8), by_table<to::menu_update>);
     // Eight of the original's functions begin with two instructions that fetch a variable; the rest has an address of its own and finds it in v0
     hook("screen_load", at(0x8009fa80, 0x800a00b0), [] { load_screen(r32(Next)); return 0u; });
     hook("screen_load_from", at(0x8009fa88, 0x800a00b8), [] { load_screen(cpu->gpr[2]); return 0u; });
@@ -687,14 +687,14 @@ void add_fe_flow() {
     hook("power_on_update", at(0x800a0644, 0x800a0c9c), [] { return power_on(r32(Screen)); });
     hook("power_on_update_from", at(0x800a064c, 0x800a0ca4), [] { return power_on(cpu->gpr[2]); });
     hook("menu_read_dirs", at(0x800a0a94, 0x800a10ec), [] { read_dirs(); return 0u; });
-    hook("movie_unlocked", at(0x800a2b9c, 0x800a33d8), [] { return u32(movie_unlocked(arg(0))); });
+    hook("movie_unlocked", at(0x800a2b9c, 0x800a33d8), by_table<to::movie_unlocked>);
     hook("count_crystals", at(0x800a2c34, 0x800a3470), [] { count_crystals(); return 0u; });
     hook("movie_list_update", at(0x800a2cc0, 0x800a34fc), [] { movie_list_update(); return 0u; });
     hook("level_list_start", at(0x800a4af0, 0x800a532c), [] { level_list_start(); return 0u; });
     hook("level_list_update", at(0x800a4b70, 0x800a53ac), [] { level_list_update(); return 0u; });
     hook("level_list_sure", at(0x800a549c, 0x800a5d04), [] { level_list_sure(r32(Pressed)); return 0u; });
     hook("level_list_sure_from", at(0x800a54a4, 0x800a5d0c), [] { level_list_sure(cpu->gpr[2]); return 0u; });
-    hook("level_reached", at(0x800a5660, 0x800a5ec8), [] { return u32(level_reached(arg(0))); });
+    hook("level_reached", at(0x800a5660, 0x800a5ec8), by_table<to::level_reached>);
     hook("level_selector_update", at(0x800a5694, 0x800a5efc), [] { level_selector_update(); return 0u; });
     hook("after_ending_update", at(0x800a5ac8, 0x800a6334), [] { return after_ending_update(); });
     hook("credits_update", at(0x800a5bc4, 0x800a6430), [] { credits_update(); return 0u; });
@@ -702,12 +702,12 @@ void add_fe_flow() {
     hook("personnel_update", at(0x800a5e44, 0x800a6690), [] { personnel_update(); return 0u; });
     hook("concept_art_update", at(0x800a61a0, 0x800a69ec), [] { concept_art_update(); return 0u; });
     hook("menu_figure_start", at(0x800a657c, 0x800a6dc8), [] { figure_start(arg(0)); return 0u; });
-    hook("menu_figure_update", at(0x800a6660, 0x800a6eb0), [] { figure_update(r32(RemarkIn)); return 0u; });
+    hook("menu_figure_update", at(0x800a6660, 0x800a6eb0), by_table<to::menu_figure_update>);
     hook("menu_figure_update_from", at(0x800a6668, 0x800a6eb8), [] { figure_update(cpu->gpr[2]); return 0u; });
-    hook("menu_figure_delay_remark", at(0x800a6958, 0x800a71ac), [] { delay_remark(); return 0u; });
+    hook("menu_figure_delay_remark", at(0x800a6958, 0x800a71ac), by_table<to::menu_figure_delay_remark>);
     hook("cheat_forget", at(0x800a69b4, 0x800a7208), [] { cheat_forget(); return 0u; });
     hook("cheat_update", at(0x800a69c0, 0x800a7214), [] { cheat_update(); return 0u; });
-    hook("menu_say", at(0x800a6b3c, 0x800a7390), [] { menu_say(arg(0) != 0, arg(1)); return 0u; });
+    hook("menu_say", at(0x800a6b3c, 0x800a7390), by_table<to::menu_say>);
     hook("menu_say_at", at(0x800a6b44, 0x800a7398), [] { say_at(cpu->gpr[2], arg(0) != 0, arg(1)); return 0u; });
     hook("book_add", at(0x800a6bd4, 0x800a7428), [] { book_add(); return 0u; });
     hook("book_remove", at(0x800a6c44, 0x800a7498), [] { book_remove(); return 0u; });
@@ -723,4 +723,15 @@ void add_fe_flow() {
     hook("card_memory_take", at(0x800a7650, 0x800a7f20), [] { card_memory_take(); return 0u; });
     hook("card_memory_free", at(0x800a774c, 0x800a801c), [] { card_memory_free(); return 0u; });
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace fe;
+u32 movie_unlocked(u32 a0) { return u32(fe::movie_unlocked(a0)); }
+u32 level_reached(u32 a0) { return u32(fe::level_reached(a0)); }
+u32 menu_say(u32 a0, u32 a1) { fe::menu_say(a0 != 0, a1); return 0u; }
+u32 menu_figure_update() { figure_update(r32(RemarkIn)); return 0u; }
+u32 menu_figure_delay_remark() { delay_remark(); return 0u; }
+u32 menu_update() { fe::menu_update(); return 0u; }
 }

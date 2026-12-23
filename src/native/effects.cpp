@@ -1,5 +1,6 @@
 // Draws the sky, trails, flat sprites (lights, smoke, bubbles) and weather.
 #include "motion.h"
+#include "calls.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -37,16 +38,6 @@ u32 strips(u32 v, const Past* past) {
 }
 Past sky; const Past* sky_past(u32 mesh, const Camera& cam) { const u32 o = motion_object(SkyOwner); const Past* p = motion_past(mesh, cam); motion_object(o); if (!p) return nullptr; sky = *p; return &sky; }
 u32 sky_strips() { const u32 v = arg(0); return draw([&] { Camera cam; motion_fine_turn(cam, true); strips(v, sky_past(v, cam)); }); }
-u32 sky_mesh() {
-    const u32 table = arg(0) + 12 + r32(arg(0) + 12);
-    return draw([&] {
-        Camera cam; motion_fine_turn(cam, true); const Past* past = sky_past(table, cam);
-        for (u32 a = table; a < table + 0x100; a += 4) if (const u32 part = a + r32(a); part != a) {
-            Seen c[4], o[4]; for (int i = 0; i < 4; ++i) { const u32 xy = r32(part + 4 + i * 4), z = r32(part); const auto from = [&](const Camera& eye) { return eye.see(s16(xy), s16(xy >> 16), i < 2 ? s16(z) : s16(z >> 16)); }; c[i] = from(cam); o[i] = past ? from(past->cam) : c[i]; }
-            if (!(off_screen(c, 4) && off_screen(o, 4))) strips(part + 20, past);
-        }
-    });
-}
 
 // Trails: a ribbon behind a moving thing, fading with age.
 void trail(u32 node) {
@@ -57,8 +48,8 @@ void trail(u32 node) {
     const int life = s16(r16(node + 0x32)), each = 0x8000 / life, fade = s16(r16(kind + 6));
     u32 page = 0, entry = 0;                            // its texture, if it has one
     if (r32(kind + 8)) {
-        const u32 file = guest(at(0x80043660, 0x80043820), r32(kind + 8)); if (!file || s32(r32(file + 4)) >= 0) return;
-        const u32 n = guest(at(0x800444d8, 0x80044698), file, r32(kind + 12)), t = r32(file + 4) + r32(r32(file + 4) + 0x18);
+        const u32 file = to::find_file(r32(kind + 8)); if (!file || s32(r32(file + 4)) >= 0) return;
+        const u32 n = to::texture_index(file, r32(kind + 12)), t = r32(file + 4) + r32(r32(file + 4) + 0x18);
         entry = t + 0x1c + n * 0x18; page = t + 0x14 + r32(t + 0x14) + r16(entry + 10) * 16;
     }
     auto side = [&](u32 n, u32 at) {                    // the places are 65536 to a unit; at: the whole units
@@ -91,7 +82,6 @@ void trail(u32 node) {
         colour = now; colour_was = now_was; a = c[1]; z = c[0]; a_was = before[1]; z_was = before[0];
     }
 }
-u32 draw_trail() { const u32 node = arg(0); return draw([&] { trail(node); }); }
 
 // Sprites: facing the camera, lying flat, or turned any way. One that can't be seen ends, unless it is marked to stay.
 bool sprite(u32 s, const Camera& cam) {                 // false: not to be seen
@@ -112,7 +102,7 @@ bool sprite(u32 s, const Camera& cam) {                 // false: not to be seen
         for (int i = 0; i < 4; ++i) { c[i] = {m.x + float(i & 1 ? w : -w) * lens, m.y + float(i & 2 ? h : -h) * lens, m.z}; o[i] = {mo.x + old.off[i][0] * lens, mo.y + old.off[i][1] * lens, mo.z}; xy[i] = packed(i & 1 ? mx + pw - 1 : mx - pw, i & 2 ? my + ph - 1 : my - ph); }
     } else {
         s16 m[9] = {4096, 0, 0, 0, 4096, 0, 0, 0, 4096};
-        if (how & 0x100) { cpu->gpr[29] -= 0x40; const u32 out = cpu->gpr[29] + 0x10; guest(RotMatrixZXY, s + 0x28, out); copy_out(m, out, sizeof m); cpu->gpr[29] += 0x40; }
+        if (how & 0x100) { cpu->gpr[29] -= 0x40; const u32 out = cpu->gpr[29] + 0x10; to::RotMatrixZXY(s + 0x28, out); copy_out(m, out, sizeof m); cpu->gpr[29] += 0x40; }
         for (int i = 0; i < 4; ++i) for (int k = 0; k < 3; ++k) shape.off[i][k] = (m[k * 3] * float(i & 1 ? w : -w) + m[k * 3 + 1] * float(i & 2 ? h : -h)) / 4096;
         recall();
         for (int i = 0; i < 4; ++i) {
@@ -171,17 +161,31 @@ void weather(u32 w) {
         if (const u32 slot = place_in(slots, far, 0, 0x1000)) { const float gone[3] = {float(sine * speed >> 12), 0, fall ? float(fall + (i & 1)) : 0}; const Seen o[2] = {motion_still(end, gone), motion_still(head, gone)}; put(slot, {cpu->gte_data[22], pixel(end), tail, pixel(head)}, {line, 2, rec::Effect | rec::Deep, o}); }
     }
 }
-u32 draw_weather() {
-    const u32 w = arg(0); if (!r8(w + 0x2e)) return 0;
-    draw([&] { weather(w); }); return 0;
-}
 }
 
 void add_effects() {
     add("effects", "sky_draw_strips", at(0x8004eed0, 0x8004f090), sky_strips);
-    add("effects", "sky_draw_mesh", at(0x8004f160, 0x8004f320), sky_mesh);
-    add("effects", "draw_trail", at(0x80060ef0, 0x800611a0), draw_trail);
+    add("effects", "sky_draw_mesh", at(0x8004f160, 0x8004f320), by_table<to::sky_draw_mesh>);
+    add("effects", "draw_trail", at(0x80060ef0, 0x800611a0), by_table<to::draw_trail>);
     add("effects", "sprites_draw_all", at(0x80051cac, 0x80051ea4), sprites);
-    add("effects", "weather_draw", at(0x8004fb38, 0x8004fcf8), draw_weather);
+    add("effects", "weather_draw", at(0x8004fb38, 0x8004fcf8), by_table<to::weather_draw>);
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 draw_trail(u32 a0) { const u32 node = a0; return draw([&] { trail(node); }); }
+void weather_draw(u32 a0) {
+    const u32 w = a0; if (!r8(w + 0x2e)) return;
+    draw([&] { weather(w); }); }
+u32 sky_draw_mesh(u32 a0) {
+    const u32 table = a0 + 12 + r32(a0 + 12);
+    return draw([&] {
+        Camera cam; motion_fine_turn(cam, true); const Past* past = sky_past(table, cam);
+        for (u32 a = table; a < table + 0x100; a += 4) if (const u32 part = a + r32(a); part != a) {
+            Seen c[4], o[4]; for (int i = 0; i < 4; ++i) { const u32 xy = r32(part + 4 + i * 4), z = r32(part); const auto from = [&](const Camera& eye) { return eye.see(s16(xy), s16(xy >> 16), i < 2 ? s16(z) : s16(z >> 16)); }; c[i] = from(cam); o[i] = past ? from(past->cam) : c[i]; }
+            if (!(off_screen(c, 4) && off_screen(o, 4))) strips(part + 20, past);
+        }
+    });
 }
 }

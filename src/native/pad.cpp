@@ -1,6 +1,7 @@
 // Controllers: the pad is read from the PC directly and always acts as an analogue pad with rumble. Sony's pad library
 // is not started, and the original's half-second controller detection (at start and after a reconnect) is gone.
 #include "menu.h"
+#include "calls.h"
 #include "journal.h"
 #include "controls.h"
 namespace atl {
@@ -8,13 +9,11 @@ namespace {
 constexpr u32 left_x = at(0x800969c8, 0x80096d48), left_y = at(0x800969cc, 0x80096d4c), right_x = at(0x800969e0, 0x80096d60),
               right_y = at(0x800969e4, 0x80096d64), held = at(0x800969d8, 0x80096d58), held2 = held + 4, pressed = at(0x80096a48, 0x80096dc8),
               pressed2 = pressed + 4, status = at(0x800969f4, 0x80096d74), kind = status + 2, buffer = status + 4,
-              buffer2 = at(0x80096a20, 0x80096da0), mode_ptr = at(0x800963a8, 0x8009672c), motors = at(0x800969a8, 0x80096d28),
+              mode_ptr = at(0x800963a8, 0x8009672c), motors = at(0x800969a8, 0x80096d28),
               rumble_time = at(0x800963ac, 0x80096730), rumble_rest = at(0x800963b4, 0x80096738), rumble_level = at(0x80098eba, 0x8009923a),
               demo = at(0x80095c1f, 0x80095f8f);
-constexpr u32 process_sticks = at(0x800267a4, 0x800268d4), demo_playback = at(0x800682f8, 0x800685d0);
+constexpr u32 demo_playback = at(0x800682f8, 0x800685d0);
 enum : u32 { MISSING = 1, ANALOGUE = 0x10, UP = 0x10, RIGHT = 0x20, DOWN = 0x40, LEFT = 0x80 };
-
-u32 detect() { if (!controls::direct() && !shell::test_pad().there) return 0; w32(r32(mode_ptr), 7); return 1; }
 
 // ATLANTIS_PLAY=SEED: plays by itself from a loaded state, the same for the same seed whatever the speed: a direction for 8 to 39 steps, mostly with a button.
 void test_player() {
@@ -44,6 +43,66 @@ void fill_buffer() {                                    // the layout Sony's lib
     test_player(); test_walker();
 }
 
+// Rumble: two motor bytes per pad (small on/off, large strength), a countdown, and a rest before the next one.
+s32 third(u32 v) { return s32(v * r8(rumble_level)) / 3; }
+u32 frames(s32 n) { return n < 3 ? 3 : n > 0x80 ? 0x80 : n; }
+u32 stop_rumble_of(u32 pad) {
+    if (!pad) controls::forget_rumble();
+    const u32 t = rumble_time + pad * 4;
+    if (r8(rumble_level) && s32(r32(t)) > 1) w32(t, 1);
+    return 0;
+}
+u32 stop_rumble() { return stop_rumble_of(arg(0)); }
+u32 update_rumble() {
+    if (!r8(rumble_level)) { w8(motors + 2, 0); w8(motors + 3, 0); return 0; }   // the original left them on if switched off mid-rumble
+    for (u32 pad = 0; pad < 2; ++pad) {
+        if (const u32 rest = r8(rumble_rest + pad)) w8(rumble_rest + pad, rest - 1);
+        const u32 t = rumble_time + pad * 4; const s32 left = s32(r32(t));
+        if (left < 0) continue;
+        w32(t, left - 1);
+        if (left == 1) { w8(motors + pad * 16 + 3, 0); w8(motors + pad * 16 + 2, 0); w8(rumble_rest + pad, 6); }
+    }
+    return 0;
+}
+
+u32 menu_sound() { controls::menu_sound(arg(0)); return wrapped(); }
+
+// What is left of Sony's library for code that still asks it.
+u32 pad_nothing() { return 0; }
+u32 pad_done() { return 1; }
+u32 pad_state() { return arg(0) == 0 && (controls::direct() || shell::test_pad().there) ? 6 : 0; }                    // 6: ready
+u32 pad_info() { return arg(0) || !(controls::direct() || shell::test_pad().there) ? 0 : arg(1) == 2 ? 7 : arg(1) == 1 ? 7 : 0; }
+}
+
+void add_pad() {
+    add("pad", "sfx_play", at(0x8002869c, 0x800287c0), menu_sound);       // around the one that plays it
+    add("pad", "read_pad", at(0x800684b8, 0x80068790), by_table<to::read_pad>);
+    add("pad", "detect_analogue_pad", at(0x80068bc8, 0x80068ea0), by_table<to::detect_analogue_pad>);
+    add("pad", "start_rumble", at(0x800687c4, 0x80068a9c), by_table<to::start_rumble>);
+    add("pad", "stop_rumble", at(0x80068a70, 0x80068d48), stop_rumble);
+    add("pad", "stop_all_rumble", at(0x80068aac, 0x80068d84), by_table<to::stop_all_rumble>);
+    add("pad", "update_rumble", at(0x80068adc, 0x80068db4), update_rumble);
+    add("pad", "PadInitDirect", at(0x800840e0, 0x80084450), by_table<to::PadInitDirect>);
+    add("pad", "PadStartCom", at(0x80084014, 0x80084340), pad_nothing);
+    add("pad", "PadSetAct", at(0x80083b34, 0x80083e60), pad_nothing);
+    add("pad", "PadSetActAlign", at(0x80083b74, 0x80083ea0), pad_done);
+    add("pad", "PadSetMainMode", at(0x80083ce4, 0x80084010), pad_done);
+    add("pad", "PadGetState", at(0x80083e44, 0x80084170), pad_state);
+    add("pad", "PadInfoMode", at(0x80083f14, 0x80084240), pad_info);
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 start_rumble(u32 a0, u32 a1, u32 a2) {
+    const u32 pad = a0; if (!pad && r8(rumble_level)) controls::ask_rumble(s32(a1), s32(a2));
+    if (!r8(rumble_level) || r8(rumble_rest + pad) || s32(r32(rumble_time + pad * 4)) >= 0) return 0;
+    const u32 strength = third(a2), m = motors + pad * 16; if (!strength) return 0;
+    w32(rumble_time + pad * 4, frames(third(a1)));
+    w8(m + 3, strength); w8(m + 2, 1); w8(m + 4, 1);
+    return 0;
+}
+u32 stop_all_rumble() { stop_rumble_of(0); stop_rumble_of(1); return update_rumble(); }
 u32 read_pad() {
     hold_options(); journal_pad(); u32 now = 0; const bool ours = controls::direct();
     if (ours) controls::rumble(r8(motors + 2), r8(motors + 3)); else fill_buffer();
@@ -63,68 +122,12 @@ u32 read_pad() {
         if ((both & (UP | DOWN)) == (UP | DOWN)) now &= ~DOWN;
         if ((both & (LEFT | RIGHT)) == (LEFT | RIGHT)) now &= ~LEFT;
     }
-    if (r8(demo)) { guest(demo_playback, now); return 0; }
+    if (r8(demo)) { to::demo_playback(now); return 0; }
     w32(pressed, (r32(held) ^ now) & now); w32(held, now);
-    guest(process_sticks, 0, 0);
+    to::pad_process_stick_buttons(0, 0);
     w32(held2, 0); w32(pressed2, 0);
     return 0;
 }
-
-// Rumble: two motor bytes per pad (small on/off, large strength), a countdown, and a rest before the next one.
-s32 third(u32 v) { return s32(v * r8(rumble_level)) / 3; }
-u32 frames(s32 n) { return n < 3 ? 3 : n > 0x80 ? 0x80 : n; }
-u32 start_rumble() {
-    const u32 pad = arg(0); if (!pad && r8(rumble_level)) controls::ask_rumble(s32(arg(1)), s32(arg(2)));
-    if (!r8(rumble_level) || r8(rumble_rest + pad) || s32(r32(rumble_time + pad * 4)) >= 0) return 0;
-    const u32 strength = third(arg(2)), m = motors + pad * 16; if (!strength) return 0;
-    w32(rumble_time + pad * 4, frames(third(arg(1))));
-    w8(m + 3, strength); w8(m + 2, 1); w8(m + 4, 1);
-    return 0;
-}
-u32 stop_rumble_of(u32 pad) {
-    if (!pad) controls::forget_rumble();
-    const u32 t = rumble_time + pad * 4;
-    if (r8(rumble_level) && s32(r32(t)) > 1) w32(t, 1);
-    return 0;
-}
-u32 stop_rumble() { return stop_rumble_of(arg(0)); }
-u32 update_rumble() {
-    if (!r8(rumble_level)) { w8(motors + 2, 0); w8(motors + 3, 0); return 0; }   // the original left them on if switched off mid-rumble
-    for (u32 pad = 0; pad < 2; ++pad) {
-        if (const u32 rest = r8(rumble_rest + pad)) w8(rumble_rest + pad, rest - 1);
-        const u32 t = rumble_time + pad * 4; const s32 left = s32(r32(t));
-        if (left < 0) continue;
-        w32(t, left - 1);
-        if (left == 1) { w8(motors + pad * 16 + 3, 0); w8(motors + pad * 16 + 2, 0); w8(rumble_rest + pad, 6); }
-    }
-    return 0;
-}
-u32 stop_all_rumble() { stop_rumble_of(0); stop_rumble_of(1); return update_rumble(); }
-
-u32 menu_sound() { controls::menu_sound(arg(0)); return wrapped(); }
-
-// What is left of Sony's library for code that still asks it.
-u32 pad_open() { for (u32 b : {arg(0), arg(1)}) { w8(b, 0xff); w8(b + 1, 0); } return 0; }
-u32 pad_nothing() { return 0; }
-u32 pad_done() { return 1; }
-u32 pad_state() { return arg(0) == 0 && (controls::direct() || shell::test_pad().there) ? 6 : 0; }                    // 6: ready
-u32 pad_info() { return arg(0) || !(controls::direct() || shell::test_pad().there) ? 0 : arg(1) == 2 ? 7 : arg(1) == 1 ? 7 : 0; }
-}
-
-void add_pad() {
-    add("pad", "sfx_play", at(0x8002869c, 0x800287c0), menu_sound);       // around the one that plays it
-    add("pad", "read_pad", at(0x800684b8, 0x80068790), read_pad);
-    add("pad", "detect_analogue_pad", at(0x80068bc8, 0x80068ea0), detect);
-    add("pad", "start_rumble", at(0x800687c4, 0x80068a9c), start_rumble);
-    add("pad", "stop_rumble", at(0x80068a70, 0x80068d48), stop_rumble);
-    add("pad", "stop_all_rumble", at(0x80068aac, 0x80068d84), stop_all_rumble);
-    add("pad", "update_rumble", at(0x80068adc, 0x80068db4), update_rumble);
-    add("pad", "PadInitDirect", at(0x800840e0, 0x80084450), pad_open);
-    add("pad", "PadStartCom", at(0x80084014, 0x80084340), pad_nothing);
-    add("pad", "PadSetAct", at(0x80083b34, 0x80083e60), pad_nothing);
-    add("pad", "PadSetActAlign", at(0x80083b74, 0x80083ea0), pad_done);
-    add("pad", "PadSetMainMode", at(0x80083ce4, 0x80084010), pad_done);
-    add("pad", "PadGetState", at(0x80083e44, 0x80084170), pad_state);
-    add("pad", "PadInfoMode", at(0x80083f14, 0x80084240), pad_info);
-}
+u32 PadInitDirect(u32 a0, u32 a1) { for (u32 b : {a0, a1}) { w8(b, 0xff); w8(b + 1, 0); } return 0; }
+u32 detect_analogue_pad() { if (!controls::direct() && !shell::test_pad().there) return 0; w32(r32(mode_ptr), 7); return 1; }
 }

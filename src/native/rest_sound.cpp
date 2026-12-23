@@ -1,5 +1,6 @@
 // The game's sound logic. Library and system calls stay in the original's order: our player (audio.cpp, speech.cpp) and its saved states depend on it.
 #include "rest_sound.h"
+#include "calls.h"
 #include "collision.h"
 
 namespace atl {
@@ -21,11 +22,9 @@ constexpr u32 First = at(0x80096930, 0x80096cb0), End = First + 4, HeldAt = Firs
 constexpr u32 SequencerTable = at(0x8009a338, 0x8009a6b8), OldTick = at(0x80096274, 0x800965f4);
 
 // Other parts of the game
-constexpr u32 nearest_colour_effect = at(0x800498bc, 0x80049a7c), light_code1 = at(0x8001d9f8, 0x8001dab8), light_code2 = at(0x80048c54, 0x80048e14), text_find_entry = at(0x800294ac, 0x800295d0), find_sound_file = at(0x80043748, 0x80043908),
-              bone_place = at(0x800603c4, 0x80060674), copy_memory = at(0x800615f8, 0x800618a8), stream_command = at(0x80066044, 0x8006631c), open_sound_bank = at(0x80064520, 0x800647f8), update_music_ = at(0x8006643c, 0x80066714),
-              tidy_memory = at(0x80069890, 0x80069b8c), allocate = at(0x80069aac, 0x80069da8), free_now = at(0x80069c4c, 0x80069f48), join_free = at(0x80069ea4, 0x8006a1a0), free_later = at(0x8006a1a0, 0x8006a49c),
-              read_now = at(0x800676cc, 0x800679a4), read_start = at(0x800677a4, 0x80067a7c), queue_add = at(0x80067bb0, 0x80067e88), queue_cancel_all = at(0x80067c64, 0x80067f3c), queue_cancel_current = at(0x80067ca0, 0x80067f78),
-              queue_remove = at(0x80067cf0, 0x80067fc8), queue_wait = at(0x80067edc, 0x800681b4), stop_rumble = at(0x80068aac, 0x80068d84);
+constexpr u32 light_code1 = at(0x8001d9f8, 0x8001dab8), light_code2 = at(0x80048c54, 0x80048e14), text_find_entry = at(0x800294ac, 0x800295d0), find_sound_file = at(0x80043748, 0x80043908),
+              copy_memory = at(0x800615f8, 0x800618a8), stream_command = at(0x80066044, 0x8006631c), open_sound_bank = at(0x80064520, 0x800647f8), update_music_ = at(0x8006643c, 0x80066714),
+              tidy_memory = at(0x80069890, 0x80069b8c), join_free = at(0x80069ea4, 0x8006a1a0), read_now = at(0x800676cc, 0x800679a4), read_start = at(0x800677a4, 0x80067a7c), queue_wait = at(0x80067edc, 0x800681b4);
 // Our own code as the library knows it
 constexpr u32 tick_code = at(0x80064108, 0x800643e0), sector_code = at(0x80065d30, 0x80066008);
 // Sony's library. With our own player the ones marked * are answered by audio.cpp.
@@ -72,7 +71,7 @@ void one_less(u32 entity) { w8(entity + SOUNDS_OF_ENTITY, r8(entity + SOUNDS_OF_
 void forget_banks() { for (u32 i = 0; i < ID_LIMIT; ++i) w8(lookup_of(i), 0xff); }
 void set_state(u32 row, u32 state) { w32(row + ROW_STATE, (r32(row + ROW_STATE) & 0xf0ffffff) | state << 24); }
 u32 state_of(u32 row) { return r32(row + ROW_STATE) >> 24 & 15; }
-void stream_off() { guest(stream_command, 4, 0, 0xff, 0x20); }
+void stream_off() { to::stream_command(4, 0, 0xff, 0x20); }
 u32 near_volume(u32 a, u32 volume) { return u32(math::step_towards(s32(r8(a)), s32(volume), STEP)); }
 u32 bank_rows() { return r32(Directory) + 0x20 + r32(r32(Directory) + 4) * ROW_BYTES; }
 s32 bank_count() { return s32(r32(r32(Directory) + 8)); }
@@ -109,7 +108,7 @@ void release_entity(u32 entity) {                       // it goes away: what st
     for (s32 i = 0; i < SLOT_COUNT; ++i) {
         const u32 s = slot_at(i); if (!r8(s + SORT) || r32(s + ENTITY) != entity) continue;
         w32(s + ENTITY, 0); one_less(entity); w32(loops, 1);
-        if (r8(s + PLAYING)) guest(SpuGetVoiceLoopStartAddr, u32(byte(s + VOICE)), loops);
+        if (r8(s + PLAYING)) to::SpuGetVoiceLoopStartAddr(u32(byte(s + VOICE)), loops);
         if (r32(loops)) { w8(s + SORT, FadingOut); w8(s + FADE, STEP); }                    // a sound that ends by itself is left to do so
     }
 }
@@ -117,7 +116,7 @@ void stop_all() {
     for (s32 i = 0; i < SLOT_COUNT; ++i) { const u32 s = slot_at(i); if (!r8(s + SORT)) continue; if (r8(s + PLAYING)) { w8(s + SORT, FadingOut); w8(s + FADE, 0xff); } else stop_slot(i); }
 }
 void pause_all(u32 on) {
-    w8(SongPaused, on); if (on & 0xff) guest(stream_command, 2, 0, 0xff, 0x20);
+    w8(SongPaused, on); if (on & 0xff) to::stream_command(2, 0, 0xff, 0x20);
     for (s32 i = SLOT_COUNT; i--;) w8(slot_at(i) + PAUSED, on);
 }
 void stop_bank_sounds(u32 bank) {                       // -1: all
@@ -126,7 +125,7 @@ void stop_bank_sounds(u32 bank) {                       // -1: all
 }
 
 // ---- One sound, each step: where it is, how loud on both sides
-void set_sides(s32 voice, s32 left, s32 right) { guest(SsUtSetVVol, u32(s32(s16(voice))), u32(left), u32(right)); }
+void set_sides(s32 voice, s32 left, s32 right) { to::SsUtSetVVol(u32(s32(s16(voice))), u32(left), u32(right)); }
 void update_slot(u32 s, s32 number, s32 voice) {
     if (r8(s + PAUSED)) return set_sides(voice, 0, 0);
     s32 left, right; const s32 sort = byte(s + SORT); const u32 entity = r32(s + ENTITY);
@@ -136,7 +135,7 @@ void update_slot(u32 s, s32 number, s32 voice) {
             const u32 body = r32(entity + BODY); if (!body) return set_sides(voice, 0, 0);
             const s32 section = section_of(entity, body); if (section < 0) return stop_slot(number);
             w16(s + SECTION, u32(section)); const s32 bone = byte(s + BONE);
-            if (bone >= 0) { Block at_(24); guest(bone_place, entity, at_, u32(bone)); store_vector(s + PLACE, load_vector(at_)); } else store_vector(s + PLACE, load_vector(body));
+            if (bone >= 0) { Block at_(24); to::get_bone_position_and_angle(entity, at_, u32(bone)); store_vector(s + PLACE, load_vector(at_)); } else store_vector(s + PLACE, load_vector(body));
         } else if (sort == FadingOut) {
             const s32 volume = r8(s + VOLUME), fade = r8(s + FADE); if (volume <= fade) return stop_slot(number);
             w8(s + VOLUME, u32(volume - fade));
@@ -144,7 +143,7 @@ void update_slot(u32 s, s32 number, s32 voice) {
         const Vector way = math::minus(load_vector(Listener), load_vector(s + PLACE)); const s32 distance = math::approximate_length(whole(way.x), whole(way.y), whole(way.z)), near = r16(s + NEAR_), beyond = distance - near;
         const s32 loud = 4096 - (beyond < 0 ? 0 : divide(math::times(beyond, 4096), r16(s + FAR_) - near));      // 4096: all of it
         if (loud < 16) {                                // out of hearing: over, unless it lasts and its entity may come back
-            u32 lasts = 0; if (byte(s + SORT) == OnEntity) { Block loops(8); w32(loops, 0); guest(SpuGetVoiceLoopStartAddr, u32(voice), loops); lasts = r32(loops); }
+            u32 lasts = 0; if (byte(s + SORT) == OnEntity) { Block loops(8); w32(loops, 0); to::SpuGetVoiceLoopStartAddr(u32(voice), loops); lasts = r32(loops); }
             if (!lasts) return stop_slot(number);
         }
         s32 side = s32((u32(s32(s16(math::angle_of(way.x, way.y)))) - r32(EyeHeading) + 1024) & 0xfff); if (side >= 2048) side = 4096 - side;       // 0 and 2048: right beside us; 1024: ahead or behind
@@ -160,7 +159,7 @@ void update_slot(u32 s, s32 number, s32 voice) {
 bool start_voice(u32 s, s32 number, u32& dry) {
     const u32 id = r16(s + ID); if (id >= ID_LIMIT) return false;
     const u32 where = lookup_of(id), bank = r8(where), tone = r8(where + 1); if (bank == 0xff) return false;
-    const s32 voice = s16(call(SsUtKeyOn, bank, tone >> 4, tone & 15, 60, 0, 0, 0)); if (voice == -1) return false;
+    const s32 voice = s16(to::SsUtKeyOn(bank, tone >> 4, tone & 15)); if (voice == -1) return false;
     w32(LockedVoices, r32(LockedVoices) | 1u << (voice & 31)); guest(lock_voices, r32(LockedVoices)); guest(SpuSetVoiceLoopStartAddr, u32(voice), 0);
     w8(s + PLAYING, 1); w8(s + VOICE, u32(voice)); update_slot(s, number, voice);
     if (const s32 section = half(s + SECTION); section >= 0 && r8(coll::section_zone(u32(section)) + ZONE_SOUNDS) & 4) dry |= 1u << (byte(s + VOICE) & 31);      // no echo there
@@ -169,13 +168,13 @@ bool start_voice(u32 s, s32 number, u32& dry) {
 void update_all() {
     u32 dry = 0;
     {
-        Block sounding(24); guest(SpuGetAllKeysStatus, sounding);
+        Block sounding(24); to::SpuGetAllKeysStatus(sounding);
         for (s32 i = 0; i < SLOT_COUNT; ++i) {
             const u32 s = slot_at(i); if (!r8(s + SORT)) continue;
             if (r8(s + PLAYING)) { const s32 voice = byte(s + VOICE); if (r8(sounding + u32(voice)) == 1) update_slot(s, i, voice); else stop_slot(i); }
             else if (!start_voice(s, i, dry)) { if (const u32 entity = r32(s + ENTITY)) one_less(entity); w8(s + PLAYING, 0); w8(s + SORT, Free); w32(s + ENTITY, 0); }
         }
-        if (dry) guest(SsQueueReverb, dry, 0);
+        if (dry) to::SsQueueReverb(dry, 0);
     }
     guest(update_music_);                               // by its address: a test listens there
     if (const u32 wanted = r32(StereoWanted); wanted != r32(StereoNow)) { w32(StereoNow, wanted); guest(wanted ? SsSetStereo : SsSetMono); }
@@ -226,7 +225,7 @@ void hear_placed(u32 section) {                         // the sounds the level 
             if (!heard) w8(s + FADE, STEP); else if (r8(s + VOLUME) != volume) w8(s + VOLUME, near_volume(s + VOLUME, volume));
         } else if (!heard) continue;
         else if (song) {
-            const s32 number = s32(r16(p + PLACED_ID)) - 1; const u32 bank = guest(find_sound_file, r32(r32(CommonFile) + 8));
+            const s32 number = s32(r16(p + PLACED_ID)) - 1; const u32 bank = to::find_sound_file(r32(r32(CommonFile) + 8));
             if (bank != r32(SongRow) || byte(SongNow) != number) request_music(bank, number, s32(volume), r8(p + PLACED_STEPS), true);
         } else {
             const s32 n = play_at(r16(p + PLACED_ID), &place, volume, r16(p + PLACED_NEAR) << 3, far << 3); if (n < 0) return;
@@ -281,7 +280,7 @@ void emitter_with_light(u32 entity, u32 body) {         // a trigger the level p
     const u32 placement = r32(entity + PLACEMENT);
     if (r32(entity) & 0x100) {                          // just made
         w32(body + 0xa8, (r32(body + 0xa8) & 0xffff0003) | (u32(s32(u32(half(placement + 0x1a)) << 7) / 10) & 0x3fff) << 2); w16(body + 0x6e, r16(placement + 0x1c));
-        if (half(placement + 0x1e) == 1) guest(nearest_colour_effect, body, light_code1, light_code2);
+        if (half(placement + 0x1e) == 1) to::set_nearest_colour_effect(body, light_code1, light_code2);
         if (half(placement + 0x20) == 3) { play_at(0x620, nullptr, 0xff, 0x2000, 0x8000); w32(entity, r32(entity) | 0x200); }
     }
     if (half(placement + 0x20) == 1 && !r8(entity + SOUNDS_OF_ENTITY)) play_on(0x270, entity, 0xff, 0x2800, 0x3c00);
@@ -292,57 +291,57 @@ void emitter_with_light(u32 entity, u32 body) {         // a trigger the level p
 void open_library() {
     guest(SsInit); guest(SsSetTableSize, SequencerTable, 1, 1); w32(OldTick, guest(SsSetTickCallback, tick_code)); guest(SsSetTickMode, 5); guest(SsSetMVol, 0x7f, 0x7f); guest(SsStart); guest(SsSetStereo);
     guest(SpuReserveReverbWorkArea, 1); guest(SsUtSetReverbType, 4); guest(SsUtSetReverbDepth, 0x20, 0x20); guest(SsUtReverbOn);
-    if (!r32(Lookup)) guest(allocate, Lookup, 5006, 0x40, 0);
+    if (!r32(Lookup)) to::allocate_memory(Lookup, 5006, 0x40, 0);
     forget_banks(); w16(StreamState, 4); w16(TrackWanted, 0xffff); w16(StreamLevel, 0); w32(Unused0c, 0); w16(StreamStep, 16); w8(MayPause, 0xff);
     stream_off(); clear_slots(); w32(LockedVoices, 0);
 }
 void stop_music() {
-    if (byte(SongOpen) >= 0) { w16(SongSent, 0); guest(SsSeqSetVol, u32(byte(SongOpen)), 0, 0); guest(SsSeqClose, u32(byte(SongOpen))); guest(SsSepStop, u32(byte(SongOpen)), 0); }
+    if (byte(SongOpen) >= 0) { w16(SongSent, 0); to::SsSeqSetVol(u32(byte(SongOpen)), 0, 0); guest(SsSeqClose, u32(byte(SongOpen))); guest(SsSepStop, u32(byte(SongOpen)), 0); }
     w32(SongRow, 0); w8(SongNow, 0xff); w8(SongOpen, 0xff);
 }
 void reset_sounds() {
-    stop_bank_sounds(u32(-1)); stop_music(); guest(VSync, 2); for (u32 i = 0; i < 24; ++i) guest(SsUtSetDetVVol, i, 0, 0);
+    stop_bank_sounds(u32(-1)); stop_music(); guest(VSync, 2); for (u32 i = 0; i < 24; ++i) to::SsUtSetDetVVol(i);
     guest(VSync, 2); forget_banks(); clear_slots();
 }
 void close_bank(u32 number) {
-    number &= 0xffff; stop_bank_sounds(number); guest(SsVabClose, u32(s32(s16(number)))); for (u32 i = 0; i < ID_LIMIT; ++i) if (r8(lookup_of(i)) == number) w8(lookup_of(i), 0xff);
+    number &= 0xffff; stop_bank_sounds(number); to::SsVabClose(u32(s32(s16(number)))); for (u32 i = 0; i < ID_LIMIT; ++i) if (r8(lookup_of(i)) == number) w8(lookup_of(i), 0xff);
 }
 bool read_bank(bool now, u32 row) {
     const u32 bytes = r32(row + ROW_STATE) & 0xffffff, room = ((bytes >> 11) + 2) << 11;
-    u32 to = guest(allocate, row + ROW_MEMORY, room, 7, 0); if (!to) { guest(tidy_memory, 1, room); to = guest(allocate, row + ROW_MEMORY, room, 7, 0); if (!to) return false; }
+    u32 to = to::allocate_memory(row + ROW_MEMORY, room, 7, 0); if (!to) { to::tidy_memory(1, room); to = to::allocate_memory(row + ROW_MEMORY, room, 7, 0); if (!to) return false; }
     set_state(row, Reading); guest(now ? read_now : read_start, r32(row), to, bytes); return true;
 }
 void learn_ids(s32 number) {                            // sound number -> tone. Banks keep the number where a tone's range of notes should be
     Block facts(0x30); const u32 program = facts, tone = facts + 0x10; w8(program, 0);      // (if the library knows no such bank, the original reads old values of the stack)
     for (u32 i = 0; i < 255; ++i) {
-        guest(SsUtGetProgAtr, u32(number), i >> 4, program); if (!r8(program)) continue;
-        guest(SsUtGetVagAtr, u32(number), i >> 4, i & 15, tone); const u32 id = r8(tone + 6) | u32(r8(tone + 7)) << 8; if (!id) continue;
+        to::SsUtGetProgAtr(u32(number), i >> 4, program); if (!r8(program)) continue;
+        to::SsUtGetVagAtr(u32(number), i >> 4, i & 15, tone); const u32 id = r8(tone + 6) | u32(r8(tone + 7)) << 8; if (!id) continue;
         if (id >= ID_LIMIT) return;                     // a bank of instruments
         w8(lookup_of(id), u32(number)); w8(lookup_of(id) + 1, i);
     }
 }
 void finish_bank(u32 row) {                             // it is read: the samples go to the sound chip, the rest to a smaller place in memory
-    guest(tidy_memory, 1, 0); const u32 bank = row ? r32(row + ROW_MEMORY) : 0, was = r32(row + ROW_MEMORY), kind = r32(bank + 4); guest(free_later, was);
+    to::tidy_memory(1, 0); const u32 bank = row ? r32(row + ROW_MEMORY) : 0, was = r32(row + ROW_MEMORY), kind = r32(bank + 4); to::free_memory_later(was);
     const u32 offset = r32(bank + 0x14), block = bank + 0x14 + offset, bytes = (((r32(bank + 0x0c) >> 11) + 2) << 11) - offset - 0x10, samples = block + r32(block);
-    const u32 to = guest(allocate, row + ROW_MEMORY, bytes, 0x47, 1); guest(copy_memory, to, block, bytes);
-    const u32 number = guest(open_sound_bank, row, coll::linked(to + 0x2c), samples, kind); w16(row + ROW_NUMBER, number); learn_ids(s16(number)); set_state(row, Loaded);
+    const u32 to = to::allocate_memory(row + ROW_MEMORY, bytes, 0x47, 1); to::copy_memory(to, block, bytes);
+    const u32 number = to::open_sound_bank(row, coll::linked(to + 0x2c), samples, kind); w16(row + ROW_NUMBER, number); learn_ids(s16(number)); set_state(row, Loaded);
     if (!r8(KeepsSong) && r8(StartKind) != 2) if (const u32 kept = row ? r32(row + ROW_MEMORY) : 0; kept && r32(kept + 4)) request_music(row, r8(LevelSong), 0xff, 20, true);     // it has songs
-    guest(free_now, was); guest(join_free);
+    to::free_memory(was); guest(join_free);
 }
 void unload_bank(u32 row) {
     if (!row) return;
     switch (state_of(row)) {
-    case Queued: guest(queue_remove, 0, row); break;
+    case Queued: to::load_queue_remove(0, row); break;
     case Loaded: case 4: if (const u32 number = r16(row + ROW_NUMBER); number != 0xffff) close_bank(number); break;
-    case Reading: guest(queue_cancel_current, row); break;
+    case Reading: to::load_queue_cancel_current(); break;
     }
-    if (const u32 memory = r32(row + ROW_MEMORY)) { guest(free_now, memory); guest(join_free); }
+    if (const u32 memory = r32(row + ROW_MEMORY)) { to::free_memory(memory); guest(join_free); }
     set_state(row, NotLoaded);
 }
 u32 request_bank(u32 row, u32 how) {                    // 1: it is there. how & 1: at once, else through the queue
     if (!row) return 0;
     if (const u32 state = state_of(row)) return state == Loaded;
-    if (!(how & 1)) { guest(queue_add, 0, row, r32(row)); set_state(row, Queued); return 0; }
+    if (!(how & 1)) { to::load_queue_add(0, row, r32(row)); set_state(row, Queued); return 0; }
     if (!guest(queue_wait) || !read_bank(true, row)) return 0;
     finish_bank(row); return 1;
 }
@@ -356,7 +355,7 @@ void unload_banks(u32 id) { u32 row = bank_rows(); for (s32 i = 0; i < bank_coun
 // ---- Music
 bool open_song() {                                      // the wanted one, if its bank has it
     const s32 song = byte(SongNext); const u32 row = r32(SongNextRow), bank = song >= 0 && song < 10 && row ? r32(row + ROW_MEMORY) : 0; if (!bank || !r32(bank + 4 + u32(song) * 4)) return false;
-    w8(SongOpen, guest(SsSeqOpen, coll::linked(bank + 4 + u32(song) * 4), u32(half(row + ROW_NUMBER)))); guest(SsSeqPlay, u32(byte(SongOpen)), 1, 0); guest(SsSeqSetVol, u32(byte(SongOpen)), 0, 0);
+    w8(SongOpen, to::SsSeqOpen(coll::linked(bank + 4 + u32(song) * 4), u32(half(row + ROW_NUMBER)))); guest(SsSeqPlay, u32(byte(SongOpen)), 1, 0); to::SsSeqSetVol(u32(byte(SongOpen)), 0, 0);
     w16(SongSent, 0); w32(SongRow, row); return true;
 }
 void update_music() {
@@ -371,12 +370,12 @@ void update_music() {
     s32 volume = math::times(half(SongLevel), r8(MusicVolume)) / 14;
     if (r8(SongMuted) || r8(SongPaused)) volume /= 2;
     else if (r8(EffectsVolume) && half(StreamState) == 1 && half(SongTarget) > 220) volume = volume * 3 / 4;       // someone speaks
-    w16(SongSent, u32(volume)); if (byte(SongOpen) >= 0) guest(SsSeqSetVol, u32(byte(SongOpen)), u32(s32(s16(volume))), u32(s32(s16(volume))));
+    w16(SongSent, u32(volume)); if (byte(SongOpen) >= 0) to::SsSeqSetVol(u32(byte(SongOpen)), u32(s32(s16(volume))), u32(s32(s16(volume))));
 }
 void play_from_bank(u32 id, s32 song, s32 volume, s32 steps, bool only_if_on) {
     u32 row = bank_rows(); for (s32 i = 0; i < bank_count(); ++i, row += ROW_BYTES) if (r32(row + ROW_ID) == (id | ANY_BANK) && request_music(row, song, volume, steps, only_if_on)) return;
 }
-void play_for_checkpoint(s32 song) { const u32 bank = guest(find_sound_file, r32(r32(CommonFile) + 8)); stop_music(); request_music(bank, song, 0xff, 20, true); }
+void play_for_checkpoint(s32 song) { const u32 bank = to::find_sound_file(r32(r32(CommonFile) + 8)); stop_music(); request_music(bank, song, 0xff, 20, true); }
 
 // ---- The stream from the disc, as the console plays it. Not used: speech.cpp stands in for its callers, stream_command and stream_update.
 void send_stream_volume(s32 volume) { if (byte(DiscReady) <= 0) return; guest(SsSetSerialAttr, 0, 0, 1); guest(SsSetSerialVol, 0, u32(s32(s16(volume))), u32(s32(s16(volume)))); w16(StreamSent, u32(volume)); }
@@ -405,7 +404,7 @@ void resume_stream() {
     { Block place(8); guest(CdIntToPos, r32(HeldAt), place); guest(CdControlF, 6, place); }
     send_stream_volume(half(StreamLevel) * r8(half(Track) < 491 ? EffectsVolume : MusicVolume) / 14); guest(CdReadyCallback, sector_code); w16(StreamState, 1);
 }
-void stop_everything() { guest(queue_cancel_all); stream_off(); stop_bank_sounds(u32(-1)); stop_music(); guest(stop_rumble); }
+void stop_everything() { to::load_queue_cancel_all(); stream_off(); stop_bank_sounds(u32(-1)); stop_music(); to::stop_all_rumble(); }
 }
 
 // ---- For other parts
@@ -429,13 +428,13 @@ void stop_on(u32 entity, u32 fade, u32 id) {
 void set_volume_on(u32 entity, u32 volume, u32 id) { for (s32 i = 0; i < SLOT_COUNT; ++i) if (const u32 s = slot_at(i); matches(s, entity, id)) w8(s + VOLUME, volume); }
 void stop_slot(s32 n) {
     const u32 s = slot_at(n); if (const u32 entity = r32(s + ENTITY)) one_less(entity);
-    if (r8(s + PLAYING)) { const s32 voice = byte(s + VOICE); guest(SsUtKeyOffV, u32(voice)); w32(LockedVoices, r32(LockedVoices) & ~(1u << (byte(s + VOICE) & 31))); guest(lock_voices, r32(LockedVoices)); }
+    if (r8(s + PLAYING)) { const s32 voice = byte(s + VOICE); to::SsUtKeyOffV(u32(voice)); w32(LockedVoices, r32(LockedVoices) & ~(1u << (byte(s + VOICE) & 31))); guest(lock_voices, r32(LockedVoices)); }
     const s32 placed = half(s + PLACED); w8(s + SORT, Free); w8(s + PLAYING, 0); w32(s + ENTITY, 0);
     if (placed >= 0) if (const u32 data = coll::section_data(u32(half(s + SECTION)))) w16(coll::linked(data + PLACED_SOUNDS) + 4 + u32(placed) * PLACED_BYTES + PLACED_SLOT, 0xffff);      // so that it may start again
     for (s32 i = 0; i < AMBIENCE_COUNT; ++i) if (const u32 a = ambience_at(i); r8(a + STATE) && byte(a + SLOT) == n) { w8(a + STATE, 0); w8(a + DEPTH, 0xff); return; }
 }
 Clip clip_of(u32 message) {
-    const u32 entry = guest(text_find_entry, message); u32 own = 0;     // the other heroes speak some lines themselves
+    const u32 entry = to::text_find_entry(message); u32 own = 0;     // the other heroes speak some lines themselves
     switch (r8(r32(Player) + HERO)) { case 5: own = 0x0c; break; case 4: own = 0x10; break; case 2: own = 0x14; break; case 1: own = 0x18; break; }
     const u32 from = entry + (own && half(entry + own) != -1 ? own : 8); return {half(from), half(from + 2)};
 }
@@ -454,30 +453,30 @@ u32 request_music(u32 bank, s32 song, s32 volume, s32 steps, bool only_if_on) {
 void add_rest_sound() {
     using namespace sounds; const auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { add("sound_logic", name, at(usa, eu), fn); };
     on("sound_emitter_with_light", 0x8001e508, 0x8001e5cc, [] { emitter_with_light(arg(0), arg(1)); return 0u; });
-    on("speech_volume_by_distance", 0x80022d44, 0x80022e5c, [] { return u32(volume_by_distance(arg(0), arg(1))); });
+    on("speech_volume_by_distance", 0x80022d44, 0x80022e5c, by_table<to::speech_volume_by_distance>);
     on("sfx_channels_init", 0x800284d8, 0x800285fc, [] { clear_slots(); return 0u; });
     on("sfx_find_free_channel", 0x80028528, 0x8002864c, [] { return u32(free_slot()); });
     on("sfx_play_on_entity", 0x80028564, 0x80028688, [] { return u32(play_on(arg(0), arg(1), arg(2), s32(arg(3)), s32(stacked(4)))); });
     on("sfx_play", 0x8002869c, 0x800287c0, [] { const Vector place = arg(1) ? load_vector(arg(1)) : Vector{0, 0, 0}; return u32(play_at(arg(0), arg(1) ? &place : nullptr, arg(2), s32(arg(3)), s32(stacked(4)))); });
     on("sfx_get_entity_section", 0x800287ac, 0x800288d0, [] { return u32(section_of(arg(0), arg(1))); });
-    on("sfx_release_entity", 0x800288f8, 0x80028a1c, [] { release_entity(arg(0)); return 0u; });
-    on("sfx_stop_on_entity", 0x800289c0, 0x80028ae4, [] { stop_on(arg(0), arg(1), arg(2)); return 0u; });
-    on("sfx_is_playing_on_entity", 0x80028a9c, 0x80028bc0, [] { return u32(is_playing_on(arg(0), arg(1))); });
-    on("sfx_stop_all", 0x80028b00, 0x80028c24, [] { stop_all(); return 0u; });
-    on("sound_pause_all", 0x80028b80, 0x80028ca4, [] { pause_all(arg(0)); return 0u; });
-    on("sfx_set_entity_volume", 0x80028bf4, 0x80028d18, [] { set_volume_on(arg(0), arg(1), arg(2)); return 0u; });
-    on("sfx_set_entity_pitch", 0x80028c48, 0x80028d6c, [] { set_pitch_on(arg(0), arg(1), arg(2)); return 0u; });
-    on("sfx_lower_entity_volume", 0x80028c9c, 0x80028dc0, [] { lower_volume_on(arg(0), s32(arg(1))); return 0u; });
-    on("speech_get_clip", 0x80029648, 0x8002976c, [] { const u32 number = arg(1), length = arg(2); const Clip c = clip_of(arg(0)); w32(number, u32(c.number)); w32(length, u32(c.length)); return 0u; });
-    on("speech_has_clip", 0x800297d8, 0x800298fc, [] { return u32(clip_of(arg(0)).length != 0); });
-    on("music_play_for_checkpoint", 0x8002b5dc, 0x8002b7d0, [] { play_for_checkpoint(s32(arg(0))); return 0u; });
-    on("section_stop_sounds", 0x8004228c, 0x8004244c, [] { stop_sections_of(arg(0), arg(1)); return 0u; });
+    on("sfx_release_entity", 0x800288f8, 0x80028a1c, by_table<to::sfx_release_entity>);
+    on("sfx_stop_on_entity", 0x800289c0, 0x80028ae4, by_table<to::sfx_stop_on_entity>);
+    on("sfx_is_playing_on_entity", 0x80028a9c, 0x80028bc0, by_table<to::sfx_is_playing_on_entity>);
+    on("sfx_stop_all", 0x80028b00, 0x80028c24, by_table<to::sfx_stop_all>);
+    on("sound_pause_all", 0x80028b80, 0x80028ca4, by_table<to::sound_pause_all>);
+    on("sfx_set_entity_volume", 0x80028bf4, 0x80028d18, by_table<to::sfx_set_entity_volume>);
+    on("sfx_set_entity_pitch", 0x80028c48, 0x80028d6c, by_table<to::sfx_set_entity_pitch>);
+    on("sfx_lower_entity_volume", 0x80028c9c, 0x80028dc0, by_table<to::sfx_lower_entity_volume>);
+    on("speech_get_clip", 0x80029648, 0x8002976c, by_table<to::speech_get_clip>);
+    on("speech_has_clip", 0x800297d8, 0x800298fc, by_table<to::speech_has_clip>);
+    on("music_play_for_checkpoint", 0x8002b5dc, 0x8002b7d0, by_table<to::music_play_for_checkpoint>);
+    on("section_stop_sounds", 0x8004228c, 0x8004244c, by_table<to::section_stop_sounds>);
     on("sound_zone_table", 0x80049d88, 0x80049f48, [] { const u32 map = r32(Map); return map ? coll::linked(map + 0x1c) : 0; });
     on("sound_tick_callback", 0x80064108, 0x800643e0, [] { return guest(SsSeqCalledTbyT); });
-    on("init_sound", 0x80064128, 0x80064400, [] { open_library(); return 0u; });
+    on("init_sound", 0x80064128, 0x80064400, by_table<to::init_sound>);
     on("stop_voice", 0x80064240, 0x80064518, [] { stop_slot(s32(arg(0))); return 0u; });
-    on("stop_bank_voices", 0x80064378, 0x80064650, [] { stop_bank_sounds(arg(0)); return 0u; });
-    on("reset_sounds", 0x80064418, 0x800646f0, [] { reset_sounds(); return 0u; });
+    on("stop_bank_voices", 0x80064378, 0x80064650, by_table<to::stop_bank_voices>);
+    on("reset_sounds", 0x80064418, 0x800646f0, by_table<to::reset_sounds>);
     on("close_sound_bank", 0x800644a8, 0x80064780, [] { close_bank(arg(0)); return 0u; });
     on("read_sound_bank", 0x80064634, 0x8006490c, [] { return u32(read_bank(arg(0) != 0, arg(1))); });
     on("finish_sound_bank_load", 0x80064724, 0x800649fc, [] { finish_bank(arg(0)); return 0u; });
@@ -486,9 +485,9 @@ void add_rest_sound() {
     on("bank_load_error_callback", 0x80064994, 0x80064c6c, [] { const u32 row = arg(0); unload_bank(row); return request_bank(row, 1); });
     on("bank_load_cancel_callback", 0x800649c4, 0x80064c9c, [] { unload_bank(arg(0)); return 0u; });
     on("request_sound_bank", 0x800649e4, 0x80064cbc, [] { return request_bank(arg(0), arg(1)); });
-    on("request_level_banks", 0x80064a94, 0x80064d6c, [] { return request_banks(arg(0), arg(1)); });
+    on("request_level_banks", 0x80064a94, 0x80064d6c, by_table<to::request_level_banks>);
     on("unload_sound_bank", 0x80064b5c, 0x80064e34, [] { unload_bank(arg(0)); return 0u; });
-    on("unload_matching_banks", 0x80064c24, 0x80064efc, [] { unload_banks(r32(arg(0) + 8)); return 0u; });
+    on("unload_matching_banks", 0x80064c24, 0x80064efc, by_table<to::unload_matching_banks>);
     on("update_voice", 0x80064cc4, 0x80064f9c, [] { update_slot(arg(0), s32(arg(1)), s32(arg(2))); return 0u; });
     on("update_sound", 0x800650cc, 0x800653a4, [] { update_all(); return 0u; });            // audio.cpp watches it, for its own work of the step
     on("update_ambient_through_portal", 0x8006530c, 0x800655e4, [] { hear_zone(arg(0), arg(1), arg(2), s32(arg(3)), stacked(4)); return 0u; });
@@ -505,12 +504,39 @@ void add_rest_sound() {
     on("stream_resume", 0x80065f64, 0x8006623c, [] { resume_stream(); return 0u; });
     on("set_stream_volume", 0x800663e8, 0x800666c0, [] { send_stream_volume(s32(arg(0))); return 0u; });
     on("update_music", 0x8006643c, 0x80066714, [] { update_music(); return 0u; });
-    on("play_music_from_bank", 0x80066664, 0x8006693c, [] { play_from_bank(arg(0), s32(arg(1)), s32(arg(2)), s32(arg(3)), stacked(4) != 0); return 0u; });
+    on("play_music_from_bank", 0x80066664, 0x8006693c, by_table<to::play_music_from_bank>);
     on("request_music", 0x80066744, 0x80066a1c, [] { return request_music(arg(0), s32(arg(1)), s32(arg(2)), s32(arg(3)), stacked(4) != 0); });
-    on("fade_music", 0x80066814, 0x80066aec, [] { fade_music(s32(arg(0)), s32(arg(1)), arg(2) != 0); return 0u; });
+    on("fade_music", 0x80066814, 0x80066aec, by_table<to::fade_music>);
     on("stop_music", 0x80066848, 0x80066b20, [] { stop_music(); return 0u; });
     on("set_music_half_pause", 0x8006689c, 0x80066b74, [] { w8(SongPaused, arg(0)); return 0u; });
-    on("set_music_mute_view", 0x800668a8, 0x80066b80, [] { w8(SongMuted, arg(0)); return 0u; });
-    on("stop_all_audio_and_loading", 0x80069568, 0x80069864, [] { stop_everything(); return 0u; });
+    on("set_music_mute_view", 0x800668a8, 0x80066b80, by_table<to::set_music_mute_view>);
+    on("stop_all_audio_and_loading", 0x80069568, 0x80069864, by_table<to::stop_all_audio_and_loading>);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace sounds;
+u32 play_music_from_bank(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { play_from_bank(a0, s32(a1), s32(a2), s32(a3), a4 != 0); return 0u; }
+u32 sfx_stop_on_entity(u32 a0, u32 a1, u32 a2) { stop_on(a0, a1, a2); return 0u; }
+u32 speech_volume_by_distance(u32 a0, u32 a1) { return u32(volume_by_distance(a0, a1)); }
+u32 sfx_release_entity(u32 a0) { release_entity(a0); return 0u; }
+u32 music_play_for_checkpoint(u32 a0) { play_for_checkpoint(s32(a0)); return 0u; }
+u32 sfx_is_playing_on_entity(u32 a0, u32 a1) { return u32(is_playing_on(a0, a1)); }
+u32 fade_music(u32 a0, u32 a1, u32 a2) { sounds::fade_music(s32(a0), s32(a1), a2 != 0); return 0u; }
+u32 sound_pause_all(u32 a0) { pause_all(a0); return 0u; }
+u32 speech_get_clip(u32 a0, u32 a1, u32 a2) { const u32 number = a1, length = a2; const Clip c = clip_of(a0); w32(number, u32(c.number)); w32(length, u32(c.length)); return 0u; }
+u32 sfx_stop_all() { stop_all(); return 0u; }
+u32 sfx_set_entity_volume(u32 a0, u32 a1, u32 a2) { set_volume_on(a0, a1, a2); return 0u; }
+u32 sfx_set_entity_pitch(u32 a0, u32 a1, u32 a2) { set_pitch_on(a0, a1, a2); return 0u; }
+u32 sfx_lower_entity_volume(u32 a0, u32 a1) { lower_volume_on(a0, s32(a1)); return 0u; }
+u32 stop_all_audio_and_loading() { stop_everything(); return 0u; }
+u32 speech_has_clip(u32 a0) { return u32(clip_of(a0).length != 0); }
+u32 section_stop_sounds(u32 a0, u32 a1) { stop_sections_of(a0, a1); return 0u; }
+u32 unload_matching_banks(u32 a0) { unload_banks(r32(a0 + 8)); return 0u; }
+u32 request_level_banks(u32 a0, u32 a1) { return request_banks(a0, a1); }
+u32 reset_sounds() { sounds::reset_sounds(); return 0u; }
+u32 stop_bank_voices(u32 a0) { stop_bank_sounds(a0); return 0u; }
+u32 init_sound() { open_library(); return 0u; }
+u32 set_music_mute_view(u32 a0) { w8(SongMuted, a0); return 0u; }
 }

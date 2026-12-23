@@ -1,4 +1,5 @@
 #include "journal.h"
+#include "calls.h"
 #include "menu.h"
 #include <cstdlib>
 
@@ -34,7 +35,7 @@ void journal_step() {
     if (level != r8(Level)) { level = r8(Level); most[0] = most[1] = 0; }
     if (cheat_on[EndlessLives]) hold_number(Lives, LivesSeen, most[0]); else most[0] = 0;
     if (cheat_on[NoDamage]) hold_number(Health, HealthSeen, most[1]); else most[1] = 0;       // falls, the vehicles: they do not ask the developers' switch
-    if (skip) { skip = false; if (has_next_checkpoint()) { w8(Checkpoint, r8(Checkpoint) + 1u); guest(at(0x8002ed34, 0x8002ef48), 1); } }
+    if (skip) { skip = false; if (has_next_checkpoint()) { w8(Checkpoint, r8(Checkpoint) + 1u); to::restart_at_checkpoint(1); } }
 }
 bool has_next_checkpoint() { const u32 next = r8(Checkpoint) + 1u; return next < 16 && r16(Radios + next * 2) != 0; }
 void go_to_next_checkpoint() { skip = true; }

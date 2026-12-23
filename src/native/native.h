@@ -1,10 +1,12 @@
-// The game's functions in C++. One source for both releases; ATLANTIS_EU picks the addresses. Functions find each other by the address
-// they had in the game's memory, because the game's own data refers to them that way.
+// The game's functions in C++. One source for both releases; ATLANTIS_EU picks the addresses. They call each other by name (calls.h);
+// the table of the addresses they had in the game's memory is for what the game's own data refers to that way.
 #pragma once
 #include <string>
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include <type_traits>
+#include <utility>
 #include "../shell/machine.h"
 
 namespace atl {
@@ -31,6 +33,14 @@ void log_places(bool from_start);                        // tests, once a game s
 u32 wrapped();                                          // the function this one was put around
 
 using Fn = u32 (*)();                                   // result goes to v0
+// A function of calls.h for the table: its arguments are in the registers, after the fourth on the stack.
+template <auto F> struct ByTable;
+template <class R, class... A, R (*F)(A...)> struct ByTable<F> {
+    static u32 at_place(size_t i) { return i < 4 ? arg(int(i)) : r32(cpu->gpr[29] + u32(i) * 4); }
+    template <size_t... I> static u32 pass(std::index_sequence<I...>) { if constexpr (std::is_void_v<R>) { F(at_place(I)...); return 0; } else return F(at_place(I)...); }
+    static u32 run() { return pass(std::index_sequence_for<A...>{}); }
+};
+template <auto F> constexpr Fn by_table = ByTable<F>::run;
 enum Block : u8 { Main, FrontEnd = 9 };                  // the menus (9) and the levels' own code (11 to 29) take turns in one place of memory; Block(16) is number 16
 bool block_loaded(Block block);                             // is this code block in memory now
 // Two for one address: the one added first runs, and its wrapped() is the second. Other blocks: only while that code is loaded.

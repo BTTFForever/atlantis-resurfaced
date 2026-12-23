@@ -1,6 +1,7 @@
 // Text, flat pictures (icons, menu pieces), the message box, the fade and clip windows. The shapes are the original's to the byte;
 // letters and pictures that are drawn at another size also give our renderer their exact edges.
 #include "menu.h"
+#include "calls.h"
 #include "motion.h"
 #include <algorithm>
 
@@ -38,70 +39,7 @@ u32 picture_2d() {
 }
 
 // text(view, settings..., string): settings are words with their kind in the top byte. The string starts with the first word that has none.
-u32 text() {
-    u32 a = r32(at(0x80096804, 0x80096b84)); const u32 view = r32(a); a += 4; if (!view || !r32(view + 0x4c) || !r32(Next)) return 0;
-    const u32 file = r32(view + 0x28); if (!file || s32(r32(file + 4)) >= 0) return 0;
-    enum { Lines = 2, Own = 4, Middle = 0x100 };        // centre each line; letters have their own widths; centre the first letter
-    int most = 0x7fff, x = s16(r16(view + 0x30)), y = s16(r16(view + 0x32)), far = s16(r16(view + 0x34)), centre = s16(r16(view + 8)); u32 how = r16(view + 0x38), colour = r32(view + 0x3c);
-    const int vx = s16(r16(view + 0x22)), vy = s16(r16(view + 0x24)); int sx = vx, sy = vy; const u32 font = find_picture(file, r32(view + 0x2c));
-    int w = how & 1 ? r16(font + 12) : r8(view + 0x3a), h = how & 1 ? r16(font + 14) : r8(view + 0x3b); u32 string;
-    for (;; ) {
-        const u32 v = r32(a); a += 4; const u32 kind = v >> 24; const int n = s16(v); if (kind >= 0x80 || !kind) { string = v; break; }
-        if (kind == 1) x = centre = n; else if (kind == 2) y = n; else if (kind == 3) far = n; else if (kind == 4) how = (how | (v & 0xffff)) & 0xffff;
-        else if (kind == 5) { w = s8(v); h = s8(v >> 8); } else if (kind == 6) colour = (v & 0xffffff) | 0x2c000000; else if (kind == 8) most = n;
-        else if (kind & 7) { const int k = v & 0xfff, l = v >> 12 & 0xfff; w = w * k >> 8; h = h * l >> 8; sx = vx * k >> 8; sy = vy * l >> 8; }
-    }
-    if (how & Middle) { x -= w / 2; y -= h / 2; }
-    const int d = far < 0x100 ? -0x4000 : far - 0x4100, last = int(r16(view + 0x18)) - 1, deep = std::min(d * d >> 16, last); if (deep > 0x1000) return 0;
-    const u32 slot = r32(view + 0x48) - u32(deep) * 4, t = pictures(file), pages = t + 0x14 + r32(t + 0x14), letters = r16(font + 8);
-    auto page = [&](u8 c) { return pages + (letters + u8(c - 1)) * 16; };
-    const bool small_font = r32(view + 0x2c) == SmallFont;
-    u32 s = string, ahead = string; int done = 0;
-    u32 what = r32(view + 0x2c) ^ view; for (u32 i = string; const u8 c = r8(i); ++i) what = (what ^ c) * 0x01000193; motion_item(what, float(x), float(y)); const struct Ends { ~Ends() { motion_item_ends(); } } ends;      // a text is known by its letters
-    for (;;) {                                          // a line
-        int at = x;
-        if (how & Lines) {
-            int wide = 0;
-            for (u8 c; (c = r8(ahead++)) != 0 && c != '\n' && c != '\r' && c != 0xff;) {
-                if (c == '\t') wide += w * 4; else if (c == ' ' || !(how & Own)) wide += w; else if (r16(page(c) + 12)) wide += 2 + r8(page(c) + 14) * 2;
-            }
-            at = centre - wide / 2;
-        }
-        for (;;) {                                      // a letter
-            u8 c; if (done++ >= most || !(c = r8(s++))) { w16(view + 0x30, u16(x)); w16(view + 0x32, u16(y)); return 1; }
-            if (c == '\t') { at += w * 4; continue; }
-            if (c == '\n') { y += h; break; }
-            if (c == '\r' || c == 0xff) break;
-            int step = w;
-            if (c != ' ') {
-                if (!room()) return 1;
-                const u32 g = page(c); if (small_font) for (int i = 0; i < 6; ++i) if (c == Pairs[i * 2]) prompt_letters(g, page(Pairs[i * 2 + 1]), i);
-                if (r16(g + 12)) {
-                    if (sx == 0x100 && sy == 0x100) plain(slot, g, font, (colour & 0xffffff) | 0x64000000, at, y);
-                    else {
-                        const int gw = r16(font + 12), gh = r16(font + 14), x0 = at * vx >> 8, y0 = y * vy >> 8; const float fx = at * vx / 256.0f, fy = y * vy / 256.0f, e[4] = {fx, fy, fx + gw * sx / 256.0f, fy + gh * sy / 256.0f};
-                        sized(slot, g, font, colour, x0, y0, x0 + (gw * sx >> 8), y0 + (gh * sy >> 8), e);
-                    }
-                }
-                if (how & Own) step = r8(g + 14) * 2 + 2;
-            }
-            at += step;
-        }
-    }
-}
 
-u32 message_box() {
-    if (!r8(at(0x80096024, 0x80096390)) || !room()) return 0;
-    auto edge = [](int i) { return s32(r32(at(0x80096028, 0x80096394) + i * 4)) >> 10; };
-    const int x0 = edge(0), y0 = edge(1), x1 = edge(2), y1 = edge(3); const u32 slot = r32(at(0x8008a33c, 0x8008a6ac)) - 4; const Pinned here(layered() ? message_place() : pin);
-    put(slot, {0x48202020, packed(x0 - 1, y0 - 1), packed(x1, y0 - 1), packed(x1, y1), 0x55555555}); put(slot, {0x48202020, packed(x1, y1), packed(x0 - 1, y1), packed(x0 - 1, y0 - 1), 0x55555555});
-    put(slot, {0xe1000200, 0, 0x2a000000, packed(x0, y0), packed(x1, y0), packed(x0, y1), packed(x1, y1)}); return 0;
-}
-u32 fade() {
-    const u32 view = arg(0), dark = r8(view + 0x1f), before = motion_wanted() ? motion_colour(view, dark * 0x10101) : 0; if (!r32(view + 0x4c) || !room() || (!dark && !before)) return 0;      // smooth: also the last way from dark to clear
-    const u32 glow[4] = {before, before, before, before};
-    put(r32(r32(View) + 0x44), {0xe1000240, 0, dark * 0x10101 | 0x62000000, 0, at(0x00f00200, 0x01000200)}, {nullptr, 0, rec::Flat, nullptr, 0, motion_wanted() ? glow : nullptr}); return 0;       // the whole screen, taller in Europe
-}
 u32 clip_window() {                                     // left, top, right, bottom, place in the list
     if (!room()) return 0;
     const u32 v = r32(View), slot = r32(cpu->gpr[29] + 0x10); auto s = [&](u32 o) { return int(s16(r16(v + o))); };
@@ -157,9 +95,76 @@ void flat_box(u32 view, int x0, int y0, int x1, int y1, u32 colour, bool see_thr
 
 void add_text() {
     add("text", "draw_sprite_2d", at(0x80050300, 0x800504c0), picture_2d);
-    add("text", "text_draw_core", at(0x80051278, 0x80051448), text);
-    add("text", "message_box_draw", at(0x80050714, 0x800508e8), message_box);
-    add("text", "view_draw_fade", at(0x800510d4, 0x800512a4), fade);
+    add("text", "text_draw_core", at(0x80051278, 0x80051448), by_table<to::text_draw_core>);
+    add("text", "message_box_draw", at(0x80050714, 0x800508e8), by_table<to::message_box_draw>);
+    add("text", "view_draw_fade", at(0x800510d4, 0x800512a4), by_table<to::view_draw_fade>);
     add("text", "add_clip_window", at(0x800508a4, 0x80050a78), clip_window);
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 text_draw_core() {
+    u32 a = r32(at(0x80096804, 0x80096b84)); const u32 view = r32(a); a += 4; if (!view || !r32(view + 0x4c) || !r32(Next)) return 0;
+    const u32 file = r32(view + 0x28); if (!file || s32(r32(file + 4)) >= 0) return 0;
+    enum { Lines = 2, Own = 4, Middle = 0x100 };        // centre each line; letters have their own widths; centre the first letter
+    int most = 0x7fff, x = s16(r16(view + 0x30)), y = s16(r16(view + 0x32)), far = s16(r16(view + 0x34)), centre = s16(r16(view + 8)); u32 how = r16(view + 0x38), colour = r32(view + 0x3c);
+    const int vx = s16(r16(view + 0x22)), vy = s16(r16(view + 0x24)); int sx = vx, sy = vy; const u32 font = find_picture(file, r32(view + 0x2c));
+    int w = how & 1 ? r16(font + 12) : r8(view + 0x3a), h = how & 1 ? r16(font + 14) : r8(view + 0x3b); u32 string;
+    for (;; ) {
+        const u32 v = r32(a); a += 4; const u32 kind = v >> 24; const int n = s16(v); if (kind >= 0x80 || !kind) { string = v; break; }
+        if (kind == 1) x = centre = n; else if (kind == 2) y = n; else if (kind == 3) far = n; else if (kind == 4) how = (how | (v & 0xffff)) & 0xffff;
+        else if (kind == 5) { w = s8(v); h = s8(v >> 8); } else if (kind == 6) colour = (v & 0xffffff) | 0x2c000000; else if (kind == 8) most = n;
+        else if (kind & 7) { const int k = v & 0xfff, l = v >> 12 & 0xfff; w = w * k >> 8; h = h * l >> 8; sx = vx * k >> 8; sy = vy * l >> 8; }
+    }
+    if (how & Middle) { x -= w / 2; y -= h / 2; }
+    const int d = far < 0x100 ? -0x4000 : far - 0x4100, last = int(r16(view + 0x18)) - 1, deep = std::min(d * d >> 16, last); if (deep > 0x1000) return 0;
+    const u32 slot = r32(view + 0x48) - u32(deep) * 4, t = pictures(file), pages = t + 0x14 + r32(t + 0x14), letters = r16(font + 8);
+    auto page = [&](u8 c) { return pages + (letters + u8(c - 1)) * 16; };
+    const bool small_font = r32(view + 0x2c) == SmallFont;
+    u32 s = string, ahead = string; int done = 0;
+    u32 what = r32(view + 0x2c) ^ view; for (u32 i = string; const u8 c = r8(i); ++i) what = (what ^ c) * 0x01000193; motion_item(what, float(x), float(y)); const struct Ends { ~Ends() { motion_item_ends(); } } ends;      // a text is known by its letters
+    for (;;) {                                          // a line
+        int at = x;
+        if (how & Lines) {
+            int wide = 0;
+            for (u8 c; (c = r8(ahead++)) != 0 && c != '\n' && c != '\r' && c != 0xff;) {
+                if (c == '\t') wide += w * 4; else if (c == ' ' || !(how & Own)) wide += w; else if (r16(page(c) + 12)) wide += 2 + r8(page(c) + 14) * 2;
+            }
+            at = centre - wide / 2;
+        }
+        for (;;) {                                      // a letter
+            u8 c; if (done++ >= most || !(c = r8(s++))) { w16(view + 0x30, u16(x)); w16(view + 0x32, u16(y)); return 1; }
+            if (c == '\t') { at += w * 4; continue; }
+            if (c == '\n') { y += h; break; }
+            if (c == '\r' || c == 0xff) break;
+            int step = w;
+            if (c != ' ') {
+                if (!room()) return 1;
+                const u32 g = page(c); if (small_font) for (int i = 0; i < 6; ++i) if (c == Pairs[i * 2]) prompt_letters(g, page(Pairs[i * 2 + 1]), i);
+                if (r16(g + 12)) {
+                    if (sx == 0x100 && sy == 0x100) plain(slot, g, font, (colour & 0xffffff) | 0x64000000, at, y);
+                    else {
+                        const int gw = r16(font + 12), gh = r16(font + 14), x0 = at * vx >> 8, y0 = y * vy >> 8; const float fx = at * vx / 256.0f, fy = y * vy / 256.0f, e[4] = {fx, fy, fx + gw * sx / 256.0f, fy + gh * sy / 256.0f};
+                        sized(slot, g, font, colour, x0, y0, x0 + (gw * sx >> 8), y0 + (gh * sy >> 8), e);
+                    }
+                }
+                if (how & Own) step = r8(g + 14) * 2 + 2;
+            }
+            at += step;
+        }
+    }
+}
+u32 message_box_draw() {
+    if (!r8(at(0x80096024, 0x80096390)) || !room()) return 0;
+    auto edge = [](int i) { return s32(r32(at(0x80096028, 0x80096394) + i * 4)) >> 10; };
+    const int x0 = edge(0), y0 = edge(1), x1 = edge(2), y1 = edge(3); const u32 slot = r32(at(0x8008a33c, 0x8008a6ac)) - 4; const Pinned here(layered() ? message_place() : pin);
+    put(slot, {0x48202020, packed(x0 - 1, y0 - 1), packed(x1, y0 - 1), packed(x1, y1), 0x55555555}); put(slot, {0x48202020, packed(x1, y1), packed(x0 - 1, y1), packed(x0 - 1, y0 - 1), 0x55555555});
+    put(slot, {0xe1000200, 0, 0x2a000000, packed(x0, y0), packed(x1, y0), packed(x0, y1), packed(x1, y1)}); return 0;
+}
+u32 view_draw_fade(u32 a0) {
+    const u32 view = a0, dark = r8(view + 0x1f), before = motion_wanted() ? motion_colour(view, dark * 0x10101) : 0; if (!r32(view + 0x4c) || !room() || (!dark && !before)) return 0;      // smooth: also the last way from dark to clear
+    const u32 glow[4] = {before, before, before, before};
+    put(r32(r32(View) + 0x44), {0xe1000240, 0, dark * 0x10101 | 0x62000000, 0, at(0x00f00200, 0x01000200)}, {nullptr, 0, rec::Flat, nullptr, 0, motion_wanted() ? glow : nullptr}); return 0;       // the whole screen, taller in Europe
 }
 }

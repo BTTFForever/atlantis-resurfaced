@@ -1,6 +1,7 @@
 // The levels in a vehicle, translated exactly from the console's code: submarine, truck and flight. The names and layouts are in lv_ride.h.
 // Code of other parts is called with guest(), in the original's order: it sees the same memory at each call.
 #include "motion.h"
+#include "calls.h"
 #include "lv_ride.h"
 #include "maths.h"
 #include "controls.h"
@@ -21,17 +22,14 @@ constexpr u32 Player = at(0x80095e84, 0x800961f0), Camera = at(0x80095e88, 0x800
               Pressed = at(0x80096f2c, 0x800972ac), SceneFlags = at(0x800999a8, 0x80099d28), WorldView = at(0x8008a2a4, 0x8008a614), CameraPlace = at(0x80096c50, 0x80096fd0), EyeBehind = at(0x80096718, 0x80096a98), EyeAbove = EyeBehind + 8;
 enum : u32 { SceneRuns = 1, SceneHolds = 0x11, Fire = 0x1000, Brake = 0x2000 };
 // Code of other parts
-constexpr u32 script_is_class = at(0x8003e098, 0x8003e2e0), request_animation = at(0x80039e00, 0x8003a048), update_animation = at(0x80039fd8, 0x8003a220), lists_relink = at(0x8003e240, 0x8003e488),
-              spawn = at(0x8003fb18, 0x8003fcd8), spawn_units = at(0x8003fad8, 0x8003fc98), spawn_like = at(0x8003fb4c, 0x8003fd0c), spawn_owned = at(0x8003fd20, 0x8003fee0), spawn_effect_model = at(0x80025cb4, 0x80025de4),
-              placement_get_entity = at(0x8002d414, 0x8002d608), restart_at_checkpoint = at(0x8002ed34, 0x8002ef48), damage_player = at(0x80013b64, 0x80013b64), marker_position = at(0x8005fbc8, 0x8005fe78);
-constexpr u32 play_on_entity = at(0x80028564, 0x80028688), stop_on_entity = at(0x800289c0, 0x80028ae4), is_playing = at(0x80028a9c, 0x80028bc0), set_volume = at(0x80028bf4, 0x80028d18), set_pitch = at(0x80028c48, 0x80028d6c),
-              message_start = at(0x80029800, 0x80029924), hud_show_items = at(0x800596bc, 0x800598b4);
-constexpr u32 particle_spawn = at(0x800370e4, 0x80037324), particle_units = at(0x8003703c, 0x8003727c), particle_xyz = at(0x80037088, 0x800372c8), particles_burst = at(0x80036ec4, 0x80037104);
-constexpr u32 path_project = at(0x80027eb4, 0x80027fd8), path_follow = at(0x80027648, 0x8002776c), path_nearest = at(0x80027dcc, 0x80027ef0), path_event = at(0x80027314, 0x80027438), level_get_path = at(0x8004a2f4, 0x8004a4b4);
-constexpr u32 camera_set_mode = at(0x80055ad0, 0x80055cc8), camera_behind_player = at(0x8002b63c, 0x8002b830), view_set_borders = at(0x80051070, 0x80051244), world_to_screen = at(0x800501e0, 0x800503a0),
-              draw_sprite = at(0x80050300, 0x800504c0), find_file = at(0x80043660, 0x80043820), light_add = at(0x80049b98, 0x80049d58), model_lights = at(0x8004e8dc, 0x8004ea9c);
-constexpr u32 missile_home = 0x800124a8, turn_towards = 0x80012308, angle_to_point = at(0x8002a10c, 0x8002a300), find_floor = at(0x8005e3d8, 0x8005e688), floor_flags = at(0x8005d38c, 0x8005d63c), ground_effects = at(0x800377e8, 0x80037a28),
-              section_at_position = at(0x80049658, 0x80049818), object_vs_map = at(0x80057f10, 0x80058108), object_vs_objects = at(0x800591bc, 0x800593b4), nearest_on_segment = at(0x800616ec, 0x8006199c);
+constexpr u32 script_is_class = at(0x8003e098, 0x8003e2e0), request_animation = at(0x80039e00, 0x8003a048), update_animation = at(0x80039fd8, 0x8003a220), spawn_effect_model = at(0x80025cb4, 0x80025de4),
+              placement_get_entity = at(0x8002d414, 0x8002d608), restart_at_checkpoint = at(0x8002ed34, 0x8002ef48);
+constexpr u32 play_on_entity = at(0x80028564, 0x80028688), message_start = at(0x80029800, 0x80029924), hud_show_items = at(0x800596bc, 0x800598b4);
+constexpr u32 particle_spawn = at(0x800370e4, 0x80037324);
+constexpr u32 path_project = at(0x80027eb4, 0x80027fd8), level_get_path = at(0x8004a2f4, 0x8004a4b4);
+constexpr u32 camera_set_mode = at(0x80055ad0, 0x80055cc8), view_set_borders = at(0x80051070, 0x80051244), world_to_screen = at(0x800501e0, 0x800503a0),
+              draw_sprite = at(0x80050300, 0x800504c0), find_file = at(0x80043660, 0x80043820), light_add = at(0x80049b98, 0x80049d58);
+constexpr u32 missile_home = 0x800124a8, turn_towards = 0x80012308, angle_to_point = at(0x8002a10c, 0x8002a300), section_at_position = at(0x80049658, 0x80049818), object_vs_map = at(0x80057f10, 0x80058108);
 
 s32 word(u32 a) { return s32(r32(a)); }
 s32 half(u32 a) { return s16(r16(a)); }
@@ -81,16 +79,16 @@ template <class... More> u32 call(u32 fn, u32 a, u32 b, u32 c, u32 d, More... mo
 void sound(u32 id, u32 e, u32 volume, u32 close, u32 far) { call(play_on_entity, id, e, volume, close, far); }
 void sound(u32 id, u32 e) { sound(id, e, 255, 0x2000, 0x8000); }
 void far_sound(u32 id, u32 e) { sound(id, e, 255, 0xf000, 0x32000); }
-void silence(u32 e, u32 id) { guest(stop_on_entity, e, 255, id); }
-bool playing(u32 e, u32 id) { return u8(guest(is_playing, e, id)) != 0; }
-void volume(u32 e, u32 v, u32 id) { guest(set_volume, e, v, id); }
-bool marker(u32 e, u32 which, u32 to, u32 kind = 8) { return guest(marker_position, e, which, to, kind) == which; }       // kind 8: 1024 to a unit, otherwise whole units
-u32 particle(u32 kind, u32 spot) { return guest(particle_spawn, kind, spot, 0xffffffff, 0); }
-u32 effect(u32 body, u32 model, u32 animation) { return call(spawn_effect_model, r32(body), r32(body + 4), r32(body + 8), model, animation, 0xffffffffu, 1); }
-u32 make(Vector v, u32 which_class, u32 kind) { return call(spawn, u32(v.x), u32(v.y), u32(v.z), which_class, kind); }
-u32 make_owned(Vector v, u32 which_class, u32 kind, u32 owner) { return call(spawn_owned, u32(v.x), u32(v.y), u32(v.z), which_class, kind, owner); }
-bool is_class(u32 script, u32 which) { return u8(guest(script_is_class, script, which)) != 0; }
-void hurt_player(u32 damage, u32 by, bool d) { guest(damage_player, damage, by, 0, d); }
+void silence(u32 e, u32 id) { to::sfx_stop_on_entity(e, 255, id); }
+bool playing(u32 e, u32 id) { return u8(to::sfx_is_playing_on_entity(e, id)) != 0; }
+void volume(u32 e, u32 v, u32 id) { to::sfx_set_entity_volume(e, v, id); }
+bool marker(u32 e, u32 which, u32 to, u32 kind = 8) { return to::get_marker_world_position_fast_stack(e, which, to, kind) == which; }       // kind 8: 1024 to a unit, otherwise whole units
+u32 particle(u32 kind, u32 spot) { return to::particle_spawn(kind, spot, 0xffffffff, 0); }
+u32 effect(u32 body, u32 model, u32 animation) { return to::spawn_effect_model(r32(body), r32(body + 4), r32(body + 8), model, animation, 0xffffffffu, 1); }
+u32 make(Vector v, u32 which_class, u32 kind) { return to::spawn_entity_wrap(u32(v.x), u32(v.y), u32(v.z), which_class, kind); }
+u32 make_owned(Vector v, u32 which_class, u32 kind, u32 owner) { return to::spawn_owned_entity(u32(v.x), u32(v.y), u32(v.z), which_class, kind, owner); }
+bool is_class(u32 script, u32 which) { return u8(to::script_is_class(script, which)) != 0; }
+void hurt_player(u32 damage, u32 by, bool d) { to::damage_player_default_a(damage, by, 0, d); }
 void set_camera(u32 mode, u32 eye, u32 owner, u32 look, u32 steps) { call(camera_set_mode, mode, eye, owner, look, steps, 50); }
 struct Rail {                                           // where the vehicle is along its path
     Vector at; s32 heading, wide, high;                 // the closest place on the path, and how far one may go from it, in whole units
@@ -127,7 +125,7 @@ void submarine_starts(u32 body) {
     set_bits(r32(Player), Trails); set_scale(body, 0x133);
     const u32 helm = r32(Helm); copy_angles(helm + ANGLES_A, body + ROLL); copy_angles(helm + ANGLES_B, body + ROLL);
     w32(Push, 0); set_radius(body, 0x1d4); forget_way(); w32(EngineWait, 10);
-    guest(camera_behind_player, 0);
+    to::camera_reset_behind_player(0);
 }
 
 // Four places far ahead of the submarine, straight on and to the sides, that turn slowly with the path. The drifting mines pick one of them, but nothing uses it.
@@ -185,7 +183,7 @@ struct Submarine {
     void engine_sound() {                               // the more the stick moves, the louder and higher
         if (!r32(Wrecked)) { if (r32(EngineWait)) add_to(EngineWait, -1); else if (!playing(e, 700)) sound(700, e); }
         const s32 strain = sum(word(Strain), sum(s16(magnitude(half(StickAcross))), s16(magnitude(half(StickUp))))), now = difference(strain, strain / 5); w32(Strain, u32(now));
-        volume(e, u32(std::min(now / 8 + 60, 90)), 700); guest(set_pitch, e, u32(33000 + times(word(Strain), fights() ? 4 : 3)), 700);
+        volume(e, u32(std::min(now / 8 + 60, 90)), 700); to::sfx_set_entity_pitch(e, u32(33000 + times(word(Strain), fights() ? 4 : 3)), 700);
     }
     void scrape() {                                     // along the walls or something else
         if (word(ScrapeWait) > 0) add_to(ScrapeWait, -1);
@@ -197,27 +195,27 @@ struct Submarine {
     }
     void wreck() {
         silence(e, 700); w32(Wrecked, 1); clear_bits(e, Trails);
-        for (u32 kind : {1u, 0x3au}) call(particles_burst, kind, body, 50 << 10, 50, 15 << 10);
+        for (u32 kind : {1u, 0x3au}) to::particles_spawn_burst(kind, body, 50 << 10, 50, 15 << 10);
         clear_bits(e, Drawn); w32(WreckSteps, 100);
         if (const u32 model = effect(body, 0x1000003, 0x40080ff)) { const u32 b = r32(model + BODY); set_scale(b, r16(body + SCALE + 4)); w16(b + HEADING, r16(body + HEADING)); }
         w32(Push, 0);
     }
     void leave_and_watch() {                            // the way out opens; the camera stays behind there, or where the wreck is
-        if (has(placement + STATE, Leaves)) { w32(LeaveSteps, 25); clear_bits(placement + STATE, Leaves); guest(view_set_borders, WorldView, 0, 35); guest(placement_get_entity, u32(half(placement + LINKS + 2))); }
+        if (has(placement + STATE, Leaves)) { w32(LeaveSteps, 25); clear_bits(placement + STATE, Leaves); to::view_set_borders(WorldView, 0, 35); to::placement_get_entity(u32(half(placement + LINKS + 2))); }
         if (word(LeaveSteps) > 1) add_to(LeaveSteps, -1);
         if ((!r16(Health) || r32(LeaveSteps) == 1) && !r32(ViewHeld)) { const u32 eye = r32(r32(Camera) + BODY); stop(eye); set_camera(3, eye, e, body, 120); w32(ViewHeld, 1); }
         stop(r32(r32(Camera) + BODY));
     }
     void sink() {
         add_to(WreckSteps, -1); add_to(body + 8, 100 << 10);
-        if (word(WreckSteps) < 0) { guest(restart_at_checkpoint, 1); submarine_starts(body); }
+        if (word(WreckSteps) < 0) { to::restart_at_checkpoint(1); submarine_starts(body); }
     }
     void pass_points(Vector rail) {                     // tells the path which point is near now; that starts what belongs to it
         w32(route + POINT_BEFORE, r32(route + POINT));
-        const u32 point = guest(path_nearest, guest(level_get_path, r32(route + PATH)), body), at = guest(level_get_path, r32(route + PATH)) + point * POINT_BYTES + POINT_PLACE;
+        const u32 point = to::path_nearest_node(to::level_get_path(r32(route + PATH)), body), at = to::level_get_path(r32(route + PATH)) + point * POINT_BYTES + POINT_PLACE;
         if (math::largest_axis(shifted(rail, 10), load_vector(at)) >= 600) return;
         const u32 before = r32(route + POINT_BEFORE); w32(route + POINT, point);
-        if (before != point) { w32(route + POINT_BEFORE, point); guest(path_event, e); w32(route + POINT_BEFORE, before); }
+        if (before != point) { w32(route + POINT_BEFORE, point); to::path_node_event(e); w32(route + POINT_BEFORE, before); }
     }
     static void settle(u32 angle, s32 to) {             // turns towards it, slower and slower, and at least 4 a step
         const s32 now = s16(half(angle) + turn_between(to, half(angle)) / 20), rest = turn_between(to, now);
@@ -267,7 +265,7 @@ struct Submarine {
         const s32 moved = word(body + MOVED), slow = std::clamp(difference(1024, left(moved > 0 ? math::square_root(moved) : 0, 12) / TopSpeed), 0, 1024);
         look_from(body, {0, -((slow * 600 >> 10) + 100), 150}, {0, 0, 150});               // the camera falls back when something stops it
         if (word(LeaveSteps) <= 0) return;
-        const u32 gate = guest(placement_get_entity, u32(half(placement + LINKS))); if (Europe && !gate) return;
+        const u32 gate = to::placement_get_entity(u32(half(placement + LINKS))); if (Europe && !gate) return;
         const Angles to = math::look_at(load_vector(r32(gate + MARK)), load_vector(body));
         add_half(body + HEADING, turn_between(to.z, half(body + HEADING)) / 5); add_half(body + PITCH, turn_between(to.y, half(body + PITCH)) / 5);
     }
@@ -283,7 +281,7 @@ struct Submarine {
     }
     void crosshair() {
         const Spot aim(plus_vector(scaled(math::rotate_by_pitch_yaw(math::load_angles(body + ROLL), {0, 300, 0}), 1024), load_vector(CameraPlace))), seen;
-        const u32 file = guest(find_file, 0x1000003); guest(world_to_screen, aim, seen, WorldView);
+        const u32 file = to::find_file(0x1000003); guest(world_to_screen, aim, seen, WorldView);
         const Gliding here(1);                          // smooth motion: only ever one, so it always comes from where it was
         call(draw_sprite, WorldView, u32(half(seen) - 16), u32(half(seen + 2) + 1), 300, file, 0x5000053, 0, 0x199, 0x100, 0x80808080);
     }
@@ -302,7 +300,7 @@ struct Submarine {
         const u32 b = r32(shot + BODY); w16(b + ROLL, u32(roll)); w16(b + HEADING, r16(body + HEADING) + 0x800u); w16(b + PITCH, u32(-half(body + PITCH)));
     }
     void update() {
-        guest(update_animation, e); add_to(ScrewAngle, 256); w16(r32(body + SKELETON) + 0x36, r32(ScrewAngle));
+        to::update_animation(e); add_to(ScrewAngle, 256); w16(r32(body + SKELETON) + 0x36, r32(ScrewAngle));
         w32(control + IDLE_SCRIPT, r32(IdleScripts + u32(chance(3)) * 4)); clear_bits(e + FLAGS2, Blinks); w8(control + UNHURT, 0);
         const Rail rail(route, body, e); const s32 way = rail.heading + 0x800; w32(WayHeading, u32(way));
         if (made_now(e)) submarine_starts(body);
@@ -374,7 +372,7 @@ struct Leviathan {
     void spit() {                                       // lightning, from its mouth, once it is angry
         const s32 anger = word(Anger); if (r8(Busy) || anger <= 0 || word(MessageWait) >= 1) return;
         if (r32(Sweeps) || word(ShotClock) % (anger == 1 ? 67 : 40)) return;
-        const u32 ball = guest(spawn_like, body, 4, 0x68); if (Europe && !ball) return;
+        const u32 ball = to::spawn_entity_like(body, 4, 0x68); if (Europe && !ball) return;
         const u32 b = r32(ball + BODY); const Spot spot;
         marker(e, 0x600001a, spot); store_vector(b, spot.get()); copy_angles(b + ROLL, body + ROLL);
         marker(e, 0x600001c, spot); set_speed(b, math::normalise(math::minus(spot.get(), load_vector(b))));
@@ -385,7 +383,7 @@ struct Leviathan {
             w32(body + HIT_BY, 0);
         }
         if (word(HitsLeft) < 0 && half(BossHealth) > 0) {
-            if (Spot spot; marker(e, 0x6000016, spot, 0)) call(spawn_units, r32(spot), r32(spot + 4), r32(spot + 8), 4, 0x6a);
+            if (Spot spot; marker(e, 0x6000016, spot, 0)) to::spawn_entity_units(r32(spot), r32(spot + 4), r32(spot + 8), 4, 0x6a);
             w32(HitsLeft, 6); add_half(BossHealth, -1);
             if (half(BossHealth) == 8) { guest(message_start, 0x90001d5); w32(Anger, 1); }
             if (half(BossHealth) == 4) { guest(message_start, 0x90001d6); w32(Anger, 2); }
@@ -394,7 +392,7 @@ struct Leviathan {
         }
         if (!half(BossHealth) && word(TurnsOut) > 1023) { w32(r32(Helm) + FIGHTS, 0); finish(e); }
     }
-    void bubbles(u32 from) { if (Spot spot; marker(e, from, spot, 0)) guest(particle_units, 0x3d, spot); }
+    void bubbles(u32 from) { if (Spot spot; marker(e, from, spot, 0)) to::particle_spawn_whole_units(0x3d, spot); }
     void sweep() {
         add_to(SweepClock, -13 - times(word(Anger), 10));
         if (word(SweepClock) < 0) {
@@ -431,7 +429,7 @@ struct Leviathan {
         if (!fights()) { w16(BossHealthFull, 0); w16(BossHealth, 0); return finish(e); }
         if (made_now(e)) appear();
         add_to(MessageWait, -1); if (word(MessageWait) == -1) guest(message_start, 0x9000129);
-        if (half(BossHealth) > 0) guest(hud_show_items, 0, 4);
+        if (half(BossHealth) > 0) to::hud_show_items(0, 4);
         spit(); take_hits(); bubbles(0x6000017); sweep(); move();
         if (r32(Won)) for (u32 from : {0x6000016u, 0x6000018u, 0x6000019u, 0x600001au}) bubbles(from);
         launch();
@@ -440,7 +438,7 @@ struct Leviathan {
 
 // ---- Its escort, and what drifts in the tunnels
 void follow_chaser(u32 body, u32 angles, u32 e) {       // the escort's own route
-    guest(path_follow, r32(ChaserRoute), e); const u32 route = r32(ChaserRoute);
+    to::path_follow_update(r32(ChaserRoute), e); const u32 route = r32(ChaserRoute);
     copy_vector(body, route); w16(angles + 4, r16(route + ROUTE_ANGLES + 4)); w16(angles + 2, r16(route + ROUTE_ANGLES + 2));
     const s32 roll = r16(angles) + half(route + ROUTE_TURN) * 2; w16(angles, u32(roll - s16(roll) / 20));
 }
@@ -449,7 +447,7 @@ void chaser(u32 e, u32 body) {
     if (made_now(e)) { w32(ChaserRoute, route); set_scale(body, 0xc00); w32(route + ROUTE_SPEED, 85 << 10); w32(route + SHARPEST, 40); }
     follow_chaser(body, body + ROLL, e); add_to(ChaserWait, -1);
     if (word(ChaserWait) >= 0) return;
-    w32(ChaserWait, 88); if (const u32 shot = guest(spawn_like, body, 2, 0x26)) copy_angles(r32(shot + BODY) + ROLL, body + ROLL);
+    w32(ChaserWait, 88); if (const u32 shot = to::spawn_entity_like(body, 2, 0x26)) copy_angles(r32(shot + BODY) + ROLL, body + ROLL);
 }
 void path_gunner(u32 e, u32 body) {                     // swims along a path; at some of its points it stops and shoots. Scratch: steps to the next shot
     const u32 script = r32(e + SCRIPT), route = r32(e + ROUTE), scratch = r32(e + SCRATCH);
@@ -459,14 +457,14 @@ void path_gunner(u32 e, u32 body) {                     // swims along a path; a
     }
     auto want = [&](u32 animation) { if (r32(script + NOW) != 0x4000013) w32(script + WANTED, animation); };
     auto shoot = [&] {
-        const u32 shot = guest(spawn_like, body, 4, 0x62); if (Europe && !shot) return;
+        const u32 shot = to::spawn_entity_like(body, 4, 0x62); if (Europe && !shot) return;
         const u32 b = r32(shot + BODY), player = player_body(); const Vector way = math::normalise(math::minus(load_vector(player), load_vector(b)));
         set_speed(b, scaled(way, std::min(distance(player, b), 40))); w32(scratch, u32(chance(22) + 44));
     };
     if (r16(route + EVENT) == 1) {
         add_half(route + EVENT_VALUE, -1); if (!r16(route + EVENT_VALUE)) w16(route + EVENT, 0);
         want(0x4000018); add_to(scratch, -1); if (word(scratch) < 0) shoot();
-    } else { guest(path_follow, route, e); copy_vector(body, route); copy_angles(body + ROLL, route + ROUTE_ANGLES); stop(body); want(0x4000007); }
+    } else { to::path_follow_update(route, e); copy_vector(body, route); copy_angles(body + ROLL, route + ROUTE_ANGLES); stop(body); want(0x4000007); }
     check_hit(e, body); burst_if_finished(e, body, 0x40080e8);
 }
 void drifting_mine(u32 e, u32 body) {
@@ -522,7 +520,7 @@ void fuel_can(u32 e, u32 body) {
     if (half(body + TOUCHED) != 1 || half(Fuel) < 1) return;
     add_half(Fuel, 5); finish(e); effect(body, 0x1000024, 0x4008004); sound(1115, e); if (half(Fuel) > 100) w16(Fuel, 100);
 }
-void path_follower(u32 e, u32 body) { const u32 route = r32(e + ROUTE); guest(path_follow, route, e); copy_angles(body + ROLL, route + ROUTE_ANGLES); copy_vector(body, route); }
+void path_follower(u32 e, u32 body) { const u32 route = r32(e + ROUTE); to::path_follow_update(route, e); copy_angles(body + ROLL, route + ROUTE_ANGLES); copy_vector(body, route); }
 void debris(u32 e, u32 body) {                          // torn off the side of the truck
     const u32 truck = player_body();
     if (made_now(e)) {
@@ -538,9 +536,9 @@ void dust(u32, u32 body) { copy_vector(body, player_body()); copy_angles(body + 
 void rocket(u32 e, u32 body) {
     const u32 behind = r32(e + SCRATCH), comes_down = behind + 4, height = behind + 8, weave = behind + 12, floor = behind + 16, keep = behind + 20, route = r32(e + ROUTE), truck = player_body();
     if (made_now(e)) {
-        far_sound(1170, e); guest(find_floor, body); w32(behind, u32(-100)); w32(comes_down, u32(chance(10) + 10)); w32(height, 1200); w32(weave, u32(-100)); w32(keep, 1200); w32(floor, r32(body + FLOOR));
+        far_sound(1170, e); to::find_floor_below_fast_stack(body); w32(behind, u32(-100)); w32(comes_down, u32(chance(10) + 10)); w32(height, 1200); w32(weave, u32(-100)); w32(keep, 1200); w32(floor, r32(body + FLOOR));
         copy_angles(RocketAngles, truck + ROLL);
-        for (int i = 0; i < 65; ++i) guest(particle_spawn, i < 50 ? 0x34 : 0x35, body, u32(half(truck + SECTION)), e);
+        for (int i = 0; i < 65; ++i) to::particle_spawn(i < 50 ? 0x34 : 0x35, body, u32(half(truck + SECTION)), e);
     }
     const Vector from = load_vector(truck); store_vector(body, from);
     for (u32 a : {4u, 2u}) add_half(RocketAngles + a, turn_between(half(truck + ROLL + a), half(RocketAngles + a)) / 10);
@@ -551,12 +549,12 @@ void rocket(u32 e, u32 body) {
         if (rail.wide < far) { const s32 way = math::look_at(load_vector(body), rail.at).z, by = s16((far - rail.wide) / 10); add_to(body, -(sine4(way) * by)); add_to(body + 4, -(cosine4(way) * by)); }
     }
     if (half(body + HEALTH) > 64) add_to(behind, 50);
-    w32(floor, r32(body + FLOOR)); w16(body + SECTION, guest(section_at_position, body, 0)); guest(find_floor, body);
+    w32(floor, r32(body + FLOOR)); w16(body + SECTION, to::section_at_position(body, 0)); to::find_floor_below_fast_stack(body);
     if (sum(word(body + FLOOR), 1500 << 10) < word(floor)) w32(body + FLOOR, r32(floor));       // not into a pit
     if (half(body + HEALTH) > word(comes_down)) { add_to(weave, 50); add_to(height, difference(word(keep), difference(word(body + 8), word(body + FLOOR)) >> 10)); } else add_to(height, -100);
     if (word(keep) > 600) add_to(keep, -10);
     add_half(body + HEALTH, -1);
-    { Vector lamp = load_vector(body); lamp.z = std::max(difference(lamp.z, 50 << 10), word(body + FLOOR)); const Spot spot(lamp); guest(light_add, 4, spot, 0x46a0ff, 3); }
+    { Vector lamp = load_vector(body); lamp.z = std::max(difference(lamp.z, 50 << 10), word(body + FLOOR)); const Spot spot(lamp); to::light_add(4, spot, 0x46a0ff, 3); }
     if (const s32 steps = half(body + HEALTH)) { if (word(floor) < word(body + 8)) return; if (steps > 0) w32(body + 8, r32(floor)); }
     effect(body, 0x100000e, 0x40080f5); silence(e, 1170); far_sound(1113, e); finish(e);
 }
@@ -569,13 +567,13 @@ struct Truck {
     u32 now() const { return r32(script + NOW); }
     static bool runs() { return half(Fuel) > 0 && half(Health) > 0; }
     s32 speed() const { return word(truck + TRUCK_SPEED); }
-    void set_animation(u32 a) { w32(script + WANTED, a); guest(request_animation, e, 1); }
+    void set_animation(u32 a) { w32(script + WANTED, a); to::request_animation(e, 1); }
     bool alive() { return !is_class(now(), 13) && !is_class(now(), 14); }               // no animation of dying yet
     void kill(u32 animation) { w16(Health, 1); hurt_player(1, r32(Player), false); set_animation(animation); }
     void smoke(s32 above) { if (const u32 p = particle(0x33, body); !Europe || p) add_to(p + 0x10, above); }
 
     void start() {
-        w32(TruckViewHeld, 0); w32(Stopped, 0); w32(InAir, 0); w16(e + LISTED, r16(e + LISTED) | InShade); guest(lists_relink, e);
+        w32(TruckViewHeld, 0); w32(Stopped, 0); w32(InAir, 0); w16(e + LISTED, r16(e + LISTED) | InShade); to::entity_lists_relink(e);
         for (u32 i = 0; i < ROUTE_WORDS; ++i) w32(RouteAtStart + i * 4, r32(route + i * 4));
         w32(Slide, 0); w8(SkidVolume, 0); w8(FireVolume, 0); w8(UnusedByte, 0);
         w32(Shell, make_owned(load_vector(body), 4, 0x55, e)); if (const u32 shell = r32(Shell)) { const u32 b = r32(shell + BODY); set_radius(b, 0x280); w16(b + CENTRE, 80); }
@@ -583,11 +581,11 @@ struct Truck {
         w32(truck + TRUCK_HEADING, u32(half(body + HEADING))); add_half(body + HEADING, -0x800);
         w32(Dust, make_owned(load_vector(body), 4, 0x6e, e));
         copy_vector(truck + WAS_AT, body); w16(body + CENTRE, 160); w16(body + DAMAGE, 0); set_radius(body, 0x280); w16(truck + FUEL_CLOCK, 30); w16(Fuel, FullTank); w16(FuelFull, FullTank); w16(truck + TURNING_STEPS, 0);
-        for (u32 i = 0; i < 3; ++i) { const u32 b = r32(guest(spawn_like, body, 4, 0x54) + BODY); set_radius(b, 200); w32(Wheels + i * 4, b); }        // the later version stops for good if there is no room
+        for (u32 i = 0; i < 3; ++i) { const u32 b = r32(to::spawn_entity_like(body, 4, 0x54) + BODY); set_radius(b, 200); w32(Wheels + i * 4, b); }        // the later version stops for good if there is no room
         set_camera(4, 0, e, 0, 0);
     }
     void wait_on_path() {                               // a scene shows it from outside
-        guest(model_lights, e, 0); volume(e, 0, 1116);
+        to::object_update_model_lights(e, 0); volume(e, 0, 1116);
         copy_vector(body, Spot(Rail(route, body, e).at)); add_to(body, -(sine(half(body + HEADING)) >> 7)); add_to(body + 4, -(cosine(half(body + HEADING)) >> 7));
         const Rail rail(route, body, e); store_vector(route, rail.at); w16(body + ROLL, 0); w16(body + PITCH, r16(route + ROUTE_ANGLES + 2)); w16(body + HEADING, u32(rail.heading));
     }
@@ -601,7 +599,7 @@ struct Truck {
     }
     void feel_floor() {                                 // kinds: 8 and 0x10 slope to a side, 0x20 rough or down to one side, 0x40 to the other, 0x80 does harm
         clear_bits(e + FLAGS2, Skids); const u32 cloud = r32(Dust); if (!Europe || cloud) clear_bits(cloud, Drawn);
-        u32 kinds = guest(floor_flags, body, 0);
+        u32 kinds = to::get_floor_surface_flags(body);
         if (!kinds) {
             w32(Slide, 0); if (r16(body + DAMAGE)) add_half(body + DAMAGE, -10);
             if (r8(SkidVolume)) add_byte(SkidVolume, -15);
@@ -617,11 +615,11 @@ struct Truck {
         }
         if (kinds & 0x20) { skid(); kinds &= ~0x20u; set_bits(e + FLAGS2, Skids); }
         if (kinds & 0x80) { scorches = true; kinds &= ~0x80u; add_half(body + DAMAGE, 10); } else kinds &= ~0x100u;
-        guest(ground_effects, e, body, kinds);
+        to::apply_ground_effects(e, body, kinds);
     }
     bool crushed() {                                    // against a wall or something solid, while it burns up or falls
         const u32 shell = r32(Shell); if ((!r16(body + DAMAGE) && now() != Crushed) || !shell) return false;
-        const u32 b = r32(shell + BODY); if (now() != Crushed) guest(object_vs_objects, shell, b);
+        const u32 b = r32(shell + BODY); if (now() != Crushed) to::object_vs_objects_and_statics(shell, b);
         if (!has(b + BODY_FLAGS, Pushed)) return false;
         stop(body); if (alive()) { kill(Crushed); if (!playing(e, 1117)) far_sound(1117, e); }
         if (word(Steps) % 5 == 0) smoke(200 << 10);
@@ -629,7 +627,7 @@ struct Truck {
     }
     bool lost() {                                       // it fell or burnt for too long: it rolls out while the camera stays
         if (half(body + DAMAGE) < 150 && !r32(Stopped)) return false;
-        w32(Stopped, 1); for (u32 list : {u32(InShade), u32(OnFloor)}) if (r16(e + LISTED) & list) { w16(e + LISTED, r16(e + LISTED) & ~list); guest(lists_relink, e); }
+        w32(Stopped, 1); for (u32 list : {u32(InShade), u32(OnFloor)}) if (r16(e + LISTED) & list) { w16(e + LISTED, r16(e + LISTED) & ~list); to::entity_lists_relink(e); }
         if (alive()) kill(Dead);
         add_half(truck + WOBBLE, 1); for (u32 a : {0u, 4u}) w32(body + SPEED + a, u32(times(word(body + SPEED + a), 0x3e1) >> 10));
         for (u32 a : {0u, 2u, 4u}) w16(body + SCALE + a, u32(half(body + SCALE + a) * 0xf3 >> 8));
@@ -698,7 +696,7 @@ struct Truck {
         const Angles turned = math::load_angles(body + ROLL);
         for (u32 i = 0; i < 3; ++i) {
             const u32 w = wheel(i); store_vector(w, plus_vector(load_vector(body), scaled(math::rotate_by_pitch_yaw(turned, load_vector(WheelOffsets + i * 12)), 1024))); add_to(w + 8, 200 << 10);
-            w16(w + SECTION, guest(section_at_position, w, 0)); if (r16(r32(Sections) + u32(half(w + SECTION) * 10)) & 0xf00) guest(find_floor, w); else w32(w + FLOOR, r32(body + 8));
+            w16(w + SECTION, to::section_at_position(w, 0)); if (r16(r32(Sections) + u32(half(w + SECTION) * 10)) & 0xf00) to::find_floor_below_fast_stack(w); else w32(w + FLOOR, r32(body + 8));
         }
     }
     void lie_on_floor() {                               // turns nose and sides to it, unless it just dropped away
@@ -723,7 +721,7 @@ struct Truck {
         const u32 clock = truck + FUEL_CLOCK; if (!scene_runs()) add_half(clock, -1);
         if (!r16(clock)) w16(clock, 30);
         if (half(clock) % 30 == 0 && half(Fuel) > 0) add_half(Fuel, -1);
-        guest(hud_show_items, 0, 6);
+        to::hud_show_items(0, 6);
     }
     void move_dust() {
         const u32 cloud = r32(Dust); if (Europe && !cloud) return;
@@ -742,7 +740,7 @@ struct Truck {
     void scrape_walls() {                               // the shell runs to the nose; what holds it back turns the truck away
         const Spot nose; if (!marker(e, 0x7000016, nose) || !r32(Shell)) return;
         const u32 b = r32(r32(Shell) + BODY); const Vector to = nose.get(), half_way = shifted(scaled(math::minus(to, load_vector(b)), 512), 10);
-        for (int i = 0; i < 2; ++i) { store_vector(b, plus_vector(load_vector(b), half_way)); w16(b + SECTION, guest(section_at_position, b, 0)); guest(object_vs_map, r32(Shell)); }
+        for (int i = 0; i < 2; ++i) { store_vector(b, plus_vector(load_vector(b), half_way)); w16(b + SECTION, to::section_at_position(b, 0)); to::object_vs_map(r32(Shell)); }
         const s32 off = std::max(magnitude(difference(word(b), to.x)), magnitude(difference(word(b + 4), to.y)));
         if (off <= 1024) return;
         if (off > 160 << 10) w16(body + DAMAGE, 50);
@@ -770,7 +768,7 @@ struct Truck {
             if (!playing(e, 1100)) far_sound(1100, e);
             for (u32 id : {1111u, 1116u}) if (!playing(e, id)) sound(id, e, 0, 0x25800, 0x32000);
             feel_floor(); if (crushed() || lost()) return;
-            w16(body + HEADING, r32(truck + TRUCK_HEADING) + 0x800); guest(model_lights, e, 0);
+            w16(body + HEADING, r32(truck + TRUCK_HEADING) + 0x800); to::object_update_model_lights(e, 0);
         }
         burn(); const bool drives = steer(); roll_on(drives); place_eye(); keep_pace(); feel_wheels(); lie_on_floor(); fall_or_land(); turn_and_use_fuel(); move_dust(); scrape_walls(); engine();
         if (r8(control + CAMERA_MODE) != 4 && speed() >= 10 << 10) set_camera(4, 0, e, 0, 0);
@@ -807,7 +805,7 @@ struct Flyer {
         if (r32(body + HIT_BY)) { if (now() != Hurt) w32(script + WANTED, Hurt); far_sound(u32(chance(4) + 1680), e); w32(body + HIT_BY, 0); }
         if (has(body + BODY_FLAGS, Pushed)) w16(body + HEALTH, 0);
         if (half(body + HEALTH) >= 1 && half(body + DAMAGE) != -1) return;
-        if (now() != Falls) { w32(script + WANTED, Falls); guest(request_animation, e, 1); if (chance(100) < 50) far_sound(1685, e); }
+        if (now() != Falls) { w32(script + WANTED, Falls); to::request_animation(e, 1); if (chance(100) < 50) far_sound(1685, e); }
         if (!(r32(Steps) & 1)) particle(0x2c, body);
     }
     void fall() {
@@ -832,12 +830,12 @@ struct Flyer {
         const Vector from = mouth.get(); if (const Spot spot(scaled(from, 1024)); !(r32(Steps) & 1) && now() == Attacks) particle(u32(chance(3) + 0x2f), spot);
         if (!marker(e, 0x7000005, front, 0)) return false;
         const Vector end = plus_vector(scaled(front.get(), 10), scaled(from, -9));
-        if (!(r32(Steps) & 3)) if (const u32 fire = call(spawn_units, u32(from.x), u32(from.y), u32(from.z), 4, 0x82)) {
+        if (!(r32(Steps) & 3)) if (const u32 fire = to::spawn_entity_units(u32(from.x), u32(from.y), u32(from.z), 4, 0x82)) {
             const u32 b = r32(fire + BODY); const Angles a = math::look_at(end, from); w16(b + ROLL, u32(a.x)); w16(b + PITCH, u32(a.y)); w16(b + HEADING, u32(a.z)); const s32 c = cosine4(a.y);
             set_speed(b, {times(sine4(a.z), c) >> 10, times(cosine4(a.z), c) >> 10, sine(a.y) >> 8});
         }
         const Spot who(shifted(load_vector(player), 10)), a(from), b(end), nearest;
-        const s32 far = s32(guest(nearest_on_segment, who, a, b, nearest)) >> 10;
+        const s32 far = s32(to::nearest_point_on_segment(who, a, b, nearest)) >> 10;
         if (left(word(player + SIZE), 16) >> 18 <= far || (r32(Steps) & 1) || has(r32(Player) + FLAGS2, Blinks)) return true;
         add_half(player + HEALTH, -6); hurt_player(6, r32(Player), true); w8(BlinkSteps, 60); far_sound(u32(chance(4) + 1690), e);
         if (!(r32(Steps) & 3)) { const u32 kind = chance(50) < 25 ? 0x85 : 0x86; make(load_vector(player), 4, kind); }
@@ -849,7 +847,7 @@ struct Flyer {
         if (carrier) {
             const u32 holder = r32(carrier + BODY), bones = r32(holder + SKELETON);
             if (half(body + HEALTH) < 1) fall(); else ride(holder, bones);
-            guest(update_animation, e); w32(skeleton + 0x14, r32(bones + 0x14)); w16(skeleton + 0x18, r16(bones + 0x18));
+            to::update_animation(e); w32(skeleton + 0x14, r32(bones + 0x14)); w16(skeleton + 0x18, r16(bones + 0x18));
         }
         if (half(body + HEALTH) < 15 && (math::gameplay_random() & 1)) particle(0x2b, body);
         if (has(e, Finished) && carrier) finish(carrier);
@@ -882,7 +880,7 @@ void carrier(u32 e, u32 body) {                         // unseen; its animation
     }
     if (!made_now(e)) return;
     w32(started, 1); if (!half(placement + OPT_C)) w16(body + HEADING, r16(player + HEADING) + 0x800u);
-    const u32 way = u32(half(placement + OPT_A)), animation = 0x40080bc + (way ? way - 1 : 0); w32(r32(e + SCRIPT) + NOW, animation); w32(r32(e + SCRIPT) + WANTED, animation); guest(request_animation, e, 1);    // 0 to 8; the original stops for good at others
+    const u32 way = u32(half(placement + OPT_A)), animation = 0x40080bc + (way ? way - 1 : 0); w32(r32(e + SCRIPT) + NOW, animation); w32(r32(e + SCRIPT) + WANTED, animation); to::request_animation(e, 1);    // 0 to 8; the original stops for good at others
     const u32 kind = r8(e + KIND), bones = r32(body + SKELETON); if (kind < 0x31 || kind > 0x33) return;
     make_owned(plus_vector(load_vector(body), load_vector(bones + 8)), 2, kind == 0x31 ? 0x36 : kind == 0x32 ? 0x38 : 0x37, e);
 }
@@ -899,7 +897,7 @@ struct Flight {
     void start() {
         w8(BlinkSteps, 0); set_scale(body, 0xa00); w8(body + TRAIL_LENGTH, 16); w8(body + TRAIL_LENGTH + 1, 16); w32(Slam, 0); w16(body + DAMAGE, 0); add_half(body + HEADING, -0x800); clear_bits(body + BODY_FLAGS, Pushed);
         if (route) w16(route + EVENT, 0);
-        w32(scratch, Top); w32(scratch + 4, 0); guest(camera_behind_player, 0); w32(FlightEngineWait, 10);
+        w32(scratch, Top); w32(scratch + 4, 0); to::camera_reset_behind_player(0); w32(FlightEngineWait, 10);
     }
     void blink() {
         if (!has(e + FLAGS2, Blinks)) return;
@@ -908,7 +906,7 @@ struct Flight {
     void engine_sound() {
         add_to(FlightEngineWait, -1); if (word(FlightEngineWait) == -1) sound(1696, e);
         const s32 strain = sum(word(FlightStrain), sum(s16(magnitude(half(StickAcross))), s16(magnitude(half(StickUp))))), now = difference(strain, strain / 5); w32(FlightStrain, u32(now));
-        volume(e, u32(std::min(now / 8 + 60, 90)), 1696); guest(set_pitch, e, u32(sum(times(word(FlightStrain), 3), 33000)), 1696);
+        volume(e, u32(std::min(now / 8 + 60, 90)), 1696); to::sfx_set_entity_pitch(e, u32(sum(times(word(FlightStrain), 3), 33000)), 1696);
     }
     void fly_on_path(const Rail& rail) {
         w16(body + PITCH, 0); w16(body + ROLL, 0); w16(body + HEADING, u32(rail.heading)); store_vector(body, rail.at);
@@ -919,13 +917,13 @@ struct Flight {
         if (!playing(e, 1675)) far_sound(1675, e);
         if (playing(e, 1695)) silence(e, 1695);
         add_to(DeathSteps, 1); if (word(Steps) % 3 == 0) particle(0x32, body);
-        go_ahead(); add_half(body + PITCH, -10); guest(camera_behind_player, 2);
+        go_ahead(); add_half(body + PITCH, -10); to::camera_reset_behind_player(2);
     }
     void spray(const Rail& rail) {                      // over the water, when it flies low there
         const bool water = r16(route + EVENT) == 1, low = water && difference(word(body + 8), rail.at.z) < -(100 << 10);
         if (low) {
             if (!playing(e, 1695)) sound(1695, e, r8(SplashVolume), 0xf000, 0x32000);
-            auto drop = [&](u32 kind) { return call(particle_xyz, kind, r32(body), r32(body + 4), r32(body + FLOOR), 0xffffffffu); }; drop(12);
+            auto drop = [&](u32 kind) { return to::particle_spawn_xyz(kind, r32(body), r32(body + 4), r32(body + FLOOR), 0xffffffffu); }; drop(12);
             for (int i = 0; i < 8; ++i) { const u32 p = drop(i < 4 ? 0x13 : 0x14); if (Europe && !p) continue; w8(p + 0x24, 150); w8(p + 0x25, 150); w8(p + 0x26, 255); }
         }
         else if (!playing(e, 1695)) { if (water) w8(SplashVolume, 255); }
@@ -934,7 +932,7 @@ struct Flight {
     bool crash() {                                      // it hit something: the first step takes health, for the others it stands
         if (half(body + DAMAGE) <= 0) return false;
         const bool first = word(Slam) == 28; add_half(body + DAMAGE, -1); w32(scratch, 0); if (!first) return false;
-        w32(Slam, 0); w16(Health, 1); hurt_player(1, r32(Player), false); far_sound(u32(chance(3) + 1670), e); guest(camera_behind_player, 2); return true;
+        w32(Slam, 0); w16(Health, 1); hurt_player(1, r32(Player), false); far_sound(u32(chance(3) + 1670), e); to::camera_reset_behind_player(2); return true;
     }
     void fade(u32 angle) { w16(angle, u32(half(angle) * 0x399 >> 10)); }
     void climb(const Rail& rail) {

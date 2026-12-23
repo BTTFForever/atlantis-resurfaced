@@ -1,6 +1,7 @@
 // The screen side of the game, translated exactly from the console's code. The names and layouts are in screens.h.
 // Sony's library and code of other parts is called with guest(), in the original's order: it sees the same memory at each call.
 #include "screens.h"
+#include "calls.h"
 #include "draw.h"
 #include <algorithm>
 
@@ -24,7 +25,6 @@ constexpr u32 ListScratch = 0x1f800020;                 // the current view's li
 
 constexpr u32 allocate_memory = at(0x80069aac, 0x80069da8), free_memory_by_tag = at(0x80069cd4, 0x80069fd0), error_print = at(0x800699e8, 0x80069ce4), debug_print = at(0x80044c5c, 0x80044e1c),
               for_each_loaded_file = at(0x800442a0, 0x80044460), animate_file_at = at(0x80044030, 0x800441f0), run_colour_effects = at(0x800499a8, 0x80049b68), view_draw_fade = at(0x800510d4, 0x800512a4),
-              set_font = at(0x80051200, 0x800513d0), set_text_style = at(0x80051244, 0x80051414), unpacked_bytes = at(0x80063aac, 0x80063d5c), unpacking_room = at(0x80063a70, 0x80063d20), unpack = at(0x80063ae8, 0x80063d98),
               load_queue_update = at(0x80067d84, 0x8006805c);
 constexpr u32 VSync = at(0x8006fd98, 0x80070094), DrawSync = at(0x8006be28, 0x8006c124), SetDispMask = at(0x8006bd90, 0x8006c08c), SetDefDispEnv = at(0x8006e204, 0x8006e500), PutDispEnv = at(0x8006c3ec, 0x8006c6e8),
               SetDrawEnv = at(0x8006c8e4, 0x8006cbe0), ClearOTagR = at(0x8006c1b4, 0x8006c4b0), DrawOTag = at(0x8006c2bc, 0x8006c5b8), LoadImage = at(0x8006c03c, 0x8006c338),
@@ -50,8 +50,8 @@ void set_rect(u32 a, u32 x, u32 y, u32 w, u32 h) { w16(a, x); w16(a + 2, y); w16
 // ---- All that makes packets or touches depth lists. A list is an array of links; each entry leads to the one before it, so the last entry is
 // drawn first. A packet is put behind the entry it is given.
 namespace {
-void list_clear(u32 table, u32 length) { guest(ClearOTagR, table, length); }
-void list_send(u32 last, u32 environment) { put_settings(last, environment + ENV_PACKET); guest(DrawOTag, last); }      // the window and offset come first, then everything from the far end
+void list_clear(u32 table, u32 length) { to::ClearOTagR(table, length); }
+void list_send(u32 last, u32 environment) { put_settings(last, environment + ENV_PACKET); to::DrawOTag(last); }      // the window and offset come first, then everything from the far end
 }
 
 // Copies a rectangle of video memory to x, y before the current view is drawn; place 1 is the very first. The far left corner of the screen buffer
@@ -89,7 +89,7 @@ bool view_create(u32 view) {
     w16(memory + TABLE_LENGTH, length); set_table(view, memory, length);
     build_draw_env(view, 0); build_draw_env(view, 1);
     list_clear(memory + FIRST_TABLE, length); list_clear(memory + length * 4 + FIRST_TABLE, length);
-    guest(set_font, view, 0x1000001, 0x5000068); call(set_text_style, view, 9, 8, 0x808080, 0);
+    to::text_set_font_by_id(view, 0x1000001, 0x5000068); to::text_set_style(view, 9, 8, 0x808080, 0);
     w32(view + NEXT_VIEW, 0);
     u32 link = FirstView; while (r32(link)) link = r32(link) + NEXT_VIEW;                    // at the end: drawn last, in front
     w32(link, view); return true;
@@ -150,10 +150,10 @@ void reset_primitive_memory() {                         // half of the memory fo
     const u32 start = r32(Memory) + page() * count * PRIMITIVE_BYTES;
     w32(Next, start); w32(Limit, start + count * PRIMITIVE_BYTES - SPARE_BYTES); w32(Start, start);
 }
-static void reset_drawing() { guest(DrawSync, 0); guest(VSync, 0); clear_all_tables(); }
+static void reset_drawing() { to::DrawSync(); guest(VSync, 0); clear_all_tables(); }
 static void flip_screen(bool load) {
     if (r8(PictureDrawn)) {
-        Block room(0x28); build_display_env(room + 0x10, page(), u32(Wide)); guest(PutDispEnv, room + 0x10);
+        Block room(0x28); build_display_env(room + 0x10, page(), u32(Wide)); to::PutDispEnv(room + 0x10);
         w8(Page, r8(Page) ^ 1);
     }
     view_select(WorldView); reset_primitive_memory();
@@ -166,7 +166,7 @@ static void flip_screen(bool load) {
 }
 static void clear_screen(u32 width) {
     w16(ClearRect + 4, width); w16(CopyRect + 4, width);
-    guest(DrawSync, 0); guest(VSync, 0); guest(ClearImage, ClearRect); guest(MoveImage, CopyRect, 0, 256); guest(DrawSync, 0);
+    to::DrawSync(); guest(VSync, 0); guest(ClearImage, ClearRect); to::MoveImage(CopyRect, 0, 256); to::DrawSync();
 }
 
 // ---- Video memory. The right half, 512 by 512, is 4 by 4 areas of 128 by 128; an area is 8 parts across and 4 down, a bit for each.
@@ -208,14 +208,14 @@ static void init_vram() {                               // and the palettes that
     for (u32 i = 0; i < 16; ++i) w32(AreasUsed + i * 4, i < 14 ? 0 : 0xff000000);           // the last row of the last two areas is for palettes
     for (u32 i = 0; i < 32; ++i) w16(PaletteRowsUsed + i * 2, 0);
     for (u32 i = 0; i < 256; ++i) w16(colours + i * 2, 0);
-    w32(AreaOrder, OrderList); guest(DrawSync, 0);
-    auto load = [&](u32 at) { allocate_palette(256, at); guest(LoadImage, at, colours); guest(DrawSync, 0); };
+    w32(AreaOrder, OrderList); to::DrawSync();
+    auto load = [&](u32 at) { allocate_palette(256, at); to::LoadImage(at, colours); to::DrawSync(); };
     for (u32 y = 0; y < 16; ++y) for (u32 x = 0; x < 8; ++x) w16(colours + (y * 16 + x + 1) * 2, grey(u32(byte(DitherRow + (x * 2 - y & 15)))));
     load(DitherPalette);
     for (u32 i = 0; i < 256; ++i) w16(colours + i * 2, grey(i >> 3));
     load(GreyPalette);
     for (u32 i = 0; i < 2; ++i) {
-        const u32 at = FlatPalettes + i * 14; allocate_palette(16, at); copy_halves(place, at, 7); guest(LoadImage, place, FlatColours); guest(DrawSync, 0);
+        const u32 at = FlatPalettes + i * 14; allocate_palette(16, at); copy_halves(place, at, 7); to::LoadImage(place, FlatColours); to::DrawSync();
         w16(FlatColours, 0xe318);                       // the first colour of the second one shows; of the first it is see-through
     }
 }
@@ -248,7 +248,7 @@ static bool texture_place(u32 file, u32 id, u32 frame, u32 out, u32 palette_out)
 // Unpacks a file's or a bank's pictures and palettes into video memory and fills in the tables that say where they are. The stream: four counts, a
 // palette for the file's first piece, blocks, palettes, pieces. bank -1: the tables are still outside the file, which is being loaded in parts.
 static void download(u32 file, u32 stream, u32 bank) {
-    guest(DrawSync, 0);
+    to::DrawSync();
     const Block room(0x90); const u32 block_place = room + 0x18, palette_place = room + 0x28, blocks_left = r16(stream), pieces_left = r16(stream + 2), palettes_left = r16(stream + 4), first_colours = r16(stream + 6);
     u32 from = stream + 8, blocks, palettes, pieces;
     if (bank == u32(-1)) { bank = 0; blocks = r32(OutsideTables); palettes = blocks + 0x1000; pieces = blocks + 0x2000; }
@@ -256,7 +256,7 @@ static void download(u32 file, u32 stream, u32 bank) {
     auto keep_palette = [&](u32 palette) { w16(palette + PALETTE_ROW, r16(palette_place + PLACE_ROW)); w16(palette + PALETTE_PARTS, r16(palette_place + PLACE_PARTS)); };
     if (first_colours) {
         if (const u32 parts = r16(palettes + PALETTE_PARTS)) { free_palette(r16(palettes + PALETTE_ROW), parts); w16(palettes + PALETTE_PARTS, 0); }
-        if (allocate_palette(256, palette_place)) { w16(palette_place + 4, first_colours); guest(LoadImage, palette_place, from); keep_palette(palettes); }
+        if (allocate_palette(256, palette_place)) { w16(palette_place + 4, first_colours); to::LoadImage(palette_place, from); keep_palette(palettes); }
         from += first_colours * 2;
         const u32 x = r16(palette_place), y = r16(palette_place + 2);                        // the first piece shows that palette as a picture
         w16(pieces + PIECE_PALETTE, 1); w32(pieces + NEAR, ((y & 0x100) >> 4 | 0x120 | (x & 0x300) >> 6 | (y & 0x200) << 2) << 16 | (y & 0xff) << 8); w8(pieces + PIECE_BANK, bank);
@@ -267,13 +267,13 @@ static void download(u32 file, u32 stream, u32 bank) {
     for (u32 i = 0; i < blocks_left; ++i) {
         const u32 wide = r16(from), high = r16(from + 2), what = r16(from + 4), depth = r16(from + 6), block = blocks + (what & 0xff) * BLOCK_BYTES; from += 8;
         u32 bytes = wide * high, picture = from; bool fits = true;
-        if (what >> 8) if (const u32 packed = guest(unpacked_bytes, from)) {                 // 0: not packed after all
-            const u32 needed = guest(unpacking_room, from); bytes = packed;
-            if (to + needed >= end) { guest(DrawSync, 0); to = buffer; fits = to + needed < end; }           // what was there has been sent by now
-            if (fits) { guest(unpack, to, from); picture = to; to += needed; }
+        if (what >> 8) if (const u32 packed = to::edl_first_size(from)) {                 // 0: not packed after all
+            const u32 needed = to::edl_second_size(from); bytes = packed;
+            if (to + needed >= end) { to::DrawSync(); to = buffer; fits = to + needed < end; }           // what was there has been sent by now
+            if (fits) { to::edl_unpack_to(to, from); picture = to; to += needed; }
         }
         if (fits && allocate_texture_space(wide, high, depth, false, block_place)) {
-            guest(LoadImage, block_place, picture); w16(block + BLOCK_AREA, r16(block_place + PLACE_AREA)); w16(block + BLOCK_PART, r16(block_place + PLACE_PART));
+            to::LoadImage(block_place, picture); w16(block + BLOCK_AREA, r16(block_place + PLACE_AREA)); w16(block + BLOCK_PART, r16(block_place + PLACE_PART));
         } else w16(block + BLOCK_PART, 0xffff);
         w32(block + BLOCK_PLACE, r32(block_place)); w16(block + BLOCK_CORNER, r16(block_place + PLACE_CORNER)); w16(block + BLOCK_BANK, bank); w16(block + BLOCK_PAGE, r16(block_place + PLACE_PAGE));
         from += u32(s32(bytes) / 2) * 2;
@@ -282,7 +282,7 @@ static void download(u32 file, u32 stream, u32 bank) {
         const u32 what = r16(from), palette = palettes + (what & 0x7fff) * PALETTE_BYTES; from += 2;
         if (what & 0x8000) {
             const u32 colours = r16(from); from += 2;
-            if (allocate_palette(colours, palette_place)) { guest(LoadImage, palette_place, from); keep_palette(palette); w16(palette + PALETTE_NUMBER, r16(palette_place + PLACE_NUMBER)); }
+            if (allocate_palette(colours, palette_place)) { to::LoadImage(palette_place, from); keep_palette(palette); w16(palette + PALETTE_NUMBER, r16(palette_place + PLACE_NUMBER)); }
             from += colours * 2;
         } else {                                        // it is a line of one of the blocks
             const u32 x = r16(from), y = r16(from + 2), block = r16(from + 4); from += 6; w16(palette + PALETTE_ROW, 0); w16(palette + PALETTE_PARTS, 0);
@@ -297,7 +297,7 @@ static void download(u32 file, u32 stream, u32 bank) {
         if (!far) { w8(piece + PIECE_BANK, bank); w16(piece + PIECE_PALETTE, r16(palettes + r8(from + 2) * PALETTE_BYTES + PALETTE_NUMBER)); w8(piece + HALF_SPACING, what >> 1 & 0x7f); }
     }
     w32(file + 0x0c, (r32(file + 0x0c) & 0x70ffffff) | 0x2000000);                           // the file is ready
-    guest(DrawSync, 0);
+    to::DrawSync();
 }
 static void free_textures(u32 file, u32 bank) {         // bank 0: all of it
     const u32 header = header_of(file); auto wanted = [bank](s32 of) { return !bank || u32(of) == bank; };
@@ -352,11 +352,11 @@ static void animate_textures(u32 file) {
 static void animate_file(u32 file) {
     if (!loaded(file)) return;
     animate_textures(file);
-    if (const u32 data = r32(file + 4), effects = r32(data + 0x34); effects) guest(run_colour_effects, data + 0x34 + effects);
+    if (const u32 data = r32(file + 4), effects = r32(data + 0x34); effects) to::run_colour_effects(data + 0x34 + effects);
 }
 static void animate_all_files() {
     if (!r32(Next)) return;
-    w16(Borrowed + 4, 0); guest(for_each_loaded_file, animate_file_at);
+    w16(Borrowed + 4, 0); to::for_each_loaded_file(animate_file_at);
     if (!half(Borrowed + 4)) return;
     const u32 x = r16(Borrowed) + 0x80u; w16(Borrowed, x); queue_copy(Borrowed, u32(s16(x) - 0x80), u32(half(Borrowed + 2)), 2);       // what is beside the corner goes over it
 }
@@ -401,24 +401,20 @@ template <void (*F)()> u32 plain() { F(); return 0; }
 template <void (*F)(u32)> u32 one() { F(arg(0)); return 0; }
 template <void (*F)(u32, u32)> u32 two() { F(arg(0), arg(1)); return 0; }
 template <void (*F)(u32, u32, u32)> u32 three() { F(arg(0), arg(1), arg(2)); return 0; }
-void display_mask(u32 on) { guest(VSync, 0); guest(SetDispMask, on); }
-void reset_memory() { guest(DrawSync, 0); guest(free_memory_by_tag, u32(-1)); init_vram(); }
+void display_mask(u32 on) { guest(VSync, 0); to::SetDispMask(on); }
+void reset_memory() { to::DrawSync(); to::free_memory_by_tag(u32(-1)); init_vram(); }
 void init_projection() { guest(InitGeom); guest(SetGeomOffset, Wide / 2, High / 2); guest(SetGeomScreen, 96); w8(Page, 0); }
 void clear_buffers() { clear_screen(u32(Wide)); }
 void allocate_primitives() { reset_drawing(); if (!r32(Memory)) guest(allocate_memory, Memory, r16(Primitives) * PRIMITIVE_BYTES * 2, 0x0b); clear_all_tables(); reset_primitive_memory(); }
 u32 on_queue_copy() { queue_copy(arg(0), arg(1), arg(2), arg(3)); return 0; }
-u32 on_borders() { view_set_borders(arg(0), s32(arg(1)), s32(arg(2))); return 0; }
 u32 on_allocate_space() { return allocate_texture_space(arg(0), arg(1), arg(2), arg(3) & 0xffff, stacked(4)); }
-u32 on_texture_place() { return texture_place(arg(0), arg(1), arg(2), arg(3), stacked(4)); }
-u32 on_start_cycle() { start_cycle(arg(0), arg(1), s16(arg(2))); return 0; }
 u32 on_flip() { flip_screen(arg(0) != 0); return 0; }
-u32 fade_state() { const s32 v = byte(FadeSpeed); return u32(v > 0 ? 1 : v < 0 ? -1 : 0); }      // -1: coming in
 }
 }
 
 void add_screens() {
     using namespace screens; auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { add("screens", name, at(usa, eu), fn); };
-    on("colour_cycle_start", 0x800265d8, 0x80026708, on_start_cycle);
+    on("colour_cycle_start", 0x800265d8, 0x80026708, by_table<to::colour_cycle_start>);
     on("colour_cycle_next_key", 0x80026680, 0x800267b0, one<next_key>);
     on("colour_cycle_update", 0x800266e0, 0x80026810, one<update_cycle>);
     on("geo_download_gfx", 0x80042ea4, 0x80043064, three<download>);
@@ -427,25 +423,25 @@ void add_screens() {
     on("animate_textures", 0x80043ad0, 0x80043c90, one<animate_textures>);
     on("animate_file", 0x80044030, 0x800441f0, one<animate_file>);
     on("animate_all_files", 0x800440a8, 0x80044268, plain<animate_all_files>);
-    on("texture_vram_rect", 0x8004430c, 0x800444cc, on_texture_place);
-    on("find_texture", 0x8004444c, 0x8004460c, [] { return find_texture(arg(0), arg(1)); });
-    on("texture_index", 0x800444d8, 0x80044698, [] { return texture_index(arg(0), arg(1)); });
+    on("texture_vram_rect", 0x8004430c, 0x800444cc, by_table<to::texture_vram_rect>);
+    on("find_texture", 0x8004444c, 0x8004460c, by_table<to::find_texture>);
+    on("texture_index", 0x800444d8, 0x80044698, by_table<to::texture_index>);
     on("set_display_mask", 0x80050680, 0x80050840, one<display_mask>);
     on("build_display_env", 0x800506b0, 0x80050870, three<build_display_env>);
     on("view_build_draw_env", 0x80050aa0, 0x80050c74, two<build_draw_env>);
-    on("view_create", 0x80050c34, 0x80050e08, [] { return u32(view_create(arg(0))); });
-    on("view_select", 0x80050d80, 0x80050f54, [] { return u32(view_select(arg(0))); });
+    on("view_create", 0x80050c34, 0x80050e08, by_table<to::view_create>);
+    on("view_select", 0x80050d80, 0x80050f54, by_table<to::view_select>);
     on("view_begin_frame", 0x80050dc8, 0x80050f9c, one<begin_frame>);
     on("views_begin_frame", 0x80050eec, 0x800510c0, one<begin_frames>);
     on("view_compact_ordering_table", 0x80050f30, 0x80051104, one<compact_table>);
-    on("views_compact_ordering_tables", 0x80050f9c, 0x80051170, [] { every_view(compact_table); return 0u; });
+    on("views_compact_ordering_tables", 0x80050f9c, 0x80051170, by_table<to::views_compact_ordering_tables>);
     on("view_clear_tables", 0x80050fdc, 0x800511b0, one<clear_tables>);
     on("views_clear_tables", 0x80051030, 0x80051204, plain<clear_all_tables>);
-    on("view_set_borders", 0x80051070, 0x80051244, on_borders);
-    on("view_get_top", 0x800510b4, 0x80051284, [] { return u32(half(arg(0) + WINDOW + 2)); });
+    on("view_set_borders", 0x80051070, 0x80051244, by_table<to::view_set_borders>);
+    on("view_get_top", 0x800510b4, 0x80051284, by_table<to::view_get_top>);
     on("view_set_fade", 0x800510c0, 0x80051290, two<view_set_fade>);
-    on("view_get_fade", 0x800510c8, 0x80051298, [] { return u32(r8(arg(0) + FADE)); });
-    on("views_draw_fades", 0x800511b4, 0x80051384, [] { every_view([](u32 v) { guest(view_draw_fade, v); }); return 0u; });
+    on("view_get_fade", 0x800510c8, 0x80051298, by_table<to::view_get_fade>);
+    on("views_draw_fades", 0x800511b4, 0x80051384, by_table<to::views_draw_fades>);
     on("reset_memory_and_vram", 0x80069310, 0x8006960c, plain<reset_memory>);
     on("init_projection", 0x80069340, 0x8006963c, plain<init_projection>);
     on("clear_screen_buffers", 0x800695b4, 0x800698b0, plain<clear_buffers>);
@@ -460,9 +456,44 @@ void add_screens() {
     on("allocate_palette", 0x8006a840, 0x8006ab3c, [] { return u32(allocate_palette(arg(0), arg(1))); });
     on("free_palette", 0x8006a9cc, 0x8006acc8, two<free_palette>);
     on("clear_screen_area", 0x8006a9ec, 0x8006ace8, one<clear_screen>);
-    on("start_fade_in", 0x8006aa4c, 0x8006ad48, [] { start_fade(0u - arg(0), 255); return 0u; });
-    on("start_fade_out", 0x8006aa84, 0x8006ad80, [] { start_fade(arg(0), 0); return 0u; });
-    on("get_fade_state", 0x8006aab4, 0x8006adb0, fade_state);
+    on("start_fade_in", 0x8006aa4c, 0x8006ad48, by_table<to::start_fade_in>);
+    on("start_fade_out", 0x8006aa84, 0x8006ad80, by_table<to::start_fade_out>);
+    on("get_fade_state", 0x8006aab4, 0x8006adb0, by_table<to::get_fade_state>);
     on("update_fade", 0x8006aadc, 0x8006add8, plain<update_fade>);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace screens;
+u32 texture_index(u32 a0, u32 a1) { return screens::texture_index(a0, a1); }
+void view_set_borders(u32 a0, u32 a1, u32 a2) { screens::view_set_borders(a0, s32(a1), s32(a2)); }
+void view_set_fade(u32 a0, u32 a1) { screens::view_set_fade(a0, a1); }
+u32 find_texture(u32 a0, u32 a1) { return screens::find_texture(a0, a1); }
+void colour_cycle_update(u32 a0) { update_cycle(a0); }
+void colour_cycle_start(u32 a0, u32 a1, u32 a2) { start_cycle(a0, a1, s16(a2)); }
+u32 start_fade_out(u32 a0) { start_fade(a0, 0); return 0u; }
+u32 start_fade_in(u32 a0) { start_fade(0u - a0, 255); return 0u; }
+u32 get_fade_state() { const s32 v = byte(FadeSpeed); return u32(v > 0 ? 1 : v < 0 ? -1 : 0); }      // -1: coming in
+void clear_screen_buffers() { clear_buffers(); }
+u32 texture_vram_rect(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { return texture_place(a0, a1, a2, a3, a4); }
+u32 view_select(u32 a0) { return u32(screens::view_select(a0)); }
+u32 view_get_top(u32 a0) { return u32(half(a0 + WINDOW + 2)); }
+u32 view_get_fade(u32 a0) { return u32(r8(a0 + FADE)); }
+void views_begin_frame(u32 a0) { begin_frames(a0); }
+void set_display_mask(u32 a0) { display_mask(a0); }
+void allocate_primitive_memory() { allocate_primitives(); }
+u32 views_draw_fades() { every_view([](u32 v) { to::view_draw_fade(v); }); return 0u; }
+void build_display_env(u32 a0, u32 a1, u32 a2) { screens::build_display_env(a0, a1, a2); }
+void views_clear_tables() { clear_all_tables(); }
+void reset_primitive_memory() { screens::reset_primitive_memory(); }
+void free_textures(u32 a0, u32 a1) { screens::free_textures(a0, a1); }
+void geo_download_gfx(u32 a0, u32 a1, u32 a2) { download(a0, a1, a2); }
+void animate_all_files() { screens::animate_all_files(); }
+void update_fade() { screens::update_fade(); }
+u32 views_compact_ordering_tables() { every_view(compact_table); return 0u; }
+void init_projection() { screens::init_projection(); }
+void reset_memory_and_vram() { reset_memory(); }
+u32 view_create(u32 a0) { return u32(screens::view_create(a0)); }
+void clear_screen_area(u32 a0) { clear_screen(a0); }
 }

@@ -3,6 +3,7 @@
 // Random numbers: chance() draws from the generator that steers the game, visual() from the one for looks. Each draw changes what later ones give,
 // so their number and order are the original's. A limit of 0 draws nothing.
 #include "particles.h"
+#include "calls.h"
 #include <algorithm>
 
 namespace atl {
@@ -23,11 +24,9 @@ constexpr u32 TrailKinds = at(0x80088dd4, 0x80089144), FreePoints = at(0x8009661
 constexpr u32 WEATHERS = 3, WEATHER_POINTS = 128;
 
 // Code of other parts
-constexpr u32 turn_towards = 0x80012308, stopped_for_ever = at(0x80025e84, 0x80025fb4), play_sound = at(0x8002869c, 0x800287c0), placement_get_entity = at(0x8002d414, 0x8002d608), hit_characters = at(0x800373e8, 0x80037628),
-              update_animation = at(0x80039fd8, 0x8003a220), script_is_class = at(0x8003e098, 0x8003e2e0), relink = at(0x8003e240, 0x8003e488), item_heap_alloc = at(0x8003f500, 0x8003f6c0), spawn_above = at(0x8003fbb8, 0x8003fd78),
-              spawn_in_section = at(0x8003fc08, 0x8003fdc8), spawn_owned_like = at(0x8003fc78, 0x8003fe38), file_load = at(0x80042a74, 0x80042c34), find_file = at(0x80043660, 0x80043820), texture_index = at(0x800444d8, 0x80044698),
-              model_index = at(0x80044558, 0x80044718), section_at_position = at(0x80049658, 0x80049818), skeleton_create = at(0x8004e280, 0x8004e440), fill_memory = at(0x80061670, 0x80061920), allocate_memory = at(0x80069aac, 0x80069da8),
-              free_memory = at(0x80069c4c, 0x80069f48), join_free_memory = at(0x80069ea4, 0x8006a1a0), floor_flags = at(0x8005d38c, 0x8005d63c), marker_whole = at(0x8005f96c, 0x8005fc1c), marker_position = at(0x8005fbc8, 0x8005fe78);
+constexpr u32 turn_towards = 0x80012308, stopped_for_ever = at(0x80025e84, 0x80025fb4), play_sound = at(0x8002869c, 0x800287c0), placement_get_entity = at(0x8002d414, 0x8002d608), update_animation = at(0x80039fd8, 0x8003a220), script_is_class = at(0x8003e098, 0x8003e2e0), item_heap_alloc = at(0x8003f500, 0x8003f6c0), spawn_owned_like = at(0x8003fc78, 0x8003fe38), file_load = at(0x80042a74, 0x80042c34), find_file = at(0x80043660, 0x80043820), texture_index = at(0x800444d8, 0x80044698),
+              model_index = at(0x80044558, 0x80044718), section_at_position = at(0x80049658, 0x80049818), fill_memory = at(0x80061670, 0x80061920), allocate_memory = at(0x80069aac, 0x80069da8),
+              free_memory = at(0x80069c4c, 0x80069f48), join_free_memory = at(0x80069ea4, 0x8006a1a0);
 constexpr u32 mesh_draw = at(0x8004c848, 0x8004ca08), draw_state_defaults = at(0x8004ee78, 0x8004f038);
 // These two are ours, but other files put themselves in between, so they too are called at their address
 constexpr u32 weather_draw = at(0x8004fb38, 0x8004fcf8), draw_trail = at(0x80060ef0, 0x800611a0), draw_actor_shadow = at(0x8005ed24, 0x8005efd4);
@@ -71,7 +70,7 @@ template <class... More> u32 call(u32 fn, u32 a, u32 b, u32 c, u32 d, More... mo
     const u32 rest[] = {u32(more)...}; Block room(0x40); u32 to = cpu->gpr[29] - 0x20 + 0x10; for (u32 v : rest) { w32(to, v); to += 4; } return guest(fn, a, b, c, d);
 }
 u32 stacked(int i) { return r32(cpu->gpr[29] + u32(i) * 4); }                                // an argument after the fourth
-bool marker(u32 e, u32 id, u32 out) { return guest(marker_position, e, id, out, 8) == id; }    // out: 16 bytes, the place and a word that goes with it
+bool marker(u32 e, u32 id, u32 out) { return to::get_marker_world_position_fast_stack(e, id, out, 8) == id; }    // out: 16 bytes, the place and a word that goes with it
 
 // ---- What the drawing goes through. Matrices for the model drawing and for trails go into the maths unit.
 void set_matrix(const math::Matrix& m) {
@@ -80,9 +79,9 @@ void set_matrix(const math::Matrix& m) {
 void set_origin(Vector v) { cpu->gte_ctrl[5] = u32(v.x); cpu->gte_ctrl[6] = u32(v.y); cpu->gte_ctrl[7] = u32(v.z); }
 void set_view() { set_matrix(math::load_matrix(View)); set_origin(load_vector(View + 0x14)); }        // the camera
 void draw_shadow_model(u32 file, s32 number, u32 body, u32 opacity) {
-    guest(draw_state_defaults);
+    to::draw_state_defaults();
     w32(0x1f800004, file); w32(0x1f800008, r32(file + 4)); w32(0x1f800010, body + LIGHT); w32(0x1f800014, opacity << 24 | 0x808080);
-    const u32 data = r32(file + 4); guest(mesh_draw, data + r32(data + 0x28) + u32(number) * 40, body + B_SEEN, u32(number), 0);
+    const u32 data = r32(file + 4); to::mesh_draw(data + r32(data + 0x28) + u32(number) * 40, body + B_SEEN, u32(number), 0);
 }
 
 // ---- The particles
@@ -91,18 +90,18 @@ void link_free_list() {
     const u32 first = r32(Block_); w32(Newest, 0); w32(Oldest, 0); w32(FirstFree, first);
     for (u32 i = 0; i < COUNT; ++i) { const u32 p = first + i * BYTES, after = p + BYTES; w32(p + NEXT, i == COUNT - 1 ? 0 : after); w32(p + NEWER, i ? after : 0); }
 }
-void alloc_all() { w32(Block_, guest(item_heap_alloc, COUNT * BYTES, 1, 3)); link_free_list(); }
-void clear_all() { guest(fill_memory, r32(Block_), 0, COUNT * BYTES); link_free_list(); }
+void alloc_all() { w32(Block_, to::item_heap_alloc(COUNT * BYTES, 1, 3)); link_free_list(); }
+void clear_all() { to::fill_memory(r32(Block_), 0, COUNT * BYTES); link_free_list(); }
 
 u32 set_up(s32 kind, u32 place, s32 section, u32 p, u32 owner) {      // 0: the file has no such texture. The particle then stays in the list as it was
-    const u32 record = kind_record(kind); const u32 file = guest(find_file, r32(record)); w32(p + FILE_, file); if (!file_ready(file)) guest(file_load, file, 5);
-    const s32 texture = s32(guest(texture_index, r32(p + FILE_), r32(record + KIND_TEXTURE))); if (texture < 0) return 0;
+    const u32 record = kind_record(kind); const u32 file = to::find_file(r32(record)); w32(p + FILE_, file); if (!file_ready(file)) to::file_load(file, 5);
+    const s32 texture = s32(to::texture_index(r32(p + FILE_), r32(record + KIND_TEXTURE))); if (texture < 0) return 0;
     w16(p + TEXTURE, u32(texture)); w16(p + KIND, u32(kind)); w16(p + FLAGS, r16(record + KIND_FLAGS) | Fresh);
     if (const s32 colour = byte(record + KIND_COLOUR); colour > 0) { w32(p + COLOUR, r32(Colours + u32(colour) * 4)); w16(p + FLAGS, r16(p + FLAGS) | Coloured); }
     w16(p + SIZE, r16(record + KIND_SIZE)); w16(p + LIFE, r16(record + KIND_LIFE)); w16(p + DAMAGE, r16(record + KIND_DAMAGE)); w8(p + REACH, r8(record + KIND_REACH)); w8(p + IMPORTANCE, r8(record + KIND_IMPORTANCE));
     w32(p + HANDLER, r32(record + KIND_HANDLER)); copy_place(p + PLACE, place); w16(p + OPACITY, 255); store_vector(p + SPEED, {0, 0, 0}); store_vector(p + OWN_A, {0, 0, 0});
     for (u32 i = 0; i < 6; i += 2) { w16(p + HALF_A + i, 0); w16(p + ANGLES + i, 0); }
-    w16(p + SECTION, section == -1 ? guest(section_at_position, place, 0) : u32(section));
+    w16(p + SECTION, section == -1 ? to::section_at_position(place, 0) : u32(section));
     if (owner) { w32(p + OWNER, owner); set_bits(owner + E_FLAGS, HasParticles); }
     return p;
 }
@@ -141,7 +140,7 @@ void update_all() {
         if (r16(p + FLAGS) & SlowsDown) for (u32 i = 0; i < 12; i += 4) w32(p + SPEED + i, u32(times(word(p + SPEED + i), 1003) >> 10));
         for (u32 i = 0; i < 12; i += 4) add_to(p + PLACE + i, word(p + SPEED + i));
         if (const u32 handler = r32(p + HANDLER)) guest(handler, p);
-        if (r16(p + FLAGS) & Hits) guest(hit_characters, p);
+        if (r16(p + FLAGS) & Hits) to::particle_hit_characters(p);
         w16(p + FLAGS, r16(p + FLAGS) & ~u32(Fresh)); before = p; p = r32(p + NEXT);
     }
 }
@@ -157,7 +156,7 @@ void fade(u32 p, s32 each) { w16(p + OPACITY, u32(half(p + LIFE) * each)); }    
 void grow(u32 p, s32 by) { add_half(p + SIZE, by); }
 void colour(u32 p, s32 r, s32 g, s32 b) { w8(p + COLOUR, u32(r)); w8(p + COLOUR + 1, u32(g)); w8(p + COLOUR + 2, u32(b)); }
 u32 owner_body(u32 p) { return r32(r32(p + OWNER) + BODY); }
-void use_ring(u32 p) { const u32 file = guest(find_file, 0x1000008); w32(p + FILE_, file); w16(p + TEXTURE, guest(texture_index, file, 0x5000026)); }
+void use_ring(u32 p) { const u32 file = to::find_file(0x1000008); w32(p + FILE_, file); w16(p + TEXTURE, to::texture_index(file, 0x5000026)); }
 
 void bubble_rise(u32 p) {                               // OWN_C: the height of the water surface
     if (fresh(p)) {
@@ -169,7 +168,7 @@ void bubble_rise(u32 p) {                               // OWN_C: the height of 
         if (half(p + LIFE) < 25) fade(p, 5);
         return;
     }
-    const u32 texture = r16(p + TEXTURE); if (texture != guest(texture_index, r32(p + FILE_), 0x5000026) || r32(p + FILE_) != guest(find_file, 0x1000008)) { use_ring(p); w16(p + LIFE, 2); }
+    const u32 texture = r16(p + TEXTURE); if (texture != to::texture_index(r32(p + FILE_), 0x5000026) || r32(p + FILE_) != to::find_file(0x1000008)) { use_ring(p); w16(p + LIFE, 2); }
     w16(p + OPACITY, 125); w32(p + PLACE + 8, r32(p + OWN_C));
 }
 void bubble_small(u32 p) {
@@ -240,9 +239,9 @@ void emit_spiral(u32 p) {                               // looks for "fresh" in 
 }
 void above_player(u32 p) {                              // there is something to use here; not while the player does something else
     if (fresh(p)) w16(p + OPACITY, 0);
-    const u32 control = r32(r32(Player) + CONTROL), near = control + 0x9c, thing = half(near) == -1 ? 0 : guest(placement_get_entity, u32(half(near)));
+    const u32 control = r32(r32(Player) + CONTROL), near = control + 0x9c, thing = half(near) == -1 ? 0 : to::placement_get_entity(u32(half(near)));
     if (!thing || (r32(thing) & 0x220) != 0x20) { w16(near, 0xffff); end_it(p); return; }
-    const u32 script = r32(r32(Player) + SCRIPT); auto does = [&](u32 what) { return (guest(script_is_class, r32(script + 4), what) & 0xff) != 0; };
+    const u32 script = r32(r32(Player) + SCRIPT); auto does = [&](u32 what) { return (to::script_is_class(r32(script + 4), what) & 0xff) != 0; };
     const bool busy = !does(2) && !does(1), away = busy || byte(control + 0x69) == 1 || r32(HeldButtons) & 1; const s32 now = r16(p + OPACITY);
     w16(p + OPACITY, u32(away ? std::max(now - 32, 0) : std::min(now + 32, 255)));
     w16(p + FLAGS, r16(p + OPACITY) ? r16(p + FLAGS) & ~u32(Hidden) : r16(p + FLAGS) | Hidden); w16(p + LIFE, 100);
@@ -402,7 +401,7 @@ void release_owner(u32 owner) {
     for (u32 n = 0; n < LISTS; ++n) { const u32 list = list_at(n), belongs = r32(list + 4); if ((belongs & 0xffffff00) == owner << 8) { if (belongs & Beam) free_points(r32(list)); else w32(list + 4, Orphan); } }
 }
 void add_segment(u32 e, u32 marker_a, u32 marker_b, u32 kind) {
-    Block a(16), b(16); const u32 found_a = guest(marker_whole, e, marker_a, a, 1), found_b = guest(marker_whole, e, marker_b, b, 1); if (found_a == 0xffffffff || found_b == 0xffffffff) return;
+    Block a(16), b(16); const u32 found_a = to::get_marker_world_position(e, marker_a, a, 1), found_b = to::get_marker_world_position(e, marker_b, b, 1); if (found_a == 0xffffffff || found_b == 0xffffffff) return;
     const u32 belongs = (e << 8) + (marker_a & 0xff), p = allocate_point(belongs); if (!p) return;
     const u32 life = r8(TrailKinds + kind * 16 + TRAIL_LIFE), body = r32(e + BODY); w8(p + POINT_KIND, kind); w32(p + BELONGS, belongs); w16(p + POINT_LIFE, life);
     w32(p + POINT_FLAGS, (r32(p + POINT_FLAGS) & ~u32(UnderWater)) | Shown | (body && r8(body + WATER) == 2 ? u32(UnderWater) : 0));
@@ -437,7 +436,7 @@ void update_trails() {
 }
 void draw_trails() {
     if (!r32(DrawingMemory)) return;
-    set_view(); for (u32 n = 0; n < LISTS; ++n) if (const u32 first = r32(list_at(n))) guest(draw_trail, first);
+    set_view(); for (u32 n = 0; n < LISTS; ++n) if (const u32 first = r32(list_at(n))) to::draw_trail(first);
 }
 
 // ---- Lightning: a jagged line through the points of a beam. Whole units.
@@ -479,9 +478,9 @@ void emitter_update(u32 e, u32 body) {
     const u32 s = r32(e + EMITTER); s32 heading = r16(s + HEADING_FROM), pitch = r16(s + PITCH_FROM); const s32 radius = r8(s + START_RADIUS);
     if (has(e + E_FLAGS2, FacesCamera)) guest(turn_towards, body, r32(r32(Camera) + BODY), body, 0x400);
     if (just_made(e)) {
-        const u32 most = r8(s + MOST), items = call(skeleton_create, body, most, 0, most * ITEM_BYTES, r32(s)); w32(s + ITEMS, items);
+        const u32 most = r8(s + MOST), items = to::skeleton_create_blank(body, most, 0, most * ITEM_BYTES, r32(s)); w32(s + ITEMS, items);
         if (!items) { guest(stopped_for_ever, 1, OutOfItems); return; }       // the original then stops for ever
-        const u32 skeleton = r32(body + SKELETON); for (u32 i = 0; i < r16(skeleton); ++i) { const u32 bone = skeleton + BONES + i * BONE_BYTES; w16(bone + GROWN, 1024); w8(bone + FADED, 0); w16(bone + BONE_MODEL, guest(model_index, r32(body + B_FILE), r32(s))); }
+        const u32 skeleton = r32(body + SKELETON); for (u32 i = 0; i < r16(skeleton); ++i) { const u32 bone = skeleton + BONES + i * BONE_BYTES; w16(bone + GROWN, 1024); w8(bone + FADED, 0); w16(bone + BONE_MODEL, to::model_index(r32(body + B_FILE), r32(s))); }
         w16(body + B_COUNT, 0);
     }
     const u32 skeleton = r32(body + SKELETON), bones = skeleton + BONES; auto bone_at = [&](u32 i) { return bones + i * BONE_BYTES; }; auto item_at = [&](u32 i) { return r32(s + ITEMS) + i * ITEM_BYTES; };
@@ -525,8 +524,8 @@ void object_emitter(u32 e, u32 body) {
     const s32 room = difference(r8(s + MOST), word(s + ALIVE)); const bool goes_on = byte(s + GOES_ON) != 0;
     if ((room > 0 || goes_on) && half(body + B_COUNT) < r16(s + STEPS)) {
         for (s32 i = 0, count = std::min<s32>(room, r8(s + EACH_STEP)); i < count; ++i) {
-            const u32 other = guest(spawn_owned_like, body, 4, 5, e); if (!other) return;
-            add_to(s + ALIVE, 1); const u32 b = r32(other + BODY), item = r32(other + ITEM), file = r32(body + B_FILE); w32(b + B_FILE, file); w16(b + MODEL, guest(model_index, file, r32(s)));
+            const u32 other = to::spawn_owned_like(body, 4, 5, e); if (!other) return;
+            add_to(s + ALIVE, 1); const u32 b = r32(other + BODY), item = r32(other + ITEM), file = r32(body + B_FILE); w32(b + B_FILE, file); w16(b + MODEL, to::model_index(file, r32(s)));
             const s32 speed = a_speed(s), headings = range(s, HEADING_FROM, HEADING_TO), pitches = range(s, PITCH_FROM, PITCH_TO), pitch = r16(s + PITCH_FROM) + visual(pitches), heading = r16(s + HEADING_FROM) + visual(headings);
             w16(b + B_COUNT, 0); item_changes(s, item); if (r8(s + FADE_IN)) w16(b + B_OPACITY, 0); if (r8(s + GROW)) for (u32 k = 0; k < 6; k += 2) w16(b + SCALE + k, 0);
             w32(item + ITEM_SPEED, u32(tenth(speed * sine4(heading) >> 10))); w32(item + ITEM_SPEED + 4, u32(tenth(-(speed * cosine4(heading) >> 10)))); w32(item + ITEM_SPEED + 8, u32(tenth(speed * cosine4(pitch) >> 10)));
@@ -539,9 +538,9 @@ void object_emitter(u32 e, u32 body) {
     add_half(body + B_COUNT, 1); w32(s + ALIVE, 0);
 }
 u32 effect_model(Vector v, u32 file_id, u32 script, s32 section, bool only_in_use) {
-    const u32 what = r32(EffectModel); w32(what + 0x3c, file_id); w32(what + 0x40, script); const u32 file = guest(find_file, file_id); if (!file_ready(file)) guest(file_load, file, 5);
-    if (section == -1) { Block place(16); store_vector(place, v); section = s32(guest(section_at_position, place, 8)); }
-    return section_in_use(section) || !only_in_use ? call(spawn_in_section, u32(v.x), u32(v.y), u32(v.z), 4, 10, section) : 0;
+    const u32 what = r32(EffectModel); w32(what + 0x3c, file_id); w32(what + 0x40, script); const u32 file = to::find_file(file_id); if (!file_ready(file)) to::file_load(file, 5);
+    if (section == -1) { Block place(16); store_vector(place, v); section = s32(to::section_at_position(place, 8)); }
+    return section_in_use(section) || !only_in_use ? to::spawn_entity_wrap2(u32(v.x), u32(v.y), u32(v.z), 4, 10, section) : 0;
 }
 void object_update(u32 e, u32 body) {
     const u32 item = r32(e + ITEM), s = r32(r32(e + E_OWNER) + EMITTER);
@@ -570,20 +569,20 @@ void turn_like(u32 body, u32 other) { copy_place(body, other); for (u32 i = 0; i
 u32 like_boomerang(u32 body, u32 other) {               // one bone with the bright model. Returns it
     const u32 bone = r32(body + SKELETON) + BONES; w16(bone + BONE_PITCH, r16(r32(other + SKELETON) + BONES + BONE_PITCH)); w16(bone + BONE_FLAGS, r16(bone + BONE_FLAGS) | TurnsXyz); return bone;
 }
-void bright_model(u32 bone, u32 other) { w16(bone + BONE_MODEL, guest(model_index, r32(other + B_FILE), 0x20001ec)); }
+void bright_model(u32 bone, u32 other) { w16(bone + BONE_MODEL, to::model_index(r32(other + B_FILE), 0x20001ec)); }
 void boomerang_ghost(u32 e, u32 body) {
     const u32 other = r32(r32(e + E_OWNER) + BODY);
-    if (just_made(e)) { turn_like(body, other); guest(update_animation, e); const u32 bone = like_boomerang(body, other); w16(bone + BONE_HEADING, r16(r32(other + SKELETON) + BONES + BONE_HEADING)); bright_model(bone, other); }
+    if (just_made(e)) { turn_like(body, other); to::update_animation(e); const u32 bone = like_boomerang(body, other); w16(bone + BONE_HEADING, r16(r32(other + SKELETON) + BONES + BONE_HEADING)); bright_model(bone, other); }
     add_half(body + B_COUNT, -1); if (const s32 n = half(body + B_COUNT)) w16(body + B_OPACITY, u32(n * 40)); else finish(e);
 }
 void boomerang_glow(u32 e, u32 body) {
     const u32 other = r32(r32(e + E_OWNER) + BODY); w16(body + B_COUNT, 100); if (just_made(e)) w8(body + TRAIL_LENGTH, 15);
-    turn_like(body, other); guest(update_animation, e); const u32 bone = like_boomerang(body, other); w16(bone + BONE_HEADING, 0); bright_model(bone, other);
+    turn_like(body, other); to::update_animation(e); const u32 bone = like_boomerang(body, other); w16(bone + BONE_HEADING, 0); bright_model(bone, other);
 }
 void dripping_place(u32 e, u32 body) {                  // DAMAGE: the height where the drops land; CENTRE: steps from one to the next
     const u32 placement = r32(e + PLACEMENT);
     if (just_made(e)) {
-        w16(body + B_DAMAGE, r32(body + FLOOR)); w16(e + LISTED, r16(e + LISTED) & 0xfffb); guest(relink, e);
+        w16(body + B_DAMAGE, r32(body + FLOOR)); w16(e + LISTED, r16(e + LISTED) & 0xfffb); to::entity_lists_relink(e);
         const u32 pause = r16(placement + 0x1c); w16(body + CENTRE, pause ? pause : u32(chance(25) + 15)); w16(body + B_COUNT, r16(placement + 0x1c));
     }
     const s32 left_ = half(body + B_COUNT); w16(body + B_COUNT, u32(left_ - 1)); if (left_ > 0) return;
@@ -625,9 +624,9 @@ void debris(u32 e, u32 body) {                          // scratch words: the mo
     const u32 models = r32(e + SCRATCH); if (just_made(e)) w16(body + B_COUNT, 0);
     for (s32 from = half(body + B_COUNT), i = from; i < half(body + B_COUNT) + 2; ++i) {
         const u32 model = u32(i) < 8 ? r32(models + u32(i) * 4) : 0; if (!model) continue;
-        const u32 piece = guest(spawn_above, body, u32(half(body + CENTRE)), 4, 1); if (!piece) continue;
+        const u32 piece = to::spawn_entity_above(body, u32(half(body + CENTRE)), 4, 1); if (!piece) continue;
         const u32 b = r32(piece + BODY); w16(b + HEADING, u32(r16(body + HEADING)) + u32(times(quotient(4096, half(b + B_DAMAGE)), i))); for (u32 k = 0; k < 12; k += 4) w32(b + TINT + k, r32(body + TINT + k));     // two colours and the file
-        w16(b + MODEL, guest(model_index, r32(body + B_FILE), model)); const bool sinks = (r32(body + B_SIZE) & 0xfffc) == 404; w16(b + B_DAMAGE, sinks); if (sinks) add_to(b + 8, 0x7800);       // radius 101 marks this kind
+        w16(b + MODEL, to::model_index(r32(body + B_FILE), model)); const bool sinks = (r32(body + B_SIZE) & 0xfffc) == 404; w16(b + B_DAMAGE, sinks); if (sinks) add_to(b + 8, 0x7800);       // radius 101 marks this kind
     }
     add_half(body + B_COUNT, 2); if (half(body + B_COUNT) >= 7) finish(e);
 }
@@ -636,18 +635,18 @@ void debris(u32 e, u32 body) {                          // scratch words: the mo
 void weather_make(u32 w, u32 settings) {
     if (!r32(w)) {
         u32 n = 0; while (n < WEATHERS && r32(Weathers + n * 4)) ++n;
-        if (n == WEATHERS || !guest(allocate_memory, w, WEATHER_POINTS * 8, 2, 0)) return;
+        if (n == WEATHERS || !to::allocate_memory(w, WEATHER_POINTS * 8, 2, 0)) return;
         w32(Weathers + n * 4, w);
     }
     for (u32 i = 0; i < WEATHER_POINTS; ++i) for (u32 k = 0; k < 6; k += 2) { const u32 v = u32(any_visual()); w16(r32(w) + i * 8 + k, v * i); }
     move(w + SETTINGS, settings, SETTING_BYTES); w8(w + WEATHER_KIND, 0); w16(w + WEATHER_SECTION, 0xffff); w32(w + ABOUT, r32(WeatherAbout));
 }
 void weather_end(u32 w) {
-    if (const u32 points = r32(w)) { guest(free_memory, points); guest(join_free_memory); }
+    if (const u32 points = r32(w)) { to::free_memory(points); guest(join_free_memory); }
     for (u32 n = 0; n < WEATHERS; ++n) if (r32(Weathers + n * 4) == w) w32(Weathers + n * 4, 0);
 }
 void weather_end_all() { for (u32 n = 0; n < WEATHERS; ++n) if (const u32 w = r32(Weathers + n * 4)) weather_end(w); }
-void weather_draw_all() { for (u32 n = 0; n < WEATHERS; ++n) if (const u32 w = r32(Weathers + n * 4)) guest(weather_draw, w); }
+void weather_draw_all() { for (u32 n = 0; n < WEATHERS; ++n) if (const u32 w = r32(Weathers + n * 4)) to::weather_draw(w); }
 void weather_blend(u32 a, u32 b, s32 weight, u32 w) {
     if (!r32(w)) weather_make(w, a);
     weight = std::clamp(weight, 0, 1024); const u32 to = w + SETTINGS; auto between = [&](s32 x, s32 y) { return u32(math::lerp_1024(x, y, weight)); };
@@ -669,10 +668,10 @@ void tilt_shadow(u32 body, u32 angles) {                // three tenths of the w
     for (u32 i = 0; i < 2; ++i) { const s32 off = half(angles + i * 2) - wanted[i], by = math::multiply_16_16(magnitude(off), 0x4ccc); add_half(angles + i * 2, off < 0 ? by : -by); }
     w16(angles + 4, 0u - r16(body + HEADING));
 }
-void set_shadow(u32 body, u32 model, u32 strength) { w16(body + SHADOW_MODEL, guest(model_index, r32(body + B_FILE), model)); w16(body + SHADOW, strength); }
+void set_shadow(u32 body, u32 model, u32 strength) { w16(body + SHADOW_MODEL, to::model_index(r32(body + B_FILE), model)); w16(body + SHADOW, strength); }
 u32 draw_shadow(u32 body) {
     s32 number = half(body + SHADOW_MODEL); u32 file = r32(body + B_FILE);
-    if (number < 0) { number = s32(guest(model_index, r32(CommonFile), 0x2000019)); if (number < 0) return 0; file = r32(CommonFile); }      // the round one
+    if (number < 0) { number = s32(to::model_index(r32(CommonFile), 0x2000019)); if (number < 0) return 0; file = r32(CommonFile); }      // the round one
     if (!file_ready(file)) return 0;
     const math::Matrix view = math::load_matrix(View); set_matrix(view); const s32 floor = word(body + (r32(body + STANDS_ON) ? 8 : FLOOR));
     const s32 strength = std::clamp(256 - (difference(word(body + 8), floor) >> 10) / 8, 0, 256); if (!strength) return 1;                    // too high above it
@@ -686,7 +685,7 @@ void draw_all_shadows() {
     for (u32 e = r32(ActiveList); e; e = r32(e + NEXT_ACTIVE)) {
         if ((r32(e + E_FLAGS) & (Drawn | JustMade | Finished)) != Drawn) continue;
         const u32 body = r32(e + BODY); if ((!loaded(half(body + FLOOR_SECTION)) && !loaded(half(body + B_SECTION))) || !r16(body + B_OPACITY) || !r16(body + SHADOW)) continue;
-        if (has(e + E_FLAGS2, HasFloorFlags) && guest(floor_flags, body, 0) & 0x80) continue;
+        if (has(e + E_FLAGS2, HasFloorFlags) && to::get_floor_surface_flags(body) & 0x80) continue;
         guest(draw_actor_shadow, body);
     }
 }
@@ -703,22 +702,22 @@ Vector args(int first) { auto value = [](int i) { return s32(i < 4 ? arg(i) : st
 void add_particles() {
     using namespace particles;
     on("attached_player_hit_effect", 0x800141a4, 0x800141a4, plain<hit_effect>);
-    on("draw_lightning_segment_from_object", 0x800163e4, 0x8001642c, [] { bolt_from_object(arg(1), arg(2), args(3)); return 0u; });
+    on("draw_lightning_segment_from_object", 0x800163e4, 0x8001642c, by_table<to::draw_lightning_segment_from_object>);
     on("boomerang_ghost_trail", 0x8001746c, 0x800174bc, plain<boomerang_ghost>);
     on("boomerang_glow_overlay", 0x800175ac, 0x800175fc, plain<boomerang_glow>);
-    on("draw_lightning_random_end", 0x80018694, 0x800186f4, [] { bolt_random_end(arg(1), arg(2), s32(arg(3)), s32(stacked(4))); return 0u; });
+    on("draw_lightning_random_end", 0x80018694, 0x800186f4, by_table<to::draw_lightning_random_end>);
     on("falling_particles_emitter", 0x8001de08, 0x8001dec8, plain<dripping_place>);
     on("smoke_puff_update", 0x8001e660, 0x8001e724, plain<smoke_puff>);
-    on("build_lightning_bolt", 0x8001f194, 0x8001f268, [] { build_bolt(arg(0), args(1), args(4), s32(stacked(7))); return 0u; });
+    on("build_lightning_bolt", 0x8001f194, 0x8001f268, by_table<to::build_lightning_bolt>);
     on("spark_between_points", 0x8001f644, 0x8001f718, plain<spark_between>);
     on("debris_piece_update", 0x80022224, 0x80022324, plain<debris_piece>);
     on("debris_spawner", 0x80022600, 0x80022700, plain<debris>);
     on("particle_emitter_update", 0x80024a2c, 0x80024b5c, plain<emitter_update>);
     on("particle_object_emitter", 0x80025350, 0x80025480, plain<object_emitter>);
     on("particle_object_update", 0x8002585c, 0x8002598c, plain<object_update>);
-    on("spawn_effect_model", 0x80025cb4, 0x80025de4, [] { return effect_model(args(0), arg(3), stacked(4), s32(stacked(5)), stacked(6) != 0); });
+    on("spawn_effect_model", 0x80025cb4, 0x80025de4, by_table<to::spawn_effect_model>);
     on("trails_init", 0x8002ab80, 0x8002ad74, plain<trails_init>);
-    on("trail_add_points", 0x8002abf0, 0x8002ade4, [] { return add_points(arg(0), arg(1), arg(2), s32(arg(3)), stacked(4)); });
+    on("trail_add_points", 0x8002abf0, 0x8002ade4, by_table<to::trail_add_points>);
     on("trail_free", 0x8002acc4, 0x8002aeb8, plain<free_points>);
     on("trail_release_entity", 0x8002ad28, 0x8002af1c, plain<release_owner>);
     // Reached through the table of kinds
@@ -768,27 +767,59 @@ void add_particles() {
     on("particles_link_free_list", 0x80036c40, 0x80036e80, plain<link_free_list>);
     on("particle_setup", 0x80036ca8, 0x80036ee8, [] { return set_up(s32(arg(0)), arg(1), s32(arg(2)), arg(3), stacked(4)); });
     on("particle_find_replaceable", 0x80036e80, 0x800370c0, [] { return find_replaceable(s32(arg(0))); });
-    on("particles_spawn_burst", 0x80036ec4, 0x80037104, [] { spawn_burst(s32(arg(0)), arg(1), s32(arg(2)), s32(arg(3)), s32(stacked(4))); return 0u; });
-    on("particle_spawn_whole_units", 0x8003703c, 0x8003727c, [] { return spawn_whole_units(s32(arg(0)), arg(1)); });
-    on("particle_spawn_xyz", 0x80037088, 0x800372c8, [] { return spawn_xyz(s32(arg(0)), args(1), s32(stacked(4))); });
-    on("particle_spawn_at_body", 0x800370bc, 0x800372fc, [] { return spawn_at_body(s32(arg(0)), arg(1), arg(2)); });
-    on("particle_spawn", 0x800370e4, 0x80037324, [] { return spawn(s32(arg(0)), arg(1), s32(arg(2)), arg(3)); });
+    on("particles_spawn_burst", 0x80036ec4, 0x80037104, by_table<to::particles_spawn_burst>);
+    on("particle_spawn_whole_units", 0x8003703c, 0x8003727c, by_table<to::particle_spawn_whole_units>);
+    on("particle_spawn_xyz", 0x80037088, 0x800372c8, by_table<to::particle_spawn_xyz>);
+    on("particle_spawn_at_body", 0x800370bc, 0x800372fc, by_table<to::particle_spawn_at_body>);
+    on("particle_spawn", 0x800370e4, 0x80037324, by_table<to::particle_spawn>);
     on("particles_update", 0x800371c4, 0x80037404, plain<update_all>);
     on("particles_owner_removed", 0x800373a4, 0x800375e4, plain<owner_removed>);
     on("particles_kill_by_pack", 0x800376ec, 0x8003792c, plain<kill_by_pack>);
-    on("weather_blend_settings", 0x8004f7bc, 0x8004f97c, [] { weather_blend(arg(0), arg(1), s32(arg(2)), arg(3)); return 0u; });
+    on("weather_blend_settings", 0x8004f7bc, 0x8004f97c, by_table<to::weather_blend_settings>);
     on("weather_free_all", 0x8004f930, 0x8004faf0, plain<weather_end_all>);
     on("weather_free", 0x8004f984, 0x8004fb44, plain<weather_end>);
     on("weather_create", 0x8004f9f0, 0x8004fbb0, plain<weather_make>);
     on("weather_draw_all", 0x8005018c, 0x8005034c, plain<weather_draw_all>);
     on("tilt_shadow_to_floor", 0x8005ce40, 0x8005d0f0, plain<tilt_shadow>);
-    on("set_actor_shadow", 0x8005ece8, 0x8005ef98, [] { set_shadow(arg(0), arg(1), arg(2)); return 0u; });
+    on("set_actor_shadow", 0x8005ece8, 0x8005ef98, by_table<to::set_actor_shadow>);
     on("draw_actor_shadow", 0x8005ed24, 0x8005efd4, [] { return draw_shadow(arg(0)); });
     on("draw_all_shadows", 0x8005f05c, 0x8005f30c, plain<draw_all_shadows>);
-    on("add_trail_segment", 0x8006071c, 0x800609cc, [] { add_segment(arg(0), arg(1), arg(2), arg(3)); return 0u; });
+    on("add_trail_segment", 0x8006071c, 0x800609cc, by_table<to::add_trail_segment_fast_stack>);
     on("add_trail_segment_fast_stack", 0x800609ac, 0x80060c5c, [] { add_segment(arg(0), arg(1), arg(2), arg(3)); return 0u; });
     on("allocate_trail_segment", 0x800609f4, 0x80060ca4, [] { return allocate_point(arg(0)); });
     on("update_trails", 0x80060ad0, 0x80060d80, plain<update_trails>);
     on("draw_trails", 0x80060e50, 0x80061100, plain<draw_trails>);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace particles;
+u32 spawn_effect_model(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5, u32 a6) { return effect_model(Vector{s32(a0), s32(a1), s32(a2)}, a3, a4, s32(a5), a6 != 0); }
+u32 particle_spawn(u32 a0, u32 a1, u32 a2, u32 a3) { return spawn(s32(a0), a1, s32(a2), a3); }
+u32 add_trail_segment_fast_stack(u32 a0, u32 a1, u32 a2, u32 a3) { add_segment(a0, a1, a2, a3); return 0u; }
+u32 particle_spawn_at_body(u32 a0, u32 a1, u32 a2) { return spawn_at_body(s32(a0), a1, a2); }
+void trail_release_entity(u32 a0) { release_owner(a0); }
+u32 set_actor_shadow(u32 a0, u32 a1, u32 a2) { set_shadow(a0, a1, a2); return 0u; }
+void particles_owner_removed(u32 a0) { owner_removed(a0); }
+void particles_kill_by_pack(u32 a0) { kill_by_pack(a0); }
+void particles_clear() { clear_all(); }
+void spark_between_points(u32 a0) { spark_between(a0); }
+u32 particle_spawn_xyz(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { return spawn_xyz(s32(a0), Vector{s32(a1), s32(a2), s32(a3)}, s32(a4)); }
+u32 build_lightning_bolt(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5, u32 a6, u32 a7) { build_bolt(a0, Vector{s32(a1), s32(a2), s32(a3)}, Vector{s32(a4), s32(a5), s32(a6)}, s32(a7)); return 0u; }
+u32 trail_add_points(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { return add_points(a0, a1, a2, s32(a3), a4); }
+u32 particles_spawn_burst(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { spawn_burst(s32(a0), a1, s32(a2), s32(a3), s32(a4)); return 0u; }
+void weather_create(u32 a0, u32 a1) { weather_make(a0, a1); }
+u32 weather_blend_settings(u32 a0, u32 a1, u32 a2, u32 a3) { weather_blend(a0, a1, s32(a2), a3); return 0u; }
+u32 particle_spawn_whole_units(u32 a0, u32 a1) { return spawn_whole_units(s32(a0), a1); }
+u32 draw_lightning_segment_from_object(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5) { bolt_from_object(a1, a2, Vector{s32(a3), s32(a4), s32(a5)}); return 0u; }
+void trail_free(u32 a0) { free_points(a0); }
+u32 draw_lightning_random_end(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { bolt_random_end(a1, a2, s32(a3), s32(a4)); return 0u; }
+void tilt_shadow_to_floor(u32 a0, u32 a1) { tilt_shadow(a0, a1); }
+void particles_update() { update_all(); }
+void update_trails() { particles::update_trails(); }
+void particles_alloc() { alloc_all(); }
+void trails_init() { particles::trails_init(); }
+void weather_free_all() { weather_end_all(); }
+void weather_draw_all() { particles::weather_draw_all(); }
 }

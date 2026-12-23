@@ -1,5 +1,6 @@
 // Collision: shapes, rays against the map and objects, spheres against the map and objects, and who hits whom.
 #include "collision.h"
+#include "calls.h"
 #include <algorithm>
 
 namespace atl::coll {
@@ -267,19 +268,6 @@ s32 line_of_sight(const V3& from, const V3& to, V3* hit) {
     }
     return best;
 }
-static u32 line_of_sight_hook() {
-    const u32 out = arg(2); const V3 none = {s32(0x80000000), 0, 0}; V3 hit = none;
-    const s32 r = line_of_sight(v3(arg(0)), v3(arg(1)), out ? &hit : nullptr); if (out && r > 0) put(out, hit); return u32(r);
-}
-static u32 camera_line_blocked() {
-    if (r8(CAMERA_MODE) == 1) return 0;
-    const V3 a = v3(arg(0)), way = v3(arg(1)), eye = v3(VIEW_FROM); V3 from, to;
-    for (int i = 0; i < 3; ++i) { from[i] = add(a[i] >> 6, eye[i]); to[i] = add(from[i], way[i] >> 6); }
-    const u32 section = section_at(to);
-    if (const s32 d = ray_objects(from, way, ray_doorways(section, ray_section(from, way, section, 8)))) return u32(d);
-    const u32 other = section_at(from); if (other == section) return 0;
-    return u32(std::max(0, ray_section(from, way, other, 8)));
-}
 
 // ---- Spheres
 struct Sphere {                                         // the original's layout
@@ -394,26 +382,11 @@ void sphere_vs_section(u32 body, u32 flags) {
     for (int i = 0; i < 3; ++i) s.at[i] = add(s.at[i], shl(origin[i], 10));
     s.at.z = sub(s.at.z, lift); put(body, s.at); put(body + SPEED, s.speed);
 }
-static u32 sphere_vs_map_section() { sphere_vs_section(arg(0), arg(1)); return 0; }
 static u32 push_total_clear() { for (u32 i = 0; i < 12; i += 4) w32(PUSH_TOTAL + i, 0); return 0; }
 
 // The original moved its stack to the fast memory here and kept the old place in two variables.
 static void note_stack(u32 room) { w32(SAVED_STACK, cpu->gpr[29] - room); w32(SAVED_STACK + 4, cpu->gpr[31]); }
 static void object_map(u32 entity) { const u32 f = r32(entity + FLAGS2); sphere_vs_section(r32(entity + BODY), ((f & 0x6011) | 12) & ~(f & 4)); }
-static u32 object_vs_map() { note_stack(8); object_map(arg(0)); return 0; }
-
-static u32 ride_platform() {
-    const u32 rider = arg(0), platform = arg(1); if (!rider || !platform) return 0;
-    const u32 body = r32(rider + BODY), on = r32(platform + BODY); V3 p = v3(body); const V3 v = v3(on + SPEED);
-    for (int i = 0; i < 3; ++i) p[i] = add(p[i], v[i]);
-    put(body, p); const V3 c = v3(on);
-    if (const s32 turn = h16(on + TURN)) {
-        const s32 s = sine(u32(-turn)), k = cosine(u32(-turn)), x = sub(p.x, c.x), y = sub(p.y, c.y);
-        p.x = add(c.x, add(mul12(y, -s), mul12(x, k))); p.y = add(c.y, add(mul12(y, k), mul12(x, s)));
-        put(body, p); w16(body + HEADING, r16(body + HEADING) + u32(turn));
-    }
-    return 0;
-}
 
 // A model's triangle in whole units, already in its place.
 static s32 slope(const V3 t[3], bool front) {
@@ -507,7 +480,6 @@ static void objects(u32 entity, u32 body) {
         }
     }
 }
-static u32 object_vs_objects() { objects(arg(0), arg(1)); return 0; }
 
 // Placed models, 32 bytes from +4: +4 position, +0x10 angles, +0x16 flags (1 solid, 2 gone), +0x1a middle, +0x1c radius, +0x1e part.
 static void statics(u32 entity, u32 body) {
@@ -522,7 +494,7 @@ static void statics(u32 entity, u32 body) {
             if (!within(p.x, q.x, far) || !within(p.y, q.y, far) || mag((p.z >> 10) + (size >> 16) - ((q.z >> 10) + h16(m + 0x1a))) > far) continue;
             put(stand_in, q); w16(stand_in + ANGLES, 0u - r16(m + 0x12)); w16(stand_in + ANGLES + 2, 0u - r16(m + 0x10)); w16(stand_in + ANGLES + 4, 0u - r16(m + 0x14)); w16(stand_in + PART, r16(m + 0x1e));
             Sphere s = sphere_of(body, flags); s.at.z = add(s.at.z, lift); s.ground = ground; copy_in(place.a, &s, sizeof s);
-            guest(for_single_part, stand_in, sphere_vs_bone_callback, place.a, 0x8000);
+            to::for_single_part(stand_in, sphere_vs_bone_callback, place.a, 0x8000);
             s = sphere(place.a); ground = s.ground; if (!s.hit) continue;
             mark_hit(body, s, lift);
             if (ground) { w16(body + FLOOR_SECTION, 0xffff); w32(body + POLY, 0); w32(body + RECORD, 0); w32(body + STANDS_ON, 0); w8(body + GROUND, 1); }
@@ -530,9 +502,7 @@ static void statics(u32 entity, u32 body) {
     }
     if (entity && (r32(body + BODY_FLAGS) & 0x40000) && (r32(entity + FLAGS2) & 0x2000) && h16(body + DAMAGE) > 0) w16(body + DAMAGE, 0xfffe);
 }
-static u32 object_vs_static_props() { statics(arg(0), arg(1)); return 0; }
 static void objects_and_statics(u32 entity, u32 body) { if (loaded(h16(body + SECTION))) { objects(entity, body); statics(entity, body); } }
-static u32 object_vs_objects_and_statics() { if (loaded(h16(arg(1) + SECTION))) note_stack(0x10); objects_and_statics(arg(0), arg(1)); return 0; }
 
 // ---- Bodies against bodies
 // Bodies may be flattened: the radius then changes with the direction.
@@ -559,24 +529,6 @@ static V3 direction(u32 a, u32 b) {                     // from b to a, length 0
 }
 static u32 entity_direction() { put(arg(2), direction(arg(0), arg(1))); return 0; }
 
-static u32 collide_bodies_push_apart() {
-    for (u32 a = first(BODIES), after; a; a = after) {
-        after = next(a, BODIES); if (r32(a) & (HIDDEN | 0x400000)) continue;
-        const u32 one = r32(a + BODY);
-        for (u32 b = after, then; b; b = then) {
-            then = next(b, BODIES); if (r32(b) & (HIDDEN | 0x400000)) continue;
-            const u32 two = r32(b + BODY); if (!boxes_meet(one, two)) continue;
-            const bool heavy_a = r32(a + FLAGS2) & 0x100000, heavy_b = r32(b + FLAGS2) & 0x100000, fixed_a = r32(a) & FIXED, fixed_b = r32(b) & FIXED;
-            const bool both = fixed_a && fixed_b && !heavy_a && !heavy_b; s32 deep = gap(one, two); if (deep >= 0) continue;
-            deep = std::max(deep, -0x32); const V3 d = direction(one, two);
-            const auto shift = [&](u32 body, s32 n) { V3 p = v3(body); for (int i = 0; i < 3; ++i) p[i] = add(p[i], mul(n, d[i])); put(body, p); };
-            if ((!fixed_a && !heavy_a) || both) shift(one, -deep);
-            if ((!fixed_b && !heavy_b) || both) shift(two, deep);
-        }
-    }
-    return 0;
-}
-
 static void knock_back(u32 body, u32 angle) {
     s32 x = sine(angle) * 8, y = cosine(angle) * 8; if (!r8(body + GROUND)) { x >>= 1; y >>= 1; }
     w32(body + SPEED, r32(body + SPEED) - u32(x)); w32(body + SPEED + 4, r32(body + SPEED + 4) - u32(y));
@@ -591,19 +543,8 @@ static void touch_item(u32 by, u32 item) {
     if (!h16(body + TAKEN) && s8(r8(item + KIND)) == K_ITEM) w16(body + TAKEN, 1);
 }
 static u32 mark_missile_touched() { touch_item(arg(0), arg(1)); return 0; }
-static u32 collide_pickups() {
-    for (u32 a = first(COLLECTORS); a; a = next(a, COLLECTORS)) {
-        if ((r32(a) & (0x1000000 | HIDDEN | SPENT)) != 0x1000000) continue;
-        const u32 body = r32(a + BODY);
-        for (u32 b = first(PICKUPS); b; b = next(b, PICKUPS)) {
-            if (r32(b) & (HIDDEN | SPENT)) continue;
-            const u32 item = r32(b + BODY); if (!h16(item + TAKEN) && boxes_meet(body, item) && gap(body, item) < 0) touch_item(a, b);
-        }
-    }
-    return 0;
-}
 
-constexpr u32 hurt_player = at(0x80013b98, 0x80013b98), hurt_player_full = at(0x80013bd4, 0x80013bd4), hurt_player_short = at(0x80013b64, 0x80013b64);
+constexpr u32 hurt_player = at(0x80013b98, 0x80013b98), hurt_player_full = at(0x80013bd4, 0x80013bd4);
 static void melee_hit(u32 by, u32 victim) {
     const u32 mine = r32(by + BODY), body = r32(victim + BODY), state = r32(victim + SCRIPT); s32 damage = 0;
     if (r32(victim + FLAGS2) & 0x80) return;
@@ -616,7 +557,7 @@ static void melee_hit(u32 by, u32 victim) {
     }
     if (s8(r8(by + KIND)) == K_PLAYER) damage = h16(mine + DAMAGE);
     if (s8(r8(victim + KIND)) == K_ENEMY && (r32(by + FLAGS2) & 0x200)) w16(body + HEALTH, 0xffff);
-    else if (!(r32(victim + FLAGS2) & 0x80000)) guest(take_damage, victim, body, u32(damage), 1);
+    else if (!(r32(victim + FLAGS2) & 0x80000)) to::character_take_damage(victim, body, u32(damage));
     if (h16(body + HEALTH) <= 0) return;
     if (const u32 anims = r32(victim + ANIMS)) {
         if (state) w32(state + 12, r32(anims + 0x58));
@@ -647,20 +588,169 @@ static void missile_hit(u32 victim, u32 missile) {
         } else {
             if (!(flags() & 0x1000000)) {
                 if (s8(r8(victim + KIND)) == K_ENEMY && (r32(missile + FLAGS2) & 0x200)) w16(body + HEALTH, 0xffff);
-                else if (!(flags() & 0x80000)) guest(take_damage, victim, body, u32(damage), 1);
+                else if (!(flags() & 0x80000)) to::character_take_damage(victim, body, u32(damage));
             }
             w32(body + HIT_ANIM, 0x400001e);
         }
     };
     react();
     if (flags() & 0x1000000) { if ((r32(victim + MODEL) & 0xffff0000) == 0x30020000) w32(state + 12, r32(r32(victim + ANIMS) + 0x58)); }
-    else if (h16(body + HEALTH) < 0) { w16(victim + LISTED, r16(victim + LISTED) & 0xfbff); guest(relink_lists, victim); }
+    else if (h16(body + HEALTH) < 0) { w16(victim + LISTED, r16(victim + LISTED) & 0xfbff); to::entity_lists_relink(victim); }
     else if (const u32 anims = r32(victim + ANIMS); anims && state) w32(state + 12, r32(anims + 0x58));
     if (!(r32(missile + FLAGS2) & 0x100)) w16(mine + DAMAGE, 0xffff);
 }
 static u32 apply_missile_hit() { missile_hit(arg(0), arg(1)); return 0; }
 
-static u32 collide_missiles() {
+// Particle: +8 position, +0x42 flags (1 harmless, 0x800 hurts the player, 0x1000 hurts characters), +0x4c radius, +0x50 damage.
+
+// ---- Moving
+void ground_effects(u32 entity, u32 body, u32 f) {
+    constexpr u32 player_hazard = at(0x8003806c, 0x800382ac);
+    const auto speed = [&](u32 i) { return s32(r32(body + SPEED + i * 4)); }; const bool player = s8(r8(entity + KIND)) == K_PLAYER;
+    if (f & 2) w32(body + SPEED + 8, u32(speed(2)) + 0xc800);
+    if (f & 4) w32(body + SPEED + 8, u32(speed(2)) + 0x19000);
+    if (f & 0x60) w32(entity + FLAGS2, r32(entity + FLAGS2) | 0x4000);                // slides
+    if (f & 0x780) {
+        const u32 hazard = f & 0x80 ? 8 : (f >> 8 & 1) + (f >> 9 & 1) * 2 + (f >> 10 & 1) * 4;
+        if (player) guest5(player_hazard, hazard, entity, body, r32(entity + SCRIPT), r32(entity + MILO)); else to::character_touch_hazard(hazard, entity, body, r32(entity + SCRIPT));
+    }
+    if (f & 0x800) for (u32 i = 0; i < 3; ++i) w32(body + SPEED + i * 4, u32(mul(speed(i), 0x3cc) >> 10));
+    if (f & 0x1000) for (u32 i = 0; i < 3; ++i) w32(body + SPEED + i * 4, u32(mul(speed(i), 0x333) >> 10));
+    if ((f & 0xe000) && player) { const u32 milo = r32(entity + MILO); w8(milo + 0xa7, r8(milo + 0xa7) + (f >> 13 & 1) + (f >> 14 & 1) * 2 + (f >> 15 & 1) * 4); }
+}
+
+}
+
+namespace atl {
+void add_collision() {
+    using namespace coll; const auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { add("coll", name, at(usa, eu), fn); };
+    on("point_in_triangle", 0x800532f8, 0x800534f0, point_in_triangle);
+    on("ray_hit_triangle", 0x800534f4, 0x800536ec, ray_hit_triangle);
+    on("ray_hit_strips", 0x80053694, 0x8005388c, ray_hit_strips);
+    on("ray_hit_map_section", 0x80053798, 0x80053990, ray_hit_map_section);
+    on("ray_hit_section_doorways", 0x80053b30, 0x80053d28, ray_hit_section_doorways);
+    on("camera_line_blocked", 0x80053c8c, 0x80053e84, by_table<to::camera_line_blocked>);
+    on("line_of_sight", 0x800562e8, 0x800564e0, by_table<to::line_of_sight>);
+    on("ray_hit_bone_callback", 0x800564b0, 0x800566a8, ray_hit_bone);
+    on("ray_make_bounds", 0x80056794, 0x8005698c, ray_make_bounds);
+    on("ray_hit_objects", 0x80056874, 0x80056a6c, ray_hit_objects);
+    on("push_total_clear", 0x800569cc, 0x80056bc4, push_total_clear);
+    on("ledge_guard_check", 0x80056b14, 0x80056d0c, ledge_guard_check);
+    on("closest_point_triangle", 0x80056be8, 0x80056de0, closest_point_triangle);
+    on("sphere_triangle_distance", 0x80057300, 0x800574f8, sphere_triangle_distance);
+    on("sphere_resolve_triangle", 0x800575c0, 0x800577b8, sphere_resolve_triangle);
+    on("sphere_vs_map_strips", 0x800578bc, 0x80057ab4, sphere_vs_map_strips);
+    on("sphere_vs_map_section", 0x80057b44, 0x80057d3c, by_table<to::sphere_vs_map_section>);
+    on("object_vs_map", 0x80057f10, 0x80058108, by_table<to::object_vs_map>);
+    on("ride_platform", 0x80057f74, 0x8005816c, by_table<to::ride_platform>);
+    on("triangle_slope", 0x800580d0, 0x800582c8, triangle_slope);
+    on("point_over_triangle", 0x80058220, 0x80058418, point_over_triangle);
+    on("sphere_resolve_object_triangle", 0x80058498, 0x80058690, sphere_resolve_object_triangle);
+    on("sphere_triangle_distance_local", 0x800586b8, 0x800588b0, sphere_triangle_distance_local);
+    on("sphere_vs_bone_callback", 0x8005889c, 0x80058a94, sphere_vs_bone);
+    on("object_vs_objects", 0x80058d84, 0x80058f7c, by_table<to::object_vs_objects>);
+    on("object_vs_objects_and_statics", 0x800591bc, 0x800593b4, by_table<to::object_vs_objects_and_statics>);
+    on("object_vs_static_props", 0x80059258, 0x80059450, by_table<to::object_vs_static_props>);
+    on("body_gap", 0x8002a800, 0x8002a9f4, body_gap);
+    on("entity_direction", 0x80039c54, 0x80039e9c, entity_direction);
+    on("apply_knockback", 0x8003831c, 0x8003855c, apply_knockback);
+    on("collide_bodies_push_apart", 0x80038ad8, 0x80038d18, by_table<to::collide_bodies_push_apart>);
+    on("collide_pickups", 0x80038378, 0x800385b8, by_table<to::collide_pickups>);
+    on("mark_missile_touched", 0x800390d4, 0x80039314, mark_missile_touched);
+    on("apply_melee_hit", 0x8003912c, 0x8003936c, apply_melee_hit);
+    on("apply_missile_hit", 0x8003930c, 0x8003954c, apply_missile_hit);
+    on("collide_missiles", 0x8003850c, 0x8003874c, by_table<to::collide_missiles>);
+    on("collide_melee_attacks", 0x80038748, 0x80038988, by_table<to::collide_melee_attacks>);
+    on("melee_hit_scan", 0x80038de0, 0x80039020, by_table<to::melee_hit_scan>);
+    on("particle_hit_characters", 0x800373e8, 0x80037628, by_table<to::particle_hit_characters>);
+    on("apply_ground_effects", 0x800377e8, 0x80037a28, by_table<to::apply_ground_effects>);
+    on("move_and_collide_all", 0x80037a80, 0x80037cc0, by_table<to::move_and_collide_all>);
+    add_paths();
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace coll;
+u32 melee_hit_scan(u32 a0, u32 a1) {                           // whom: 0 enemies, 1 enemies and items, 2 the player, above 2 all
+    const u32 by = a0, whom = a1 & 0xffff, body = r32(by + BODY), state = r32(by + SCRIPT); u32 hit = 0;
+    for (u32 e = first(BODIES), after; e; e = after) {
+        after = next(e, BODIES); const u32 other = r32(e + BODY); const s8 kind = s8(r8(e + KIND));
+        if (whom == 1 ? kind != K_ENEMY && kind != K_ITEM : whom == 2 ? kind != K_PLAYER || (r32(e + FLAGS2) & 0x80) : !whom && kind != K_ENEMY) continue;
+        const s32 reach = r16(body + BODY_FLAGS); const u32 f = r32(e);
+        if (!boxes_meet(body, other, reach) || (f & HIDDEN) || ((f & 0x4000) && script_is(r32(r32(e + SCRIPT) + 4), 14))) continue;
+        if (s32(r32(body + 8)) > add(s32(r32(other + 8)), shl(h16(other + CENTRE) + body_radius(other), 10)) && !(r32(by) & 0x40000)) continue;
+        if (!(f & 8) || e == by || (r32(by) & 2 & f) || gap(body, other) - reach >= 0) continue;
+        if (((u32(h16(body + HEADING)) - heading(body, other)) & 0xfff) - 0x38e <= 0x8e4) continue;            // not in front
+        melee_hit(by, e); hit = 1; const u32 anim = r32(state + 4); w32(other + HIT_BY, by); w32(other + HIT_ANIM, anim);
+    }
+    return hit;
+}
+u32 line_of_sight(u32 a0, u32 a1, u32 a2) {
+    const u32 out = a2; const V3 none = {s32(0x80000000), 0, 0}; V3 hit = none;
+    const s32 r = coll::line_of_sight(v3(a0), v3(a1), out ? &hit : nullptr); if (out && r > 0) put(out, hit); return u32(r);
+}
+void object_vs_objects(u32 a0, u32 a1) { objects(a0, a1); }
+void object_vs_static_props(u32 a0, u32 a1) { statics(a0, a1); }
+void sphere_vs_map_section(u32 a0, u32 a1) { sphere_vs_section(a0, a1); }
+u32 camera_line_blocked(u32 a0, u32 a1) {
+    if (r8(CAMERA_MODE) == 1) return 0;
+    const V3 a = v3(a0), way = v3(a1), eye = v3(VIEW_FROM); V3 from, to;
+    for (int i = 0; i < 3; ++i) { from[i] = add(a[i] >> 6, eye[i]); to[i] = add(from[i], way[i] >> 6); }
+    const u32 section = section_at(to);
+    if (const s32 d = ray_objects(from, way, ray_doorways(section, ray_section(from, way, section, 8)))) return u32(d);
+    const u32 other = section_at(from); if (other == section) return 0;
+    return u32(std::max(0, ray_section(from, way, other, 8)));
+}
+u32 ride_platform(u32 a0, u32 a1) {
+    const u32 rider = a0, platform = a1; if (!rider || !platform) return 0;
+    const u32 body = r32(rider + BODY), on = r32(platform + BODY); V3 p = v3(body); const V3 v = v3(on + SPEED);
+    for (int i = 0; i < 3; ++i) p[i] = add(p[i], v[i]);
+    put(body, p); const V3 c = v3(on);
+    if (const s32 turn = h16(on + TURN)) {
+        const s32 s = sine(u32(-turn)), k = cosine(u32(-turn)), x = sub(p.x, c.x), y = sub(p.y, c.y);
+        p.x = add(c.x, add(mul12(y, -s), mul12(x, k))); p.y = add(c.y, add(mul12(y, k), mul12(x, s)));
+        put(body, p); w16(body + HEADING, r16(body + HEADING) + u32(turn));
+    }
+    return 0;
+}
+void object_vs_map(u32 a0) { note_stack(8); object_map(a0); }
+void object_vs_objects_and_statics(u32 a0, u32 a1) { if (loaded(h16(a1 + SECTION))) note_stack(0x10); objects_and_statics(a0, a1); }
+void apply_ground_effects(u32 a0, u32 a1, u32 a2) { ground_effects(a0, a1, a2); }
+u32 particle_hit_characters(u32 a0) {
+    const u32 p = a0; if (!r16(p + 0x4c) || s8(r8(p + 0x50)) <= 0 || (r16(p + 0x42) & 1)) return 0;
+    u32 hit = 0; bool player = true;
+    for (u32 e = r32(PLAYER); e;) {
+        const u32 body = r32(e + BODY), state = r32(e + SCRIPT);
+        const auto busy = [&](u32 kind) { return script_is(r32(state + 4), kind) || script_is(r32(state + 12), kind); };
+        if ((e != r32(PLAYER) || (r16(p + 0x42) & 0x800)) && !(r32(e + FLAGS2) & 0x80) && !busy(13) && !busy(14)) {
+            const u32 size = r32(body + SIZE); const V3 a = v3(p + 8), b = v3(body); const s32 far = r16(p + 0x4c) + radius(s32(size));
+            const s32 x = shl(sub(a.x, b.x) >> 10, int(size & 1)), y = shl(sub(a.y, b.y) >> 10, int(size & 1)), z = shl(sub(a.z, b.z) >> 10, int(size >> 1 & 1));
+            if (mag(x) <= far && mag(y) <= far && mag(z) <= far && squares(x, y, z) < mul(far, far)) {
+                if (player) {
+                    const u32 milo = r32(PLAYER); w32(state + 12, r32(r32(milo + MILO) + 0x74)); to::request_animation(milo, 1);
+                    guest5(hurt_player_full, u32(s32(s8(r8(p + 0x50)))), e, 1, 1, 1, 0); w16(p + 0x42, r16(p + 0x42) & 0xf7ff);
+                } else { to::character_take_damage(e, body, u32(s32(s8(r8(p + 0x50))))); w16(p + 0x42, r16(p + 0x42) & 0xefff); }
+                hit = 1; knock_back(body, heading(p + 8, body)); w8(p + 0x50, 0xff);
+            }
+        }
+        if (!(r16(p + 0x42) & 0x1000)) break;
+        e = player ? first(CHARACTERS) : next(e, CHARACTERS); player = false;
+    }
+    return hit;
+}
+u32 collide_pickups() {
+    for (u32 a = first(COLLECTORS); a; a = next(a, COLLECTORS)) {
+        if ((r32(a) & (0x1000000 | HIDDEN | SPENT)) != 0x1000000) continue;
+        const u32 body = r32(a + BODY);
+        for (u32 b = first(PICKUPS); b; b = next(b, PICKUPS)) {
+            if (r32(b) & (HIDDEN | SPENT)) continue;
+            const u32 item = r32(b + BODY); if (!h16(item + TAKEN) && boxes_meet(body, item) && gap(body, item) < 0) touch_item(a, b);
+        }
+    }
+    return 0;
+}
+u32 collide_missiles() {
     for (int against_player = 0; against_player < 2; ++against_player)
         for (u32 m = first(MISSILES), after; m; m = after) {
             after = next(m, MISSILES);
@@ -674,9 +764,25 @@ static u32 collide_missiles() {
         }
     return 0;
 }
-
-static u32 collide_melee_attacks() {
-    constexpr u32 marker_place = at(0x8005fbc8, 0x8005fe78), spawn_effect = at(0x80025cb4, 0x80025de4), HAND = 0x7008002;
+u32 collide_bodies_push_apart() {
+    for (u32 a = first(BODIES), after; a; a = after) {
+        after = next(a, BODIES); if (r32(a) & (HIDDEN | 0x400000)) continue;
+        const u32 one = r32(a + BODY);
+        for (u32 b = after, then; b; b = then) {
+            then = next(b, BODIES); if (r32(b) & (HIDDEN | 0x400000)) continue;
+            const u32 two = r32(b + BODY); if (!boxes_meet(one, two)) continue;
+            const bool heavy_a = r32(a + FLAGS2) & 0x100000, heavy_b = r32(b + FLAGS2) & 0x100000, fixed_a = r32(a) & FIXED, fixed_b = r32(b) & FIXED;
+            const bool both = fixed_a && fixed_b && !heavy_a && !heavy_b; s32 deep = gap(one, two); if (deep >= 0) continue;
+            deep = std::max(deep, -0x32); const V3 d = direction(one, two);
+            const auto shift = [&](u32 body, s32 n) { V3 p = v3(body); for (int i = 0; i < 3; ++i) p[i] = add(p[i], mul(n, d[i])); put(body, p); };
+            if ((!fixed_a && !heavy_a) || both) shift(one, -deep);
+            if ((!fixed_b && !heavy_b) || both) shift(two, deep);
+        }
+    }
+    return 0;
+}
+u32 collide_melee_attacks() {
+    constexpr u32 spawn_effect = at(0x80025cb4, 0x80025de4), HAND = 0x7008002;
     Frame mark(16);
     for (u32 a = first(ATTACKS), after; a; a = after) {
         const u32 body = r32(a + BODY), state = r32(a + SCRIPT); after = next(a, ATTACKS);
@@ -687,7 +793,7 @@ static u32 collide_melee_attacks() {
                 if (e == r32(PLAYER) && !(r32(a) & 2)) return;
                 const u32 other = r32(e + BODY), choice = body + model_choice(body); const V3 p = v3(other), q = v3(body); const s32 far = body_radius(other) + h16(choice + MODEL_RADIUS);
                 if (!within(p.x, q.x, far) || !within(p.y, q.y, far) || mag((p.z >> 10) + h16(other + CENTRE) - ((q.z >> 10) + h16(choice + MODEL_CENTRE))) > far) return;
-                if (guest(marker_place, a, HAND, mark.a, 8) != HAND) return;
+                if (to::get_marker_world_position_fast_stack(a, HAND, mark.a, 8) != HAND) return;
                 const V3 h = v3(mark.a), o = v3(other); const s32 reach = h16(mark.a + 12) + body_radius(other), x = sub(h.x, o.x), y = sub(h.y, o.y);
                 if (mag(x) > shl(reach, 10) || mag(y) > shl(reach, 10) || mag(sub(h.z, centre_z(other))) > shl(reach, 10)) return;
                 if (root_of(squares(x >> 10, y >> 10, (h.z >> 10) - ((o.z >> 10) + h16(other + CENTRE)))) >= reach) return;
@@ -706,65 +812,8 @@ static u32 collide_melee_attacks() {
     }
     return 0;
 }
-
-static u32 melee_hit_scan() {                           // whom: 0 enemies, 1 enemies and items, 2 the player, above 2 all
-    const u32 by = arg(0), whom = arg(1) & 0xffff, body = r32(by + BODY), state = r32(by + SCRIPT); u32 hit = 0;
-    for (u32 e = first(BODIES), after; e; e = after) {
-        after = next(e, BODIES); const u32 other = r32(e + BODY); const s8 kind = s8(r8(e + KIND));
-        if (whom == 1 ? kind != K_ENEMY && kind != K_ITEM : whom == 2 ? kind != K_PLAYER || (r32(e + FLAGS2) & 0x80) : !whom && kind != K_ENEMY) continue;
-        const s32 reach = r16(body + BODY_FLAGS); const u32 f = r32(e);
-        if (!boxes_meet(body, other, reach) || (f & HIDDEN) || ((f & 0x4000) && script_is(r32(r32(e + SCRIPT) + 4), 14))) continue;
-        if (s32(r32(body + 8)) > add(s32(r32(other + 8)), shl(h16(other + CENTRE) + body_radius(other), 10)) && !(r32(by) & 0x40000)) continue;
-        if (!(f & 8) || e == by || (r32(by) & 2 & f) || gap(body, other) - reach >= 0) continue;
-        if (((u32(h16(body + HEADING)) - heading(body, other)) & 0xfff) - 0x38e <= 0x8e4) continue;            // not in front
-        melee_hit(by, e); hit = 1; const u32 anim = r32(state + 4); w32(other + HIT_BY, by); w32(other + HIT_ANIM, anim);
-    }
-    return hit;
-}
-
-// Particle: +8 position, +0x42 flags (1 harmless, 0x800 hurts the player, 0x1000 hurts characters), +0x4c radius, +0x50 damage.
-static u32 particle_hit_characters() {
-    const u32 p = arg(0); if (!r16(p + 0x4c) || s8(r8(p + 0x50)) <= 0 || (r16(p + 0x42) & 1)) return 0;
-    u32 hit = 0; bool player = true;
-    for (u32 e = r32(PLAYER); e;) {
-        const u32 body = r32(e + BODY), state = r32(e + SCRIPT);
-        const auto busy = [&](u32 kind) { return script_is(r32(state + 4), kind) || script_is(r32(state + 12), kind); };
-        if ((e != r32(PLAYER) || (r16(p + 0x42) & 0x800)) && !(r32(e + FLAGS2) & 0x80) && !busy(13) && !busy(14)) {
-            const u32 size = r32(body + SIZE); const V3 a = v3(p + 8), b = v3(body); const s32 far = r16(p + 0x4c) + radius(s32(size));
-            const s32 x = shl(sub(a.x, b.x) >> 10, int(size & 1)), y = shl(sub(a.y, b.y) >> 10, int(size & 1)), z = shl(sub(a.z, b.z) >> 10, int(size >> 1 & 1));
-            if (mag(x) <= far && mag(y) <= far && mag(z) <= far && squares(x, y, z) < mul(far, far)) {
-                if (player) {
-                    const u32 milo = r32(PLAYER); w32(state + 12, r32(r32(milo + MILO) + 0x74)); guest(request_animation, milo, 1);
-                    guest5(hurt_player_full, u32(s32(s8(r8(p + 0x50)))), e, 1, 1, 1, 0); w16(p + 0x42, r16(p + 0x42) & 0xf7ff);
-                } else { guest(take_damage, e, body, u32(s32(s8(r8(p + 0x50)))), 1); w16(p + 0x42, r16(p + 0x42) & 0xefff); }
-                hit = 1; knock_back(body, heading(p + 8, body)); w8(p + 0x50, 0xff);
-            }
-        }
-        if (!(r16(p + 0x42) & 0x1000)) break;
-        e = player ? first(CHARACTERS) : next(e, CHARACTERS); player = false;
-    }
-    return hit;
-}
-
-// ---- Moving
-void ground_effects(u32 entity, u32 body, u32 f) {
-    constexpr u32 player_hazard = at(0x8003806c, 0x800382ac), character_hazard = at(0x800381f4, 0x80038434);
-    const auto speed = [&](u32 i) { return s32(r32(body + SPEED + i * 4)); }; const bool player = s8(r8(entity + KIND)) == K_PLAYER;
-    if (f & 2) w32(body + SPEED + 8, u32(speed(2)) + 0xc800);
-    if (f & 4) w32(body + SPEED + 8, u32(speed(2)) + 0x19000);
-    if (f & 0x60) w32(entity + FLAGS2, r32(entity + FLAGS2) | 0x4000);                // slides
-    if (f & 0x780) {
-        const u32 hazard = f & 0x80 ? 8 : (f >> 8 & 1) + (f >> 9 & 1) * 2 + (f >> 10 & 1) * 4;
-        if (player) guest5(player_hazard, hazard, entity, body, r32(entity + SCRIPT), r32(entity + MILO)); else guest(character_hazard, hazard, entity, body, r32(entity + SCRIPT));
-    }
-    if (f & 0x800) for (u32 i = 0; i < 3; ++i) w32(body + SPEED + i * 4, u32(mul(speed(i), 0x3cc) >> 10));
-    if (f & 0x1000) for (u32 i = 0; i < 3; ++i) w32(body + SPEED + i * 4, u32(mul(speed(i), 0x333) >> 10));
-    if ((f & 0xe000) && player) { const u32 milo = r32(entity + MILO); w8(milo + 0xa7, r8(milo + 0xa7) + (f >> 13 & 1) + (f >> 14 & 1) * 2 + (f >> 15 & 1) * 4); }
-}
-static u32 apply_ground_effects() { ground_effects(arg(0), arg(1), arg(2)); return 0; }
-
-static u32 move_and_collide_all() {
-    constexpr u32 ground_state = at(0x800569e0, 0x80056bd8);
+u32 move_and_collide_all() {
+    
     for (u32 e = first(MOVERS); e; e = next(e, MOVERS)) {
         const u32 flags = r32(e), body = r32(e + BODY); const auto collide = [&] { objects_and_statics(e, body); object_map(e); };
         if (!(flags & SPENT)) push_total_clear();
@@ -776,7 +825,7 @@ static u32 move_and_collide_all() {
             if (r32(e) & 0x800000) for (int i = 0; i < 3; ++i) step[i] = quot(shl(step[i], 10), h16(body + SCALE));
             for (s32 i = 0; i < steps; ++i) { V3 p = v3(body); for (int k = 0; k < 3; ++k) p[k] = add(p[k], step[k]); put(body, p); collide(); if (r32(body + BODY_FLAGS) & 0x20000) break; }
         }
-        if (!(flags & SPENT)) guest(ground_state, e);
+        if (!(flags & SPENT)) to::milo_update_ground_state(e);
         const bool player = s8(r8(e + KIND)) == K_PLAYER;
         if (r32(body + HIT_ANIM) == 0x4000033) {        // thrown back by an object
             w32(body + HIT_ANIM, 0);
@@ -785,7 +834,7 @@ static u32 move_and_collide_all() {
                 if (r32(state + 4) != wanted && r32(state + 12) != wanted) {
                     const u32 by = r32(r32(body + TOUCHES) + BODY), angle = r16(by + HEADING);
                     w32(body + SPEED, u32(sine(angle) * -8)); w32(body + SPEED + 8, 0x7800); w32(body + SPEED + 4, u32(cosine(angle) * -8));
-                    w32(state + 12, r32(milo + 0x74)); guest(hurt_player_short, u32(h16(by + DAMAGE)), e, 1, 1);
+                    w32(state + 12, r32(milo + 0x74)); to::damage_player_default_a(u32(h16(by + DAMAGE)), e, 1, 1);
                 }
             }
         }
@@ -796,53 +845,5 @@ static u32 move_and_collide_all() {
         }
     }
     return 0;
-}
-}
-
-namespace atl {
-void add_collision() {
-    using namespace coll; const auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { add("coll", name, at(usa, eu), fn); };
-    on("point_in_triangle", 0x800532f8, 0x800534f0, point_in_triangle);
-    on("ray_hit_triangle", 0x800534f4, 0x800536ec, ray_hit_triangle);
-    on("ray_hit_strips", 0x80053694, 0x8005388c, ray_hit_strips);
-    on("ray_hit_map_section", 0x80053798, 0x80053990, ray_hit_map_section);
-    on("ray_hit_section_doorways", 0x80053b30, 0x80053d28, ray_hit_section_doorways);
-    on("camera_line_blocked", 0x80053c8c, 0x80053e84, camera_line_blocked);
-    on("line_of_sight", 0x800562e8, 0x800564e0, line_of_sight_hook);
-    on("ray_hit_bone_callback", 0x800564b0, 0x800566a8, ray_hit_bone);
-    on("ray_make_bounds", 0x80056794, 0x8005698c, ray_make_bounds);
-    on("ray_hit_objects", 0x80056874, 0x80056a6c, ray_hit_objects);
-    on("push_total_clear", 0x800569cc, 0x80056bc4, push_total_clear);
-    on("ledge_guard_check", 0x80056b14, 0x80056d0c, ledge_guard_check);
-    on("closest_point_triangle", 0x80056be8, 0x80056de0, closest_point_triangle);
-    on("sphere_triangle_distance", 0x80057300, 0x800574f8, sphere_triangle_distance);
-    on("sphere_resolve_triangle", 0x800575c0, 0x800577b8, sphere_resolve_triangle);
-    on("sphere_vs_map_strips", 0x800578bc, 0x80057ab4, sphere_vs_map_strips);
-    on("sphere_vs_map_section", 0x80057b44, 0x80057d3c, sphere_vs_map_section);
-    on("object_vs_map", 0x80057f10, 0x80058108, object_vs_map);
-    on("ride_platform", 0x80057f74, 0x8005816c, ride_platform);
-    on("triangle_slope", 0x800580d0, 0x800582c8, triangle_slope);
-    on("point_over_triangle", 0x80058220, 0x80058418, point_over_triangle);
-    on("sphere_resolve_object_triangle", 0x80058498, 0x80058690, sphere_resolve_object_triangle);
-    on("sphere_triangle_distance_local", 0x800586b8, 0x800588b0, sphere_triangle_distance_local);
-    on("sphere_vs_bone_callback", 0x8005889c, 0x80058a94, sphere_vs_bone);
-    on("object_vs_objects", 0x80058d84, 0x80058f7c, object_vs_objects);
-    on("object_vs_objects_and_statics", 0x800591bc, 0x800593b4, object_vs_objects_and_statics);
-    on("object_vs_static_props", 0x80059258, 0x80059450, object_vs_static_props);
-    on("body_gap", 0x8002a800, 0x8002a9f4, body_gap);
-    on("entity_direction", 0x80039c54, 0x80039e9c, entity_direction);
-    on("apply_knockback", 0x8003831c, 0x8003855c, apply_knockback);
-    on("collide_bodies_push_apart", 0x80038ad8, 0x80038d18, collide_bodies_push_apart);
-    on("collide_pickups", 0x80038378, 0x800385b8, collide_pickups);
-    on("mark_missile_touched", 0x800390d4, 0x80039314, mark_missile_touched);
-    on("apply_melee_hit", 0x8003912c, 0x8003936c, apply_melee_hit);
-    on("apply_missile_hit", 0x8003930c, 0x8003954c, apply_missile_hit);
-    on("collide_missiles", 0x8003850c, 0x8003874c, collide_missiles);
-    on("collide_melee_attacks", 0x80038748, 0x80038988, collide_melee_attacks);
-    on("melee_hit_scan", 0x80038de0, 0x80039020, melee_hit_scan);
-    on("particle_hit_characters", 0x800373e8, 0x80037628, particle_hit_characters);
-    on("apply_ground_effects", 0x800377e8, 0x80037a28, apply_ground_effects);
-    on("move_and_collide_all", 0x80037a80, 0x80037cc0, move_and_collide_all);
-    add_paths();
 }
 }

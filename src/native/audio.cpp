@@ -1,6 +1,7 @@
 // Effects and music from our own player (src/media/synth.h) instead of Sony's sound library and the console's sound chip. The game's own sound code goes on as it is:
 // distances, sides, fades, ambience and which song when. Only the library calls it makes are answered here. How it all works: docs/SOUND.md, sections 1 and 2.
 #include "native.h"
+#include "calls.h"
 #include "journal.h"
 #include "draw.h"
 #include "synth.h"
@@ -94,19 +95,6 @@ int tone_place(const media::Bank& b, u32 program, u32 tone) { return program < 1
 bool ours(u32 id) { return id < Ids && player().serial[id]; }
 void order(const Order& o) { player().order(o); }
 
-u32 open_bank() {                                       // (row, header, samples, kind): the kind is the bank's number
-    const u32 kind = arg(3); const media::Bank* const b = kind < Numbers ? bank_of(arg(0)) : nullptr; if (!b) return u32(-1);
-    if (const auto* old = player().open[kind]) order({.what = Order::Forget, .bank = old}); player().open[kind] = b; return kind;
-}
-u32 close_bank() { if (const auto* b = number(arg(0))) { order({.what = Order::Forget, .bank = b}); player().open[arg(0)] = nullptr; if (player().song_bank == b) player().song_bank = nullptr; } return 0; }
-u32 program_facts() {                                   // (bank, program, to)
-    const auto* b = number(arg(0)); if (!b || arg(1) >= 128) return u32(-1); const auto& p = b->programs[arg(1)]; w8(arg(2), p.tones); w8(arg(2) + 1, p.volume); w8(arg(2) + 4, p.pan); return 0;
-}
-u32 tone_facts() {                                      // (bank, program, tone, to): the game wants the sound number only
-    const auto* b = number(arg(0)); const int t = b ? tone_place(*b, arg(1), arg(2)) : -1; if (t < 0) return u32(-1);
-    const auto& tone = b->tones[size_t(t)]; const u32 to = arg(3); w8(to, tone.priority); w8(to + 1, tone.mode); w8(to + 2, tone.volume); w8(to + 3, tone.pan); w8(to + 4, tone.centre); w8(to + 5, tone.fine); w8(to + 6, tone.low); w8(to + 7, tone.high); return 0;
-}
-
 u32 effect_asked() { const u32 slot = wrapped(); if (slot < SlotCount) player().asked[slot] = snd::now(); return slot; }
 double when_asked() {                                   // the delay log: the slot whose sound begins is the first that has none yet
     if (player().delays) for (u32 i = 0, a = Slots; i < SlotCount; ++i, a += SlotBytes) if (r8(a + 3) && !r8(a)) return std::exchange(player().asked[i], 0);
@@ -118,21 +106,9 @@ int start(const media::Bank& b, int tone) {             // a voice of the consol
     return -1;
 }
 void stop(u32 id) { if (ours(id)) { order({.what = Order::Stop, .id = u8(id)}); player().serial[id] = 0; } }
-u32 key_on() { const auto* b = number(u32(s32(s16(arg(0))))); const int t = b ? tone_place(*b, arg(1), arg(2)) : -1; return u32(t < 0 ? -1 : start(*b, t)); }
-u32 key_off() { stop(arg(0)); return 0; }
-u32 key_states() { for (u32 i = 0; i < Ids; ++i) w8(arg(0) + i, ours(i) && !(player().says(i) & 1)); return 0; }
-u32 voice_volume() { if (ours(arg(0))) order({.what = Order::Volume, .id = u8(arg(0)), .left = float(s16(arg(1))), .right = float(s16(arg(2)))}); return 0; }
 u32 voice_pitch() { const u32 more = cpu->gpr[29] + 0x10; if (ours(arg(0))) order({.what = Order::Pitch, .id = u8(arg(0)), .a = s16(r16(more + 4)), .b = s16(r16(more + 8))}); return 0; }
-u32 no_reverb() { for (u32 i = 0; i < Ids; ++i) if (arg(0) >> i & 1 && ours(i)) order({.what = Order::Reverb, .id = u8(i), .a = arg(1) != 0}); return 0; }
-u32 loop_place() { w32(arg(1), ours(arg(0)) && player().says(arg(0)) & 2); return 0; }
 void let_go() { for (u32 id = 0; id < Ids; ++id) stop(id); order({.what = Order::Silence}); }
 u32 nothing() { return 0; }
-u32 quiet() { if (!arg(0)) let_go(); return 0; }
-
-u32 song_open() { player().song = s8(r8(SongNext)); player().song_bank = number(arg(1)); return player().song_bank ? 0 : u32(-1); }
-u32 song_play() { if (player().song_bank) order({.what = Order::StartSong, .bank = player().song_bank, .a = player().song}); return 0; }
-u32 song_volume() { order({.what = Order::SongVolume, .a = s16(arg(1)), .b = s16(arg(2))}); return 0; }
-u32 song_stop() { order({.what = Order::StopSong}); return 0; }
 
 bool forgotten = false;
 void again() {                                          // a saved state was loaded: its banks, its song (from the start) and its lasting effects
@@ -159,17 +135,44 @@ void add_audio() {
     const auto f = [](const char* name, u32 a, Fn fn) { add("audio", name, a, fn); };
     if (std::getenv("ATLANTIS_DELAY_LOG")) { f("sfx_play", at(0x8002869c, 0x800287c0), effect_asked); f("sfx_play_on_entity", at(0x80028564, 0x80028688), effect_asked); }
     f("update_sound", at(0x800650cc, 0x800653a4), each_step);
-    f("open_sound_bank", at(0x80064520, 0x800647f8), open_bank); f("SsVabClose", at(0x8007bd54, 0x8007c080), close_bank);
-    f("SsUtGetProgAtr", at(0x80076848, 0x80076b74), program_facts); f("SsUtGetVagAtr", at(0x80076958, 0x80076c84), tone_facts);
-    f("SsUtKeyOn", at(0x80076b98, 0x80076ec4), key_on); f("SsUtKeyOffV", at(0x80076f04, 0x80077230), key_off); f("SpuGetAllKeysStatus", at(0x80071cb8, 0x80071fe4), key_states);
-    f("SsUtSetVVol", at(0x80077e48, 0x80078174), voice_volume); f("SsUtChangePitch", at(0x80076718, 0x80076a44), voice_pitch); f("SsQueueReverb", at(0x8007c624, 0x8007c950), no_reverb);
-    f("SpuGetVoiceLoopStartAddr", at(0x80071dc4, 0x800720f0), loop_place); f("SpuSetVoiceLoopStartAddr", at(0x80071d44, 0x80072070), nothing); f("lock_voices", at(0x80076708, 0x80076a34), nothing);
-    f("SsUtSetDetVVol", at(0x80077dd8, 0x80078104), quiet); f("SsSeqOpen", at(0x80073094, 0x800733c0), song_open); f("SsSeqPlay", at(0x80075444, 0x80075770), song_play);
-    f("SsSeqSetVol", at(0x80076480, 0x800767ac), song_volume); f("SsSepStop", at(0x80075f98, 0x800762c4), song_stop); f("SsSeqClose", at(0x80072dc0, 0x800730ec), nothing);
+    f("open_sound_bank", at(0x80064520, 0x800647f8), by_table<to::open_sound_bank>); f("SsVabClose", at(0x8007bd54, 0x8007c080), by_table<to::SsVabClose>);
+    f("SsUtGetProgAtr", at(0x80076848, 0x80076b74), by_table<to::SsUtGetProgAtr>); f("SsUtGetVagAtr", at(0x80076958, 0x80076c84), by_table<to::SsUtGetVagAtr>);
+    f("SsUtKeyOn", at(0x80076b98, 0x80076ec4), by_table<to::SsUtKeyOn>); f("SsUtKeyOffV", at(0x80076f04, 0x80077230), by_table<to::SsUtKeyOffV>); f("SpuGetAllKeysStatus", at(0x80071cb8, 0x80071fe4), by_table<to::SpuGetAllKeysStatus>);
+    f("SsUtSetVVol", at(0x80077e48, 0x80078174), by_table<to::SsUtSetVVol>); f("SsUtChangePitch", at(0x80076718, 0x80076a44), voice_pitch); f("SsQueueReverb", at(0x8007c624, 0x8007c950), by_table<to::SsQueueReverb>);
+    f("SpuGetVoiceLoopStartAddr", at(0x80071dc4, 0x800720f0), by_table<to::SpuGetVoiceLoopStartAddr>); f("SpuSetVoiceLoopStartAddr", at(0x80071d44, 0x80072070), nothing); f("lock_voices", at(0x80076708, 0x80076a34), nothing);
+    f("SsUtSetDetVVol", at(0x80077dd8, 0x80078104), by_table<to::SsUtSetDetVVol>); f("SsSeqOpen", at(0x80073094, 0x800733c0), by_table<to::SsSeqOpen>); f("SsSeqPlay", at(0x80075444, 0x80075770), by_table<to::SsSeqPlay>);
+    f("SsSeqSetVol", at(0x80076480, 0x800767ac), by_table<to::SsSeqSetVol>); f("SsSepStop", at(0x80075f98, 0x800762c4), by_table<to::SsSepStop>); f("SsSeqClose", at(0x80072dc0, 0x800730ec), nothing);
     // The library is never started, so it runs no clock. The tick is for saved states made with the library running.
     f("SsInit", at(0x80072e84, 0x800731b0), nothing); f("SsSetTableSize", at(0x800760e0, 0x8007640c), nothing); f("SsSetTickCallback", at(0x80076450, 0x8007677c), nothing); f("SsSetTickMode", at(0x80076300, 0x8007662c), nothing);
     f("SsSetMVol", at(0x800759e4, 0x80075d10), nothing); f("SsStart", at(0x80075c64, 0x80075f90), nothing); f("SsSetStereo", at(0x8007bd44, 0x8007c070), nothing); f("SsSetMono", at(0x8007bd34, 0x8007c060), nothing);
     f("SpuReserveReverbWorkArea", at(0x80071bd8, 0x80071f04), nothing); f("SsUtSetReverbType", at(0x800779f8, 0x80077d24), nothing); f("SsUtSetReverbDepth", at(0x80077968, 0x80077c94), nothing); f("SsUtReverbOn", at(0x80077be8, 0x80077f14), nothing);
     f("SsSeqCalledTbyT", at(0x80071df4, 0x80072120), nothing); f("SsSetSerialAttr", at(0x800755a4, 0x800758d0), nothing); f("SsSetSerialVol", at(0x80075fd0, 0x800762fc), nothing);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+void SpuGetVoiceLoopStartAddr(u32 a0, u32 a1) { w32(a1, ours(a0) && player().says(a0) & 2); }
+void SsUtSetVVol(u32 a0, u32 a1, u32 a2) { if (ours(a0)) order({.what = Order::Volume, .id = u8(a0), .left = float(s16(a1)), .right = float(s16(a2))}); }
+u32 SsUtKeyOn(u32 a0, u32 a1, u32 a2) { const auto* b = number(u32(s32(s16(a0)))); const int t = b ? tone_place(*b, a1, a2) : -1; return u32(t < 0 ? -1 : start(*b, t)); }
+void SpuGetAllKeysStatus(u32 a0) { for (u32 i = 0; i < Ids; ++i) w8(a0 + i, ours(i) && !(player().says(i) & 1)); }
+void SsQueueReverb(u32 a0, u32 a1) { for (u32 i = 0; i < Ids; ++i) if (a0 >> i & 1 && ours(i)) order({.what = Order::Reverb, .id = u8(i), .a = a1 != 0}); }
+void SsSeqSetVol(u32 a0, u32 a1, u32 a2) { order({.what = Order::SongVolume, .a = s16(a1), .b = s16(a2)}); }
+void SsSepStop() { order({.what = Order::StopSong}); }
+void SsUtSetDetVVol(u32 a0) { if (!a0) let_go(); }
+u32 SsVabClose(u32 a0) { if (const auto* b = number(a0)) { order({.what = Order::Forget, .bank = b}); player().open[a0] = nullptr; if (player().song_bank == b) player().song_bank = nullptr; } return 0; }
+u32 SsUtGetProgAtr(u32 a0, u32 a1, u32 a2) {                                   // (bank, program, to)
+    const auto* b = number(a0); if (!b || a1 >= 128) return u32(-1); const auto& p = b->programs[a1]; w8(a2, p.tones); w8(a2 + 1, p.volume); w8(a2 + 4, p.pan); return 0;
+}
+u32 SsUtGetVagAtr(u32 a0, u32 a1, u32 a2, u32 a3) {                                      // (bank, program, tone, to): the game wants the sound number only
+    const auto* b = number(a0); const int t = b ? tone_place(*b, a1, a2) : -1; if (t < 0) return u32(-1);
+    const auto& tone = b->tones[size_t(t)]; const u32 to = a3; w8(to, tone.priority); w8(to + 1, tone.mode); w8(to + 2, tone.volume); w8(to + 3, tone.pan); w8(to + 4, tone.centre); w8(to + 5, tone.fine); w8(to + 6, tone.low); w8(to + 7, tone.high); return 0;
+}
+u32 open_sound_bank(u32 a0, u32 a1, u32 a2, u32 a3) {                                       // (row, header, samples, kind): the kind is the bank's number
+    const u32 kind = a3; const media::Bank* const b = kind < Numbers ? bank_of(a0) : nullptr; if (!b) return u32(-1);
+    if (const auto* old = player().open[kind]) order({.what = Order::Forget, .bank = old}); player().open[kind] = b; return kind;
+}
+u32 SsSeqOpen(u32 a0, u32 a1) { player().song = s8(r8(SongNext)); player().song_bank = number(a1); return player().song_bank ? 0 : u32(-1); }
+void SsSeqPlay() { if (player().song_bank) order({.what = Order::StartSong, .bank = player().song_bank, .a = player().song}); }
+void SsUtKeyOffV(u32 a0) { stop(a0); }
 }

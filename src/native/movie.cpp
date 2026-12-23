@@ -3,6 +3,7 @@
 //   ATLANTIS_MOVIE=7         tests: this movie, whichever is asked for
 //   ATLANTIS_MOVIE_LOG=FILE  tests: a line per picture shown: refresh, seconds heard, picture, pictures left out, clock
 #include "native.h"
+#include "calls.h"
 #include "sound.h"
 #include "controls.h"
 #include "movie.h"
@@ -24,9 +25,7 @@ namespace {
 std::string mounted;                                    // the disc image in the drive
 constexpr u32 Table = at(0x8008c55c, 0x8008c8cc), Colour24 = at(0x80095c1b, 0x80095f8b), Buffer = at(0x800964c8, 0x8009684c), Memory = at(0x80096980, 0x80096d00),
               Pressed = at(0x80096a48, 0x80096dc8), Refreshes = at(0x80091ce4, 0x80092054);
-constexpr u32 stop_stream = at(0x80066044, 0x8006631c), allocate = at(0x80069aac, 0x80069da8), release = at(0x80069cd4, 0x80069fd0), clear_screen = at(0x800695b4, 0x800698b0),
-              show_buffer = at(0x80067014, 0x800672ec), screen_on = at(0x80050680, 0x80050840), read_pad = at(0x800684b8, 0x80068790), draw_sync = at(0x8006be28, 0x8006c124),
-              vsync = at(0x8006fd98, 0x80070094), send_picture = at(0x8006c03c, 0x8006c338);
+constexpr u32 show_buffer = at(0x80067014, 0x800672ec), read_pad = at(0x800684b8, 0x80068790), vsync = at(0x8006fd98, 0x80070094);
 constexpr double Rate = 15;                             // pictures a second, in all of them
 constexpr size_t Ahead = 12;
 
@@ -57,13 +56,13 @@ u32 play_movie() {
     const u32 args[2] = {arg(0), arg(1)}; const int number = only >= 0 ? only : int(args[0]); const u32 row = Table + u32(number) * 16; const int count = int(r32(row + 12)), wide = s16(r16(row + 6)), high = s16(r16(row + 8)), words = wide * 3 / 2;
     auto player = std::make_unique<Player>(count);
     if (number < 0 || number > 15 || !player->open()) { std::fprintf(stderr, "[movie] %d: the disc image can't be read, it is left out\n", number); return 0; }
-    guest(stop_stream, 4, 0, 0xff, 0x20); guest(allocate, Memory, u32(words * high * 2), 8, 0); const u32 memory = r32(Memory), area = cpu->gpr[29] - 0x40; if (!memory) { guest(release, 8); return 0; }
+    to::stream_command(4, 0, 0xff, 0x20); to::allocate_memory(Memory, u32(words * high * 2), 8, 0); const u32 memory = r32(Memory), area = cpu->gpr[29] - 0x40; if (!memory) { to::free_memory_by_tag(8); return 0; }
     struct Escape { bool before = controls::escape_starts; Escape() { controls::escape_starts = true; } ~Escape() { controls::escape_starts = before; } } escape;
-    w8(Colour24, 1); guest(screen_on, 0); guest(clear_screen); player->start(r32(row));
+    w8(Colour24, 1); to::set_display_mask(0); to::clear_screen_buffers(); player->start(r32(row));
 
     media::Picture picture; std::vector<u8> rgb; int shown = 0, left_out = 0; bool skipped = false, on = false; double frame = 1.0 / 60, heard = 0;
     for (int empty = 0; !skipped;) {
-        guest(read_pad); if (shown && r32(Pressed) & 0x4008) { skipped = true; break; }
+        to::read_pad(); if (shown && r32(Pressed) & 0x4008) { skipped = true; break; }
         // Shown at the next refresh but one: the game's picture is taken over there, so look that far ahead.
         const double before = heard; heard = player->sound.position(); if (heard > before) frame += (std::min(heard - before, 0.05) - frame) * 0.05;
         const int due = 1 + int((heard + frame) * Rate); if (due >= count) break;
@@ -71,29 +70,32 @@ u32 play_movie() {
         if (next && picture.wide == wide && picture.high == high) {
             // Europe has 256 lines. The original leaves all 16 black ones below; ours are above and below.
             rgb = picture.rgb(); copy_in(memory, rgb.data(), u32(rgb.size()));
-            cpu->gpr[29] = area - 0x20; w16(area, 0); w16(area + 2, (r8(Buffer) ? 0 : 0x100) + at(0, 8)); w16(area + 4, u32(words)); w16(area + 6, u32(high)); guest(send_picture, area, memory); guest(draw_sync, 0); cpu->gpr[29] = area + 0x40;
+            cpu->gpr[29] = area - 0x20; w16(area, 0); w16(area + 2, (r8(Buffer) ? 0 : 0x100) + at(0, 8)); w16(area + 4, u32(words)); w16(area + 6, u32(high)); to::LoadImage(area, memory); to::DrawSync(); cpu->gpr[29] = area + 0x40;
         } else if (player->over && ++empty > 60 && !next) break;            // the disc ended early
         guest(vsync, 0);
-        if (next) { guest(show_buffer, u32(wide)); shown = picture.number; if (!on) { on = true; guest(at(0x8006bd90, 0x8006c08c), 1); } if (log) std::fprintf(log, "%u %.4f %d %d %.4f\n", r32(Refreshes), heard, picture.number, left_out, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()); }
+        if (next) { guest(show_buffer, u32(wide)); shown = picture.number; if (!on) { on = true; to::SetDispMask(1); } if (log) std::fprintf(log, "%u %.4f %d %d %.4f\n", r32(Refreshes), heard, picture.number, left_out, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()); }
     }
     const bool bad = player->bad; player.reset(); if (bad) std::fprintf(stderr, "[movie] %d: a sector could not be read\n", number);
     std::fprintf(stderr, "[movie] %d: %d of %d pictures, %d left out%s\n", number, shown, count, left_out, skipped ? ", skipped" : "");
-    guest(screen_on, 0); guest(draw_sync, 0); w8(Colour24, 0); guest(show_buffer, 0x200); guest(clear_screen); guest(vsync, 4); guest(release, 8);
+    to::set_display_mask(0); to::DrawSync(); w8(Colour24, 0); guest(show_buffer, 0x200); to::clear_screen_buffers(); guest(vsync, 4); to::free_memory_by_tag(8);
     return 0;
 }
 }
 // For the menus and the end of a level: everything stops, the movie plays, and the game's memory for pictures is made again. Below 0: the movie that is waiting, if any.
-static u32 play_and_restore() {
-    constexpr u32 Waiting = at(0x800956ac, 0x80095a1c), Packets = at(0x800964d0, 0x80096854), MayCatchUpLater = at(0x80095c1a, 0x80095f8a); s32 number = s32(arg(0)); const u32 how = arg(1);
-    if (number < 0) { number = s8(r8(Waiting)); w8(Waiting, 0xff); if (number < 0) return 0; }
-    guest(draw_sync, 0); guest(read_pad); guest(at(0x80069568, 0x80069864)); guest(at(0x80069890, 0x80069b8c), 1, 0); guest(at(0x80069c4c, 0x80069f48), r32(Packets)); guest(at(0x80069ea4, 0x8006a1a0));      // stop all, tidy, free
-    guest(at(0x800675e8, 0x800678c0), u32(number), how); guest(at(0x80069728, 0x80069a24)); guest(vsync, 0); w8(MayCatchUpLater, 1);
-    for (int i = 0; i < 2; ++i) { guest(at(0x80069604, 0x80069900), 0); if (!i) guest(vsync, 0); } guest(at(0x8006aa4c, 0x8006ad48), 0x20); guest(at(0x800511b4, 0x80051384)); guest(screen_on, 1); return 0;
-}
 static u32 show_next() {                                // the picture just made, so many units wide
-    const u32 width = arg(0); cpu->gpr[29] -= 0x20; const u32 env = cpu->gpr[29]; guest(at(0x800506b0, 0x80050870), env, u32(s32(s8(r8(Buffer)))), width); guest(at(0x8006c3ec, 0x8006c6e8), env); cpu->gpr[29] += 0x20; w8(Buffer, r8(Buffer) ^ 1); return 0;
+    const u32 width = arg(0); cpu->gpr[29] -= 0x20; const u32 env = cpu->gpr[29]; to::build_display_env(env, u32(s32(s8(r8(Buffer)))), width); to::PutDispEnv(env); cpu->gpr[29] += 0x20; w8(Buffer, r8(Buffer) ^ 1); return 0;
 }
 void add_movie() {
-    add("movie", "play_movie", at(0x800675e8, 0x800678c0), play_movie); add("movie", "play_movie_and_restore", at(0x80063b18, 0x80063dc8), play_and_restore); add("movie", "movie_flip_screen", show_buffer, show_next);
+    add("movie", "play_movie", at(0x800675e8, 0x800678c0), play_movie); add("movie", "play_movie_and_restore", at(0x80063b18, 0x80063dc8), by_table<to::play_movie_and_restore>); add("movie", "movie_flip_screen", show_buffer, show_next);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+void play_movie_and_restore(u32 a0, u32 a1) {
+    constexpr u32 Waiting = at(0x800956ac, 0x80095a1c), Packets = at(0x800964d0, 0x80096854), MayCatchUpLater = at(0x80095c1a, 0x80095f8a); s32 number = s32(a0); const u32 how = a1;
+    if (number < 0) { number = s8(r8(Waiting)); w8(Waiting, 0xff); if (number < 0) return; }
+    to::DrawSync(); to::read_pad(); to::stop_all_audio_and_loading(); to::tidy_memory(1, 0); to::free_memory(r32(Packets)); guest(at(0x80069ea4, 0x8006a1a0));      // stop all, tidy, free
+    guest(at(0x800675e8, 0x800678c0), u32(number), how); to::allocate_primitive_memory(); guest(vsync, 0); w8(MayCatchUpLater, 1);
+    for (int i = 0; i < 2; ++i) { guest(at(0x80069604, 0x80069900), 0); if (!i) guest(vsync, 0); } to::start_fade_in(0x20); to::views_draw_fades(); to::set_display_mask(1); }
 }

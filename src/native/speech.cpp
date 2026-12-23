@@ -2,6 +2,7 @@
 // Replaces the game's stream_command and stream_update; its state words stay in game memory, because the game reads them. How it works: docs/SOUND.md, section 3.
 //   ATLANTIS_SPEECH_LOG=FILE  tests: a line per change of state: refresh, state, clip, seconds played, clock
 #include "native.h"
+#include "calls.h"
 #include "sound.h"
 #include "movie.h"
 #include <algorithm>
@@ -71,8 +72,26 @@ void command(u32 what, int a, int target, int step) {
         if (now == Playing) { w16(State, u32(which)); w16(Step, u32(a)); }
     } else if (which == 0x20) { w16(Step, u32(a)); w16(State, Held); }
 }
-u32 stream_command() { command(arg(0) & 0xffff, s16(arg(1)), s16(arg(2)), s16(arg(3))); return 1; }
 
+// Text is typed so that it ends with the voice: the table counts 30 steps a second. Europe has 25, but the same table, so its text came a fifth too late.
+u32 message_start() {
+    constexpr u32 Steps = at(0x800965d8, 0x80096958), Later = Steps + 0x14; wrapped();
+    if (!r32(Later) && s32(r32(Steps)) > 1) w32(Steps, r32(Steps) * 5 / 6);
+    return 0;
+}
+}
+void speech_forget() { voice.reset(); last.reset(); }
+void add_speech() {
+    add("speech", "stream_command", at(0x80066044, 0x8006631c), by_table<to::stream_command>);
+    add("speech", "stream_update", at(0x800661f0, 0x800664c8), by_table<to::stream_update>);
+    if (std::getenv("ATLANTIS_SPEECH_LOG")) add("log", "update_music", at(0x8006643c, 0x80066714), log_state);
+    if (at(0, 1)) add("speech", "message_start", at(0x80029800, 0x80029924), message_start);
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 stream_command(u32 a0, u32 a1, u32 a2, u32 a3) { command(a0 & 0xffff, s16(a1), s16(a2), s16(a3)); return 1; }
 u32 stream_update() {
     const u32 now = r32(Refreshes); int state = r16(State);
     if (last) { last->sound.position(); if (last->sound.over()) last.reset(); }
@@ -95,20 +114,5 @@ u32 stream_update() {
         else command(state == FadeToHeld ? Held : Stopped, 0, 0xff, 0x20);
     }
     return 0;
-}
-
-// Text is typed so that it ends with the voice: the table counts 30 steps a second. Europe has 25, but the same table, so its text came a fifth too late.
-u32 message_start() {
-    constexpr u32 Steps = at(0x800965d8, 0x80096958), Later = Steps + 0x14; wrapped();
-    if (!r32(Later) && s32(r32(Steps)) > 1) w32(Steps, r32(Steps) * 5 / 6);
-    return 0;
-}
-}
-void speech_forget() { voice.reset(); last.reset(); }
-void add_speech() {
-    add("speech", "stream_command", at(0x80066044, 0x8006631c), stream_command);
-    add("speech", "stream_update", at(0x800661f0, 0x800664c8), stream_update);
-    if (std::getenv("ATLANTIS_SPEECH_LOG")) add("log", "update_music", at(0x8006643c, 0x80066714), log_state);
-    if (at(0, 1)) add("speech", "message_start", at(0x80029800, 0x80029924), message_start);
 }
 }

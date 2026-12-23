@@ -1,6 +1,7 @@
 // The game's skeleton: which mode runs, the steps of one frame, starting and leaving a level, checkpoints and the record that is saved, the directory of
 // the game's file with its files and banks, the code blocks, and the sticks. Translated exactly; what reads, draws or sounds is called where it was.
 #include "rest_system.h"
+#include "calls.h"
 #include "maths.h"
 #include "motion.h"
 #include "controls.h"
@@ -131,7 +132,7 @@ struct FastStack {                                      // the original moved th
 template <class... More> u32 call(u32 fn, u32 a, u32 b, u32 c, u32 d, More... more) {       // more than four arguments: on the stack, where guest() will leave them
     const u32 rest[] = {u32(more)...}; const Block room(0x20); u32 to = cpu->gpr[29] - 0x10; for (u32 v : rest) { w32(to, v); to += 4; } return guest(fn, a, b, c, d);
 }
-void free_block(u32 memory) { guest(free_memory, memory); guest(join_free_memory); }
+void free_block(u32 memory) { to::free_memory(memory); guest(join_free_memory); }
 
 // ---- Files
 u32 find_file(u32 number) {
@@ -163,10 +164,10 @@ void level_store_entities() { if (const u32 list = level_entities()) w32(EntityL
 // Files move when memory is tidied, so the pointers between them are made anew
 void file_fix_pointers(u32 file) {
     const u32 m = r32(file + MEMORY) | ReadyBit; w32(file + MEMORY, m);
-    u32 p = m + r32(m + MODELS); for (u32 i = 0; i < r16(m + MODEL_COUNT); ++i, p += 0x28) w32(p + 0x0c, guest(resolve_model_pointer, m, p));
-    const u32 moves = m + r32(m + ANIMATIONS); for (u32 i = 0; i < r32(moves); ++i) w32(moves + i * 0x18 + 0x0c, guest(resolve_anim_pointer, m, moves + 4 + i * 0x18));
+    u32 p = m + r32(m + MODELS); for (u32 i = 0; i < r16(m + MODEL_COUNT); ++i, p += 0x28) w32(p + 0x0c, to::resolve_model_pointer(m, p));
+    const u32 moves = m + r32(m + ANIMATIONS); for (u32 i = 0; i < r32(moves); ++i) w32(moves + i * 0x18 + 0x0c, to::resolve_anim_pointer(m, moves + 4 + i * 0x18));
     const u32 now = file ? r32(file + MEMORY) : 0, map = s32(now) < 0 && r32(now + MAP) ? now + MAP + r32(now + MAP) : 0; if (!map) return;
-    for (u32 i = 0; i < r16(map); ++i) w32(map + i * 0x1c + 0x2c, guest(resolve_section, m, i));
+    for (u32 i = 0; i < r16(map); ++i) w32(map + i * 0x1c + 0x2c, to::resolve_section(m, i));
     level_store_entities();
 }
 template <class F> void each_loaded(F f) { for (u32 i = 0; i < u32(MostLoaded); ++i) if (const u32 file = r32(LoadedFiles + i * 4)) f(file); }
@@ -176,11 +177,11 @@ void fix_all_files() { each_loaded(file_fix_pointers); guest(worlds_refresh); }
 void tidy_memory(bool now, u32 bytes) {
     if (!now) { if (byte(TidiedLately)) w8(TidiedLately, r8(TidiedLately) - 1u); return; }
     if (u32(r16(Reader)) - 1 < 2) guest(load_queue_wait);
-    guest(DrawSync, 0); guest(free_memory_by_tag, 5); guest(free_memory_by_tag, 6); guest(free_memory_by_tag, 1); guest(clear_stale_floors, 0);
+    to::DrawSync(); to::free_memory_by_tag(5); to::free_memory_by_tag(6); to::free_memory_by_tag(1); to::clear_stale_floors(0);
     bool fits = false;
-    if (bytes) { const Block owner(8); w32(owner, 0); fits = guest(allocate_memory, owner, bytes, 0, 0) != 0; if (fits) free_block(r32(owner)); }
+    if (bytes) { const Block owner(8); w32(owner, 0); fits = to::allocate_memory(owner, bytes, 0, 0) != 0; if (fits) free_block(r32(owner)); }
     if (!fits) guest(defragment_memory, 0);
-    guest(views_clear_tables); guest(reset_primitive_memory); fix_all_files(); w8(TidyWanted, 0); w8(TidiedLately, 1);
+    to::views_clear_tables(); to::reset_primitive_memory(); fix_all_files(); w8(TidyWanted, 0); w8(TidiedLately, 1);
 }
 
 void load_queue_reset(u32 how) {                        // 0: only the reader, 1: forget the queue, 2: cancel all that is in it
@@ -192,10 +193,10 @@ void load_queue_reset(u32 how) {                        // 0: only the reader, 1
     }
     w16(ReadError, 0); w16(Reader, Stopped); w16(WaitFrames, 12); w32(Current, 0);
 }
-void load_queue_cancel_all() { if (u32(r16(Reader)) - 1 < 2) guest(read_disc_cancel); load_queue_reset(2); }
-void load_queue_cancel_current() { if (u32(r16(Reader)) - 1 < 2) { guest(read_disc_cancel); w8(r32(Current), 0xff); } load_queue_reset(0); }
-void load_queue_finish() { guest(read_disc_cancel); w16(ReadError, 0); w16(Reader, Stopped); w16(WaitFrames, 6); w8(r32(Current), 0xff); w32(ReadSector, 0); }
-void add_to_queue(u32 sort, u32 file, u32 part, u32 where) { guest(load_queue_add, sort, file << 8 | part, where); }
+void load_queue_cancel_all() { if (u32(r16(Reader)) - 1 < 2) to::read_disc_cancel(); load_queue_reset(2); }
+void load_queue_cancel_current() { if (u32(r16(Reader)) - 1 < 2) { to::read_disc_cancel(); w8(r32(Current), 0xff); } load_queue_reset(0); }
+void load_queue_finish() { to::read_disc_cancel(); w16(ReadError, 0); w16(Reader, Stopped); w16(WaitFrames, 6); w8(r32(Current), 0xff); w32(ReadSector, 0); }
+void add_to_queue(u32 sort, u32 file, u32 part, u32 where) { to::load_queue_add(sort, file << 8 | part, where); }
 
 // Banks: parts of a file that come and go, mostly one for each section of a level
 void bank_unload(u32 file, u32 bank) {
@@ -203,16 +204,16 @@ void bank_unload(u32 file, u32 bank) {
     bank = bank_index(m, bank); if (!bank) return;
     const u32 b = m + bank * BANK_BYTES + BANKS;
     if (s32(bank) < s32(r16(m + BANK_COUNT)) && r16(b + BANK_STATE)) {
-        guest(objects_free_models, file);
+        to::objects_free_models(file);
         switch (r16(b + BANK_STATE)) {
-        case 1: guest(load_queue_remove, FileQueue, file); break;       // as in the original: not the queue of the banks
+        case 1: to::load_queue_remove(FileQueue, file); break;       // as in the original: not the queue of the banks
         case 3: load_queue_cancel_current(); break;
-        case 2: case 4: guest(free_textures, file, bank); guest(section_free_object_data, m, bank); guest(section_stop_sounds, m, bank); break;
+        case 2: case 4: to::free_textures(file, bank); to::section_free_object_data(m, bank); to::section_stop_sounds(m, bank); break;
         }
         if (const u32 owner = r32(b + BANK_MEMORY)) { free_block(r32(owner)); w32(b + BANK_MEMORY, 0); }
-        w16(b + BANK_STATE, 0); guest(clear_stale_floors, 1);
+        w16(b + BANK_STATE, 0); to::clear_stale_floors(1);
     }
-    guest(refresh_section_flags, m); file_fix_pointers(file);
+    to::refresh_section_flags(m); file_fix_pointers(file);
 }
 u32 bank_request(u32 file, u32 bank, u32 how) {         // 1: it is there, or needs no loading
     const u32 m = file ? r32(file + MEMORY) : 0; if (!m) return 0;
@@ -232,7 +233,7 @@ u32 bank_start_read(bool now, u32 file, u32 bank) {
     const u32 b = r32(file + MEMORY) + bank * BANK_BYTES + BANKS, bytes = r32(b + BANK_END) - r32(b + BANK_START);
     for (u32 i = 0; i < u32(MostBanks); ++i) {
         const u32 owner = BankMemory + i * 4; if (r32(owner)) continue;
-        const u32 to = guest(allocate_memory, owner, ((bytes >> 11) + 2) << 11, 4, 0); if (!to) { w8(TidyWanted, 1); return 0; }
+        const u32 to = to::allocate_memory(owner, ((bytes >> 11) + 2) << 11, 4, 0); if (!to) { w8(TidyWanted, 1); return 0; }
         w32(b + BANK_MEMORY, owner); w16(b + BANK_STATE, 3);
         guest(now ? read_disc_now : read_disc_start, r32(file) + ((r32(b + BANK_START) + 0x7ff) >> 11), to, bytes); return 1;
     }
@@ -240,24 +241,24 @@ u32 bank_start_read(bool now, u32 file, u32 bank) {
 }
 void bank_finish_read(u32 file, u32 bank) {
     const u32 m = r32(file + MEMORY), b = m + bank * BANK_BYTES + BANKS; w16(b + BANK_STATE, 2);
-    const u32 data = r32(r32(b + BANK_MEMORY)); guest(geo_download_gfx, file, data + r32(data), bank);
-    guest(refresh_section_flags, m); file_fix_pointers(file); guest(bank_apply_ambient, m, bank); guest(shrink_memory, data, r32(data) + 0x14);
+    const u32 data = r32(r32(b + BANK_MEMORY)); to::geo_download_gfx(file, data + r32(data), bank);
+    to::refresh_section_flags(m); file_fix_pointers(file); to::bank_apply_ambient(m, bank); to::shrink_memory(data, r32(data) + 0x14);
 }
 
 void file_unload(u32 file) {
     if (!file) return;
     switch (r8(file + STATE + 3) & 15) {
-    case 1: guest(load_queue_remove, FileQueue, file); break;
+    case 1: to::load_queue_remove(FileQueue, file); break;
     case 3: load_queue_cancel_current(); break;
     case 2: case 4:
         const u32 m = r32(file + MEMORY); if (r16(m + FILE_FLAGS) & 0x8000) return;                 // asked for with Forever
-        guest(section_free_object_data, m, 0); guest(section_stop_sounds, m, 0); file_unload_banks(file); guest(free_textures, file, 0); loaded_files_remove(m);
+        to::section_free_object_data(m, 0); to::section_stop_sounds(m, 0); file_unload_banks(file); to::free_textures(file, 0); loaded_files_remove(m);
     }
-    guest(unload_matching_banks, file); guest(world_remove, file, 0); free_block(r32(file + MEMORY) & ~ReadyBit); set_file_state(file, Away);
+    to::unload_matching_banks(file); to::world_remove(file, 0); free_block(r32(file + MEMORY) & ~ReadyBit); set_file_state(file, Away);
 }
 u32 file_load(u32 file, u32 how) {                      // 1: it is there
     if (!file) return 0;
-    if (!byte(NoLevelBanks)) guest(request_level_banks, r32(file + NUMBER), how & 7);
+    if (!byte(NoLevelBanks)) to::request_level_banks(r32(file + NUMBER), how & 7);
     if (s32(r32(file + MEMORY)) < 0) return 1;
     if (file_state(file)) return 0;
     if ((how & Wait) && !guest(load_queue_wait)) return 0;
@@ -274,7 +275,7 @@ template <class F> void each_file_in(u32 script, F f) {
     for (; r8(script) != 7; script += r8(script + 1)) if (r8(script) == 6 && !r8(script + 3)) for (u32 i = 0; i < r8(script + 2); ++i) f(r32(script + 4 + i * 4));
 }
 void preload_script_models(u32 script) {
-    guest(select_hero_model);
+    to::select_hero_model();
     each_file_in(script, [](u32 number) { if (number == HeroFile) number = r32(HeroModel); if (number && (number & 0xff000000) == 0x1000000) load_number(number, 0); });
 }
 // A file is read whole, or in pieces when there is no room for it and its textures at once: 0 the start, 1 the textures, 2 the rest. Piece 1 overwrites tables of piece 0's memory, which are put aside meanwhile.
@@ -282,14 +283,14 @@ u32 file_start_read(bool now, u32 file, u32 piece) {
     const u32 memory = file + MEMORY, size = r32(file + STATE) & 0xffffff, room = ((size >> 11) + 2) << 11, m = r32(memory); u32 owner = memory, bytes = size, sector = 0, tag = 3, from_top = 0, to = 0;
     if (r32(file + STATE) >> 28 & InPieces) {
         w8(LoadedHow, 2); tag = 0x43; from_top = 1;
-        if (piece == 0) { to = guest(allocate_memory, owner, room, tag, 0); if (to) w32(file + STATE, r32(file + STATE) & 0xdfffffff); else bytes = 0x1000; }
+        if (piece == 0) { to = to::allocate_memory(owner, room, tag, 0); if (to) w32(file + STATE, r32(file + STATE) & 0xdfffffff); else bytes = 0x1000; }
         else if (piece == 1) {
-            guest(allocate_memory, BuffersTemporary, 0x3000, 0x42, 1); fill(r32(BuffersTemporary), 0, 0x3000);
+            to::allocate_memory(BuffersTemporary, 0x3000, 0x42, 1); fill(r32(BuffersTemporary), 0, 0x3000);
             owner = TexturesTemporary; bytes = r32(m + 0x0c) - r32(m + 0x14); sector = (r32(m + 0x14) + BANKS) >> 11;
         } else if (piece == 2) { bytes = r32(m + 0x14) + 0x14; free_block(r32(memory)); }
     } else w8(LoadedHow, 0);
-    if (!to) to = guest(allocate_memory, owner, room, tag, from_top);
-    if (!to) { tidy_memory(true, room); to = guest(allocate_memory, owner, room, tag, from_top); if (!to) return 0; }
+    if (!to) to = to::allocate_memory(owner, room, tag, from_top);
+    if (!to) { tidy_memory(true, room); to = to::allocate_memory(owner, room, tag, from_top); if (!to) return 0; }
     set_file_state(file, Reading); guest(now ? read_disc_now : read_disc_start, r32(file) + sector, to, bytes); return 1;
 }
 void restore_bank_table(u32 m) { copy(m + BANKS, m + BANK_TABLE + r32(m + BANK_TABLE), r16(m + BANK_COUNT) * BANK_BYTES); }
@@ -297,7 +298,7 @@ void file_finish_read(u32 file, u32 piece) {
     const u32 m = r32(file + MEMORY);
     if (r32(file + STATE) >> 28 & InPieces) {
         if (piece < 2) {
-            if (piece == 1) { guest(geo_download_gfx, file, r32(TexturesTemporary), 0xffffffff); free_block(r32(TexturesTemporary)); }
+            if (piece == 1) { to::geo_download_gfx(file, r32(TexturesTemporary), 0xffffffff); free_block(r32(TexturesTemporary)); }
             if (!(r32(file + STATE) >> 28 & Wait)) add_to_queue(FileQueue, file, piece + 1, 0);
             return;
         }
@@ -306,9 +307,9 @@ void file_finish_read(u32 file, u32 piece) {
             copy(t + 0x0c + r32(t + 0x0c), r32(BuffersTemporary), r16(t + 2) * 16u); copy(palettes, r32(BuffersTemporary) + 0x1000, r16(t + 6) * 8u); copy(windows, r32(BuffersTemporary) + 0x2000, r16(t + 4) * 16u);
             free_block(r32(BuffersTemporary));
         }
-    } else { guest(geo_download_gfx, file, m + 0x14 + r32(m + 0x14), 0); guest(shrink_memory, m, r32(m + 0x14) + 0x14); }
-    loaded_files_add(file); w32(m + OWN_SECTOR, r32(file)); file_fix_pointers(file); guest(bank_apply_ambient, m, 0); restore_bank_table(m); set_file_state(file, Ready);
-    for (u32 i = 0; i < 2; ++i) if (const u32 script = guest(find_script, file, r32(FirstScripts + i * 4))) preload_script_models(r32(file + MEMORY) + script);
+    } else { to::geo_download_gfx(file, m + 0x14 + r32(m + 0x14), 0); to::shrink_memory(m, r32(m + 0x14) + 0x14); }
+    loaded_files_add(file); w32(m + OWN_SECTOR, r32(file)); file_fix_pointers(file); to::bank_apply_ambient(m, 0); restore_bank_table(m); set_file_state(file, Ready);
+    for (u32 i = 0; i < 2; ++i) if (const u32 script = to::find_script(file, r32(FirstScripts + i * 4))) preload_script_models(r32(file + MEMORY) + script);
 }
 
 void lookup_level_files() { for (u32 i = 0; i < u32(LevelFileCount); ++i) w32(LevelFiles + i * LevelFileBytes + LEVEL_FILE, find_file(r32(LevelFiles + i * LevelFileBytes))); }
@@ -318,15 +319,15 @@ void directory_load() {
         for (s32 i = 0; i < s32(r32(r32(Directory))); ++i) file_unload(r32(Directory) + FILES + u32(i) * FILE_BYTES);
         free_block(r32(Directory)); free_block(r32(Lookup));
     }
-    const u32 d = guest(allocate_memory, Directory, ((bytes >> 11) + 2) << 11, 0x40, 0); if (!d) return;
-    guest(read_disc_now, r32(DirectoryAt), d, bytes);
+    const u32 d = to::allocate_memory(Directory, ((bytes >> 11) + 2) << 11, 0x40, 0); if (!d) return;
+    to::read_disc_now(r32(DirectoryAt), d, bytes);
     const u32 now = r32(Directory), start = r32(FileStart); w32(LookupSize, 0);
     for (s32 i = 0; i < s32(r32(now)); ++i) {
         const u32 file = now + FILES + u32(i) * FILE_BYTES, number = r16(file + NUMBER); if (r32(LookupSize) < number) w32(LookupSize, number + 1);
         w32(file, r32(file) + start);
     }
-    guest(shrink_memory, d, bytes); for (u32 i = 0; i < u32(MostLoaded); ++i) w32(LoadedFiles + i * 4, 0);
-    guest(allocate_memory, Lookup, r32(LookupSize) << 2, 0x40, 0); fill(r32(Lookup), 0, r32(LookupSize) << 2);
+    to::shrink_memory(d, bytes); for (u32 i = 0; i < u32(MostLoaded); ++i) w32(LoadedFiles + i * 4, 0);
+    to::allocate_memory(Lookup, r32(LookupSize) << 2, 0x40, 0); fill(r32(Lookup), 0, r32(LookupSize) << 2);
     w32(TextFont, find_file(Fonts)); w32(MenuFont, find_file(MenuPicture)); lookup_level_files();
 }
 void directory_load_if_needed() { if (!r32(Directory)) directory_load(); }
@@ -335,8 +336,8 @@ void directory_load_if_needed() { if (!r32(Directory)) directory_load(); }
 void stream_sections() {
     const u32 file = r32(CommonFile), m = file ? r32(file + MEMORY) : 0; if (s32(m) >= 0) return;
     const u32 count = std::min<u32>(r16(m + BANK_COUNT), 63); u32 wanted[8] = {};
-    if (const u32 data = guest(section_data, u32(half(r32(PlayerBody) + IN_SECTION)))) { wanted[0] = r32(data); wanted[1] = r32(data + 4); }
-    for (u32 body : {PlayerBody, CameraBody}) { const u32 bank = r8(guest(section_record, u32(half(r32(body) + IN_SECTION))) + 0x0e); wanted[bank >> 5] |= 1u << (bank & 31); }
+    if (const u32 data = to::section_data(u32(half(r32(PlayerBody) + IN_SECTION)))) { wanted[0] = r32(data); wanted[1] = r32(data + 4); }
+    for (u32 body : {PlayerBody, CameraBody}) { const u32 bank = r8(to::section_record(u32(half(r32(body) + IN_SECTION))) + 0x0e); wanted[bank >> 5] |= 1u << (bank & 31); }
     auto is_wanted = [&](u32 i) { return wanted[i >> 5] >> (i & 31) & 1; }; auto is_there = [&](u32 i) { return r32(m + BANKS + i * BANK_BYTES + BANK_MEMORY) != 0; };
     for (u32 i = 1; i < count; ++i) if (!is_wanted(i) && is_there(i)) bank_unload(file, i);
     for (u32 i = 1; i < count; ++i) if (is_wanted(i) && !is_there(i)) bank_request(file, i, 0);
@@ -354,26 +355,26 @@ void edl_read_header(u32 job) {
     w32(job + 0x1c, 0); w32(job + 8, edl_word(job, r32(from + 4))); w32(job + 0x0c, edl_word(job, r32(from + 8)));
 }
 u32 edl_size(u32 from, u32 which) { const Block job(0x20); w32(job + 4, from); w32(job + 0x14, 0); edl_read_header(job); return r32(job + 0x1c) ? 0 : r32(job + which); }
-void edl_decode(u32 job) { edl_read_header(job); if (!r32(job + 0x1c) && r32(job + 0x10) == 2) guest(edl_unpack, job); }
+void edl_decode(u32 job) { edl_read_header(job); if (!r32(job + 0x1c) && r32(job + 0x10) == 2) to::edl_unpack(job); }
 bool edl_unpack_to(u32 to, u32 from) { const Block job(0x20); w32(job, to); w32(job + 4, from); w32(job + 0x14, 0); edl_decode(job); return !r32(job + 0x1c); }
 
 // ---- Code blocks: the menus and the levels' own code take turns in one place of memory. Block 0 is none.
 void code_block_read(u32 number) {
-    const u32 room = ((CodeSize >> 11) + 2) << 11; guest(allocate_memory, CodeMemory, room, 0, 0); fill(r32(CodeMemory), 0, room); guest(read_disc_now, r32(CodeBlocks + number * 8), r32(CodeMemory), CodeSize);
+    const u32 room = ((CodeSize >> 11) + 2) << 11; to::allocate_memory(CodeMemory, room, 0, 0); fill(r32(CodeMemory), 0, room); to::read_disc_now(r32(CodeBlocks + number * 8), r32(CodeMemory), CodeSize);
 }
 void code_block_install(u32 number) {
-    guest(DrawSync, 0); guest(VSync, 0); guest(FlushCache); guest(copy_memory, CodePlace, r32(CodeMemory), CodeSize); free_block(r32(CodeMemory)); w8(CodeLoaded, number);
+    to::DrawSync(); guest(VSync, 0); guest(FlushCache); to::copy_memory(CodePlace, r32(CodeMemory), CodeSize); free_block(r32(CodeMemory)); w8(CodeLoaded, number);
 }
 void load_code_block(u32 number) {
-    guest(DrawSync, 0); guest(VSync, 0); guest(FlushCache);
+    to::DrawSync(); guest(VSync, 0); guest(FlushCache);
     if (number && r8(CodeLoaded) != number) { code_block_read(number); code_block_install(number); }
 }
 
 // ---- Things that wait for the picture to be dark
-void run_after_fade(u32 what) { w32(AfterFade, what); guest(start_fade_out, 16); guest(fade_music, 0, 16, 0); guest(sfx_lower_entity_volume, r32(Player), 16); }
+void run_after_fade(u32 what) { w32(AfterFade, what); to::start_fade_out(16); to::fade_music(0, 16, 0); to::sfx_lower_entity_volume(r32(Player), 16); }
 bool after_fade_update() {
     if (!r32(AfterFade)) return false;
-    if (!guest(get_fade_state)) { guest(r32(AfterFade)); w32(AfterFade, 0); }
+    if (!to::get_fade_state()) { guest(r32(AfterFade)); w32(AfterFade, 0); }
     return true;
 }
 
@@ -382,8 +383,8 @@ void store_backpack() {
     move(Pack, HeldPack, PACK_ITEMS * 4); move(PackMarks, HeldMarks, 16); w8(PackByte1, r8(HeldByte1)); w8(PackByte2, r8(HeldByte2)); w32(PackMark, r32(HeldMark));
 }
 void restore_backpack() {
-    guest(backpack_init);
-    for (u32 item = Pack; item < Pack + PACK_ITEMS * 4; item += 4) if (half(item) != -1 && byte(item + 2) > 0) guest(backpack_add_item, u32(half(item)), u32(byte(item + 2)));
+    to::backpack_init();
+    for (u32 item = Pack; item < Pack + PACK_ITEMS * 4; item += 4) if (half(item) != -1 && byte(item + 2) > 0) to::backpack_add_item(u32(half(item)), u32(byte(item + 2)));
     move(HeldMarks, PackMarks, 16); w8(HeldByte1, r8(PackByte1)); w8(HeldByte2, r8(PackByte2)); w32(HeldMark, r32(PackMark));
 }
 void checkpoint_store_progress() {
@@ -394,7 +395,7 @@ void checkpoint_restore_progress() {
     w16(ShownLives, lives); w16(Lives, lives); w16(ShownHealth, health); w16(Health, health); w16(ShownCrystals, crystals); w16(Crystals, crystals); w16(ShownPieces, pieces); w16(Pieces, pieces); w8(OtherSaved, r8(SavedByte));
 }
 void new_game_progress_reset() {
-    guest(backpack_give_start_items);
+    to::backpack_give_start_items();
     w32(FirstTime, 1); w16(Record + 0x90, 600); w16(Record + 0x92, 0); for (u32 i = 0; i < 7; ++i) w32(Story + i * 4, 0); w32(Record + 0x88, 0); w32(Record + 0x8c, 0);
     w16(ShownLives, 5); w16(Lives, 5); w16(SavedValues, 5); w16(ShownHealth, 50); w16(Health, 50); w16(SavedValues + 2, 50);
     w16(ShownCrystals, 0); w16(Crystals, 0); w16(SavedValues + 4, 0); w16(ShownPieces, 0); w16(Pieces, 0); w16(SavedValues + 6, 0);
@@ -417,7 +418,7 @@ constexpr u32 P_FLAGS = 0x10, P_DOOR = 0x1a, P_HEADING = 0x34, P_VALUE = 0x36, P
 void level_state(bool save) {
     const Block p(0x40); u32 out = LevelState; s32 used = 0;
     for (u32 i = 0, row = r32(Placements); s32(i) < s32(r32(r32(EntityList) + 8)); ++i, row += PLACEMENT_BYTES) {
-        guest(placement_unpack, r32(row), p, i, row); u32 gone = r32(row + 8); const u32 kind = guest(placement_get_class, p), type = guest(placement_get_type, p);
+        to::placement_unpack(r32(row), p, i, row); u32 gone = r32(row + 8); const u32 kind = to::placement_get_class(p), type = to::placement_get_type(p);
         const bool moves = (kind == 2 && type == 0x17) || (kind == 4 && type == 0x58); const u32 e = save ? r32(row + 4) : 0;
         if (e) {
             const u32 own = r32(e + DEFINITION); move(p, own, 0x38); gone = r32(own + 0x38);
@@ -443,7 +444,7 @@ void level_state(bool save) {
             if (v & Gone) w32(row + 8, r32(row + 8) | 1);
         }
         ++out; if (++used >= 1000) return;              // no more room: the original stops for ever here
-        if (!save) guest(placement_write_back, r32(row), p, row, i);
+        if (!save) to::placement_write_back(r32(row), p, row);
     }
 }
 void level_state_save() { w8(BackCheckpoint, r8(Checkpoint)); w8(BackLevel, r8(Level)); w8(BackHero, r8(r32(Player) + HERO_KIND)); level_state(true); }
@@ -454,11 +455,11 @@ void request_mode_change() { go_to_level(TitleMenus); }
 // ---- Packs: the models each part of a level needs. A checkpoint's definition names up to four triggers, a trigger up to five packs.
 using List = std::vector<u32>;
 bool get_section_pack_list(u32 number, List& to) {
-    const u32 file = r32(level_file(NextLevel) + LEVEL_FILE), script = guest(find_script, file, number); if (!script) return false;
+    const u32 file = r32(level_file(NextLevel) + LEVEL_FILE), script = to::find_script(file, number); if (!script) return false;
     u32 n = 0; each_file_in(r32(file + MEMORY) + script, [&](u32 v) { if ((v & 0xff000000) == 0x1000000) { if (n < to.size()) to[n] = v; else to.push_back(v); ++n; } }); return true;
 }
 u32 trigger_get_pack_id(u32 i, u32 trigger) { const s32 n = i < 5 ? half(trigger + 0x1c + i * 2) : 0; return n ? u32(n) + 0xffffff : 0; }
-void unload_pack(u32 number) { guest(destroy_entities_using_pack, number); file_unload(find_file(number)); }
+void unload_pack(u32 number) { to::destroy_entities_using_pack(number); file_unload(find_file(number)); }
 constexpr u32 PackList = 25;
 void swap_loaded_packs(const List& wanted, List& unwanted) {
     for (u32 i = 0; i < PackList; ++i) for (u32 k = 0; k < PackList; ++k) if (unwanted[k] == wanted[i]) unwanted[k] = 0;
@@ -469,9 +470,9 @@ enum : u32 { FirstPacks = 0x40080d8, AllPacks = 0x40080d9 };        // two scrip
 void restore_checkpoint_packs(s32 place, s32 checkpoint) {
     List wanted(PackList), unwanted(PackList); bool found = false;
     if (checkpoint) {
-        const u32 own = r32(guest(placement_get_entity, u32(place)) + DEFINITION); guest(music_play_for_checkpoint, u32(half(own + 0x20))); u32 n = 0;
+        const u32 own = r32(to::placement_get_entity(u32(place)) + DEFINITION); to::music_play_for_checkpoint(u32(half(own + 0x20))); u32 n = 0;
         for (u32 k = 0; k < 4; ++k) {
-            const s32 id = half(own + 0x12 + k * 2); const u32 trigger = id == -1 ? 0 : r32(guest(placement_get_entity, u32(id)) + DEFINITION); if (!trigger) continue;
+            const s32 id = half(own + 0x12 + k * 2); const u32 trigger = id == -1 ? 0 : r32(to::placement_get_entity(u32(id)) + DEFINITION); if (!trigger) continue;
             found = true; for (u32 i = 0; i < 5; ++i) if (const u32 pack = trigger_get_pack_id(i, trigger)) wanted[n++] = pack;
         }
     }
@@ -489,26 +490,26 @@ void trigger_packs(u32 e, u32 body, bool load) {        // once each time the pl
 // ---- Back to the last checkpoint
 constexpr u32 LivesOff = at(0x800959c0, 0x80095d30), OwnStart = at(0x800959c4, 0x80095d34), SpawningAll = at(0x80095940, 0x80095cb0), SpawnMore = at(0x80095944, 0x80095cb4), StartSong = at(0x80095930, 0x80095ca0), RestartMessage = at(0x80095928, 0x80095c98), Dying = at(0x80095938, 0x80095ca8), StartPlace = at(0x80096678, 0x800969f8), StartAngles = at(0x80096684, 0x80096a04),
               CameraState = at(0x80096608, 0x80096988), CameraTimer = at(0x80096604, 0x80096984), Level5Done = at(0x800a1380, 0x800a17d0), Level8Hero = at(0x800a24f0, 0x800a28f0);
-void spawn_start(bool second) { guest(entities_spawn_near, 1, 0, 1, second); guest(entities_spawn_near, 1, 1, 0, second); }      // second: as after the event that changes the level
+void spawn_start(bool second) { to::entities_spawn_near(1, 0, 1, second); to::entities_spawn_near(1, 1, 0, second); }      // second: as after the event that changes the level
 u32 checkpoint_place() { return u32(half(CheckpointPlaces + u32(byte(Checkpoint)) * 2)); }
 void do_checkpoint_restart() {
     const s32 l = level(); const bool from_start = l == Level4 || l == Level13 || l == Level8 || l == Level14; w32(LivesOff, !from_start); w32(OwnStart, from_start);
     if (half(Lives) <= 0) { w32(ExitStep, 1); return; }
     const u32 eye = r32(r32(Camera) + BODY), body = r32(r32(Player) + BODY);
-    guest(stop_all_audio_and_loading); w32(CameraState, 2); w32(CameraTimer, 0); guest(camera_triggers_cancel); restore_checkpoint_packs(half(CheckpointPlaces + u32(byte(Checkpoint)) * 2), byte(Checkpoint));
+    to::stop_all_audio_and_loading(); w32(CameraState, 2); w32(CameraTimer, 0); to::camera_triggers_cancel(); restore_checkpoint_packs(half(CheckpointPlaces + u32(byte(Checkpoint)) * 2), byte(Checkpoint));
     w32(SpawningAll, 1); if (!byte(Checkpoint)) spawn_start((level() == Level9 && r32(Story)) || (level() == Level5 && r32(Level5Done)));
-    w32(SpawningAll, 0); guest(hero_init, r32(Player));
+    w32(SpawningAll, 0); to::hero_init(r32(Player));
     if (body) if (const u32 file = r32(body + MODEL_FILE); !file || s32(r32(file + MEMORY)) >= 0) file_load(file, 5);
-    if (byte(Checkpoint) > 0) if (const u32 stand = guest(placement_get_entity, checkpoint_place())) guest(place_player_at_checkpoint, stand);      // the original stops for ever if there is none
+    if (byte(Checkpoint) > 0) if (const u32 stand = to::placement_get_entity(checkpoint_place())) to::place_player_at_checkpoint(stand);      // the original stops for ever if there is none
     if (r32(OwnStart)) {
         move(body, StartPlace, 12); const u32 song = r32(StartSong); w32(body + ANGLES, r32(StartAngles)); w16(body + ANGLES + 4, r16(StartAngles + 4));
-        guest(music_play_for_checkpoint, song); guest(level_entities_reset); if (level() == Level8) move(r32(r32(Player) + HERO_STATE), Level8Hero, 0x64);
-        guest(camera_reset_behind_player, 0);
+        to::music_play_for_checkpoint(song); to::level_entities_reset(); if (level() == Level8) move(r32(r32(Player) + HERO_STATE), Level8Hero, 0x64);
+        to::camera_reset_behind_player(0);
     }
-    if (level() == Level5 && r32(Level5Done)) { guest(level_entities_reset); w32(SpawningAll, 1); guest(entities_spawn_near, 1, 0, 1, 1); w32(SpawningAll, 0); }
-    for (u32 b : {body, eye}) w16(b + IN_SECTION, guest(section_at_position, b, u32(half(b + RADIUS))));
+    if (level() == Level5 && r32(Level5Done)) { to::level_entities_reset(); w32(SpawningAll, 1); to::entities_spawn_near(1, 0, 1, 1); w32(SpawningAll, 0); }
+    for (u32 b : {body, eye}) w16(b + IN_SECTION, to::section_at_position(b, u32(half(b + RADIUS))));
     if (!byte(ComesBack)) go_to(Resuming); else if (r32(RestartMessage)) guest(message_start, 0x900022c);
-    w32(Dying, 0); w32(SpawnMore, 1); if (!r32(OwnStart) && level() != Level5 && level() != FirstLevel) { guest(entities_store_all); guest(delete_finished_entities); }
+    w32(Dying, 0); w32(SpawnMore, 1); if (!r32(OwnStart) && level() != Level5 && level() != FirstLevel) { to::entities_store_all(); to::delete_finished_entities(); }
 }
 void restart_at_checkpoint(bool faded) { if (faded) run_after_fade(at(0x8002ed6c, 0x8002ef80)); else do_checkpoint_restart(); }
 void level_state_load() { w8(Checkpoint, r8(BackCheckpoint)); restart_at_checkpoint(false); level_state(false); }
@@ -532,25 +533,25 @@ void level_exit_update() {
 
 // ---- One step of a level
 void screen_message() {
-    guest(text_set_font, UpdateView, r32(TextFont), 0x5000068); call(text_set_style, UpdateView, 8, 8, 0, 0x106); guest(text_print, UpdateView, 0x2000064, 0x6808000, r32(Message));
+    to::text_set_font(UpdateView, r32(TextFont), 0x5000068); to::text_set_style(UpdateView, 8, 8, 0, 0x106); guest(text_print, UpdateView, 0x2000064, 0x6808000, r32(Message));
 }
 void update_world() {
     auto step = [](u32 n) { if (at(1, 0)) w32(at(0x80095e2c, 0x00000000), n); };         // the USA version notes how far it has come
     step(0); if (after_fade_update()) return;
     step(1); if (r32(MessageTime)) { w32(MessageTime, r32(MessageTime) - 1); screen_message(); }
-    step(2); level_exit_update(); if (byte(BackpackOpen)) { guest(backpack_screen_update); return; }
+    step(2); level_exit_update(); if (byte(BackpackOpen)) { to::backpack_screen_update(); return; }
     step(3); w32(at(0x80094ff8, 0x80095368), 0); if (byte(at(0x800956b8, 0x80095a28)) == 2) w16(r32(r32(Player) + MODEL) + 0xa0, 1485);
-    step(4); if (byte(WorldStopped) >= 15) { guest(entity_update, r32(OnlyEntity)); return; }
-    step(5); guest(entities_spawn_near, 0, 0, 0, 0); step(6); guest(update_platforms_first); step(7); guest(carry_riders);
-    step(8); { const FastStack fast; guest(update_all_actor_floors); }
-    step(9); guest(update_active_entities); step(10); guest(update_misc_entities); step(11); guest(update_triggers);
-    step(12); guest(collide_pickups); guest(collide_missiles); guest(collide_bodies_push_apart); guest(collide_melee_attacks); guest(move_and_collide_all);
-    step(13); guest(update_animated_entities); step(14); guest(static_entities_despawn_check); step(15); guest(delete_finished_entities);
-    step(16); guest(particles_update); guest(item_message_update);
+    step(4); if (byte(WorldStopped) >= 15) { to::entity_update(r32(OnlyEntity)); return; }
+    step(5); to::entities_spawn_near(0, 0, 0, 0); step(6); to::update_platforms_first(); step(7); to::carry_riders();
+    step(8); { const FastStack fast; to::update_all_actor_floors(); }
+    step(9); to::update_active_entities(); step(10); to::update_misc_entities(); step(11); to::update_triggers();
+    step(12); to::collide_pickups(); to::collide_missiles(); to::collide_bodies_push_apart(); to::collide_melee_attacks(); to::move_and_collide_all();
+    step(13); to::update_animated_entities(); step(14); to::static_entities_despawn_check(); step(15); to::delete_finished_entities();
+    step(16); to::particles_update(); to::item_message_update();
     step(17); if (half(at(0x80096754, 0x80096ad4)) > 0) w16(at(0x80096754, 0x80096ad4), r16(at(0x80096754, 0x80096ad4)) - 1u); if (r32(MessageTime)) screen_message();
     step(18);
 }
-void pause_if_pad_missing() { if ((r16(PadMissing) & 3) && guest(can_pause)) { guest(pause_menu_reset); w8(GamePaused, 1); go_to(Paused); guest(sound_pause_all, 1); } }
+void pause_if_pad_missing() { if ((r16(PadMissing) & 3) && to::can_pause()) { guest(pause_menu_reset); w8(GamePaused, 1); go_to(Paused); to::sound_pause_all(1); } }
 bool note_who_is_where() {
     const u32 eye = r32(Camera), player = eye ? r32(Player) : 0; if (!player) return false;
     w32(CameraBody, r32(eye + BODY)); w32(PlayerBody, r32(player + BODY)); w32(PlayerModel, r32(player + MODEL)); return true;
@@ -558,14 +559,14 @@ bool note_who_is_where() {
 bool stays_in_level() { return u32(r8(ModeNext)) - Paused > 1; }        // not about to pause or open the backpack
 void level_update_frame() {
     if (byte(ModeStarts) == 1) w8(at(0x80095f86, 0x800962f2), 0xff);
-    guest(view_select, UpdateView); if (!note_who_is_where()) return;
+    to::view_select(UpdateView); if (!note_who_is_where()) return;
     const u32 body = r32(PlayerBody); if (!body) return;
     if (const u32 file = r32(body + MODEL_FILE); file && !file_state(file)) file_load(file, 5);
     if (!(r16(u32(half(r32(PlayerBody) + IN_SECTION)) * 10 + r32(SectionStates)) & 0xf00)) { const FastStack fast; stream_sections(); return; }     // the ground is not there yet
-    if (byte(DemoState)) guest(read_pad);
-    guest(pause_check_and_run); guest(backpack_check_open);
+    if (byte(DemoState)) to::read_pad();
+    to::pause_check_and_run(); to::backpack_check_open();
     if (stays_in_level()) {
-        update_world(); const FastStack fast; guest(camera_update); guest(camera_water_check); guest(update_trails); guest(message_update); guest(hud_update);
+        update_world(); const FastStack fast; to::camera_update(); to::camera_water_check(); to::update_trails(); to::message_update(); to::hud_update();
     }
     if (!byte(DemoState)) pause_if_pad_missing();
 }
@@ -573,10 +574,10 @@ void level_draw_frame() {
     if (byte(ModeStarts)) w8(ModeStarts, 0);
     if (!note_who_is_where()) return;
     w32(KeptX, r32(r32(Player)));
-    { const FastStack fast; guest(view_select, PictureView);
+    { const FastStack fast; to::view_select(PictureView);
       for (u32 part : {animate_all_files, lights_expire, build_view_matrices, underwater_draw_order, camera_start_section, clear_section_visibility, find_visible_sections, update_ambience,
                        draw_world, draw_trails, sprites_draw_all, draw_all_shadows, objects_draw_all}) guest(part);
-      if (stays_in_level()) { guest(hud_draw, 0); guest(message_box_draw); guest(message_draw); } }
+      if (stays_in_level()) { guest(hud_draw, 0); to::message_box_draw(); guest(message_draw); } }
     w32(r32(Player), r32(KeptX));                       // the first word of the player: flags
 }
 
@@ -584,17 +585,17 @@ void level_draw_frame() {
 void reset_frame_counters() { w32(FieldsNow, 0); w32(Updates, 0); w32(Steps, 0); w32(FramesNow, 0); }
 void set_screen_message(u32 text, u32 time) { w32(Message, text); w32(MessageTime, time); }
 void level_objects_init() {
-    w32(at(0x800949c8, 0x80094d38), 0); w32(AfterFade, 0); w32(Player, 0); w32(Camera, 0); w16(at(0x80096754, 0x80096ad4), 0); w32(at(0x80096758, 0x80096ad8), 0); guest(item_heap_reset); guest(entities_drop_draw_data); w32(at(0x8009671c, 0x80096a9c), at(0x80095e90, 0x800961fc));
-    set_screen_message(at(0x80095e98, 0x80096204), 0); guest(particles_alloc); if (const u32 list = level_entities()) guest(level_entities_init, list);
+    w32(at(0x800949c8, 0x80094d38), 0); w32(AfterFade, 0); w32(Player, 0); w32(Camera, 0); w16(at(0x80096754, 0x80096ad4), 0); w32(at(0x80096758, 0x80096ad8), 0); to::item_heap_reset(); to::entities_drop_draw_data(); w32(at(0x8009671c, 0x80096a9c), at(0x80095e90, 0x800961fc));
+    set_screen_message(at(0x80095e98, 0x80096204), 0); to::particles_alloc(); if (const u32 list = level_entities()) to::level_entities_init(list);
     if (level() == FirstLevel) store_backpack();
 }
 void level_objects_start() {
-    guest(view_set_borders, PictureView, 0, 0); w8(Checkpoint, 0); w8(at(0x800956b7, 0x80095a27), 2); spawn_start(level() == Level9 && r32(Story));
+    to::view_set_borders(PictureView, 0, 0); w8(Checkpoint, 0); w8(at(0x800956b7, 0x80095a27), 2); spawn_start(level() == Level9 && r32(Story));
     const u32 body = r32(r32(Player) + BODY), eye = r32(r32(Camera) + BODY); w32(at(0x80096718, 0x80096a98), u32(math::distance_flat(load_vector(body), load_vector(eye)))); w32(at(0x80096720, 0x80096aa0), u32(difference(s32(r32(eye + 8)), s32(r32(body + 8))) >> 10));
     if (level() == Level4) w32(body + 8, r32(body + 8) + 0xfa000);
     move(StartPlace, body, 12); w32(StartAngles, r32(body + ANGLES)); w16(StartAngles + 4, r16(body + ANGLES + 4)); w32(Dying, 0);
     if (byte(ComesBack)) level_state_load();
-    w8(ComesBack, 0); if (level() == FirstLevel && r32(LevelsDone) != 4) guest(entity_fire_links, r32(Player));
+    w8(ComesBack, 0); if (level() == FirstLevel && r32(LevelsDone) != 4) to::entity_fire_links(r32(Player));
 }
 void level_special_start() {                            // the mini games fill the screen with their own things
     u32 items = at(0x8008a394, 0x8008a704), count = 6; const s32 l = level();
@@ -606,29 +607,29 @@ void level_special_start() {                            // the mini games fill t
     case Level13: items = at(0x80096164, 0x800964d0); count = 3; break;
     case Level14: items = at(0x8008a3f4, 0x8008a764); count = 7; break;
     }
-    guest(hud_init_items, items, count); guest(entities_spawn_near, 1, 0, 0, 0);
+    to::hud_init_items(items, count); to::entities_spawn_near(1, 0, 0, 0);
 }
 void level_view_start() {
     w32(CameraBody, r32(r32(Camera) + BODY)); w32(PlayerBody, r32(r32(Player) + BODY)); w32(PlayerModel, r32(r32(Player) + MODEL));
     for (u32 part : {clear_ambience, camera_init_level, build_view_matrices, underwater_draw_order, camera_start_section, clear_section_visibility, find_visible_sections, update_ambience, weather_free_all, trails_init}) guest(part);
-    guest(view_set_borders, PictureView, 0, 0); if (byte(at(0x80095ede, 0x8009624a))) guest(weather_create, at(0x800967d0, 0x80096b50), at(0x80095fd4, 0x80096340));
+    to::view_set_borders(PictureView, 0, 0); if (byte(at(0x80095ede, 0x8009624a))) to::weather_create(at(0x800967d0, 0x80096b50), at(0x80095fd4, 0x80096340));
 }
 bool has_entities() { const u32 list = level_entities(); return list && r32(list + 8); }
 void level_start_normal() {
-    guest(random_seed); guest(trails_init); guest(entity_lists_clear); if (!has_entities()) return;
+    to::random_seed(); to::trails_init(); to::entity_lists_clear(); if (!has_entities()) return;
     level_objects_init(); level_objects_start(); level_view_start(); stream_sections();
 }
 void level_start_special() {
     if (has_entities()) { level_special_start(); stream_sections(); }
-    guest(random_seed); reset_frame_counters(); tidy_memory(true, 0); guest(clear_stale_floors, 0);
+    to::random_seed(); reset_frame_counters(); tidy_memory(true, 0); to::clear_stale_floors(0);
 }
-void shutdown_level() { guest(DrawSync, 0); guest(VSync, 0); guest(stop_all_audio_and_loading); guest(views_clear_tables); guest(all_objects_free_on_reset); guest(reset_primitive_memory); }
+void shutdown_level() { to::DrawSync(); guest(VSync, 0); to::stop_all_audio_and_loading(); to::views_clear_tables(); to::all_objects_free_on_reset(); to::reset_primitive_memory(); }
 void level_unload_files() {
-    guest(reset_sounds); guest(lights_clear); shutdown_level(); guest(free_memory_by_tag, 9); guest(weather_free_all);
+    to::reset_sounds(); to::lights_clear(); shutdown_level(); to::free_memory_by_tag(9); to::weather_free_all();
     file_unload(r32(level_file(Level) + LEVEL_FILE)); tidy_memory(true, 0); directory_load_if_needed();
 }
 void level_shutdown() {
-    guest(DrawSync, 0); load_queue_cancel_all(); guest(stop_all_rumble); level_unload_files(); guest(allocate_primitive_memory); w32(CameraBody, 0); w32(PlayerBody, 0); w32(PlayerModel, 0);
+    to::DrawSync(); load_queue_cancel_all(); to::stop_all_rumble(); level_unload_files(); to::allocate_primitive_memory(); w32(CameraBody, 0); w32(PlayerBody, 0); w32(PlayerModel, 0);
 }
 void set_view_flags(bool on) { for (u32 v : {PictureView, FirstView}) w8(v + VIEW_FLAGS, on ? r8(v + VIEW_FLAGS) | 1u : r8(v + VIEW_FLAGS) & (v == PictureView ? 0xfeu : 0xf6u)); }
 bool loading_picture = false; u32 loading_since = 0;       // a loading picture is up, and since which refresh
@@ -636,7 +637,7 @@ void loading_screen_load() {
     loading_picture = false;
     if (byte(at(0x80095c1c, 0x80095f8c))) return;
     const u32 file = find_file(LoadingPicture); file_load(file, Wait); const u32 picture = r32(level_file(NextLevel) + LEVEL_PICTURE); if (!picture) return;
-    const s32 i = s32(guest(model_index, file, picture)); if (i < 0) return;
+    const s32 i = s32(to::model_index(file, picture)); if (i < 0) return;
     const u32 m = r32(file + MEMORY); bank_request(file, r8(m + r32(m + MODELS) + u32(i) * 0x28 + 0x10), Wait); set_view_flags(false); loading_picture = true;
 }
 // Ours, settings.ini: loading_screens. With "2s" a loading picture stays at least two seconds. The game stands still meanwhile, with all its counters, as while the console waited for its drive.
@@ -653,7 +654,7 @@ void pick_next_demo() {
 }
 void demo_restore_options() { w8(PadLayout, r8(KeptLayout)); w8(RumbleLevel, r8(KeptRumble)); w8(EffectsLevel, r8(KeptEffects)); w8(MusicLevel, r8(KeptMusic)); }
 void demo_load_recording() {
-    w32(DemoFrame, 0); w32(DemoEnds, 0xffffffff); guest(allocate_memory, DemoMemory, 0x2000, 2, 0); if (const u32 to = r32(DemoMemory)) guest(read_disc_now, r32(DemoSectors + u32(byte(DemoNumber)) * 8), to, 5400);
+    w32(DemoFrame, 0); w32(DemoEnds, 0xffffffff); to::allocate_memory(DemoMemory, 0x2000, 2, 0); if (const u32 to = r32(DemoMemory)) to::read_disc_now(r32(DemoSectors + u32(byte(DemoNumber)) * 8), to, 5400);
     w32(Held, 0); w16(StickY, 0); w16(StickX, 0); w16(RightY, 0); w8(DemoState, 2); w16(RightX, 0);
 }
 void level_load_update() {                              // the loading screen, a step at a time; each step waits until the reader has nothing to do
@@ -661,45 +662,45 @@ void level_load_update() {                              // the loading screen, a
     if (byte(LoadStep) != byte(LoadStepSeen)) { if (guest(load_queue_busy)) return; w8(LoadStepSeen, r8(LoadStep)); }
     switch (r8(LoadStep)) {
     case 1: {
-        w8(MayCatchUp, 0); guest(set_display_mask, 0); guest(clear_screen_buffers); if (byte(DemoState)) pick_next_demo();
-        w8(LevelSong, r8(level_file(NextLevel) + LEVEL_SONG)); level_shutdown(); guest(play_movie_and_restore, 0xffffffff, 30); guest(set_display_mask, 0);
-        load_code_block(r8(level_file(NextLevel) + LEVEL_CODE)); guest(view_set_borders, PictureView, 0, 0); loading_screen_load();
+        w8(MayCatchUp, 0); to::set_display_mask(0); to::clear_screen_buffers(); if (byte(DemoState)) pick_next_demo();
+        w8(LevelSong, r8(level_file(NextLevel) + LEVEL_SONG)); level_shutdown(); to::play_movie_and_restore(0xffffffff, 30); to::set_display_mask(0);
+        load_code_block(r8(level_file(NextLevel) + LEVEL_CODE)); to::view_set_borders(PictureView, 0, 0); loading_screen_load();
         const s32 next = byte(NextLevel); if (next != TitleMenus && next != MapMenus && next != LastMenus) load_number(PlayerFile, 0);
         if (byte(NextLevel) > 22) w8(NextLevel, 0);
-        w8(LevelChanged, level() != byte(NextLevel)); w8(Level, r8(NextLevel)); guest(start_fade_in, 32); guest(set_display_mask, 1); w8(LoadStep, 2); loading_since = guest(VSync, u32(-1)); break;
+        w8(LevelChanged, level() != byte(NextLevel)); w8(Level, r8(NextLevel)); to::start_fade_in(32); to::set_display_mask(1); w8(LoadStep, 2); loading_since = guest(VSync, u32(-1)); break;
     }
     case 2: if (!half(FadingIn)) w8(LoadStep, 3); break;
     case 3: {
         file_unload(find_file(LoadingPicture)); const u32 code = r8(level_file(NextLevel) + LEVEL_CODE); if (code && r8(CodeLoaded) != code) break;
         if (file_load(file, InPieces)) w8(LoadStep, 4); break;
     }
-    case 4: guest(world_setup_zones, file); level_start_normal(); w8(LoadStep, 5); break;
-    case 5: level_start_special(); loading_screen_stay(); guest(start_fade_out, 32); w8(LoadStep, 6); break;
+    case 4: to::world_setup_zones(file); level_start_normal(); w8(LoadStep, 5); break;
+    case 5: level_start_special(); loading_screen_stay(); to::start_fade_out(32); w8(LoadStep, 6); break;
     case 6:
         if (byte(FadingNow)) break;
         go_to(r8(level_file(NextLevel) + LEVEL_MODE)); w8(LoadStep, 1); w8(LoadStepSeen, 1); if (byte(DemoState)) demo_load_recording();
-        set_view_flags(true); guest(clear_screen_buffers); guest(set_display_mask, 1); guest(start_fade_in, 16); w8(MayCatchUp, 1); break;
+        set_view_flags(true); to::clear_screen_buffers(); to::set_display_mask(1); to::start_fade_in(16); w8(MayCatchUp, 1); break;
     }
 }
 void level_resume() {
     if (guest(load_queue_busy)) return;
-    guest(set_display_mask, 0); go_to(r8(level_file(NextLevel) + LEVEL_MODE)); tidy_memory(true, 0); guest(stop_bank_voices, 0xffffffff); guest(stop_all_rumble); guest(entities_spawn_near_now); guest(random_seed);
+    to::set_display_mask(0); go_to(r8(level_file(NextLevel) + LEVEL_MODE)); tidy_memory(true, 0); to::stop_bank_voices(0xffffffff); to::stop_all_rumble(); to::entities_spawn_near_now(); to::random_seed();
     level_view_start(); reset_frame_counters(); for (int twice = 0; twice < 2; ++twice) { stream_sections(); guest(load_queue_wait); }
-    guest(clear_screen_buffers); guest(set_display_mask, 1); guest(start_fade_in, 16);
+    to::clear_screen_buffers(); to::set_display_mask(1); to::start_fade_in(16);
 }
 
 // ---- The game over screen, and the figures of the menus
 constexpr u32 GameOverTime = at(0x80096218, 0x80096584);
 void splash_update() {
     if (byte(ModeStarts)) {
-        level_shutdown(); reset_frame_counters(); w8(ModeStarts, 0); load_number(EndPicture, Wait); guest(stream_command, 0x81, 0x1ec, 0xff, 0x20); guest(start_fade_in, 32); w32(GameOverTime, 150);
+        level_shutdown(); reset_frame_counters(); w8(ModeStarts, 0); load_number(EndPicture, Wait); to::stream_command(0x81, 0x1ec, 0xff, 0x20); to::start_fade_in(32); w32(GameOverTime, 150);
     }
-    if (r32(GameOverTime) == 8) guest(start_fade_out, 8);
+    if (r32(GameOverTime) == 8) to::start_fade_out(8);
     if (s32(r32(GameOverTime)) < 0) { w32(ExitStep, 0); go_to_level(TitleMenus); }
     w32(GameOverTime, r32(GameOverTime) - 1);
 }
 void splash_draw() {
-    guest(view_set_borders, PictureView, 0, 0); guest(view_select, PictureView); guest(icon_setup_camera, 52); const Backdrop here;
+    to::view_set_borders(PictureView, 0, 0); to::view_select(PictureView); to::icon_setup_camera(52); const Backdrop here;
     call(icon_draw_model, PictureView, 256, at(120, 128), 0, find_file(EndPicture), s32(r32(ExitStep)) < 4 ? 0x2000220 : 0x2000221, 0xff404040, 0);
 }
 constexpr u32 MenuEntities = at(0x800966dc, 0x80096a5c), MenuEye = at(0x80096c50, 0x80096fd0), MenuMatrix = at(0x80096ba8, 0x80096f28);
@@ -707,16 +708,16 @@ void front_end_draw_models() {
     const Backdrop here;                                // the sea; the renderer leaves the book out
     w32(MenuEye, 0); w32(MenuEye + 8, 0); w32(MenuEye + 4, 0xffe00000);
     for (u32 e = r32(MenuEntities); e; e = r32(e + 0x48)) {
-        guest(entity_update, e); guest(update_script_bones, e); guest(update_animation, e); const u32 body = r32(e + BODY); if ((r32(e) & 0x380) != 0x80 || !body) continue;
+        to::entity_update(e); to::update_script_bones(e); to::update_animation(e); const u32 body = r32(e + BODY); if ((r32(e) & 0x380) != 0x80 || !body) continue;
         guest(SetRotMatrix, MenuMatrix); w16(body + 0xb2, 0); w16(body + 0xb0, 0); guest(object_draw, e, body);
     }
 }
 
 void front_end_step() {
     guest(at(0x8009ea94, 0x8009eeb8)); if (byte(ModeStarts)) return;       // the pages
-    w8(r32(SectionStates), 1); guest(view_select, UpdateView); guest(update_trails); }
+    w8(r32(SectionStates), 1); to::view_select(UpdateView); to::update_trails(); }
 void front_end_picture() {
-    w8(ModeStarts, 0); { const FastStack fast; guest(view_select, PictureView); guest(animate_all_files); guest(icon_setup_camera, 52); front_end_draw_models(); }
+    w8(ModeStarts, 0); { const FastStack fast; to::view_select(PictureView); to::animate_all_files(); to::icon_setup_camera(52); front_end_draw_models(); }
     guest(at(0x800a0d44, 0x800a139c)); }
 
 // ---- The sticks. A still stick is never quite at rest: 48 of 128 around the middle do not count; the rest goes from 0 to 64.
@@ -724,7 +725,7 @@ s32 stick(s32 v) { const s32 m = magnitude(v), far = m < 49 ? 0 : std::min(m - 4
 void process_pad(s32 pad, bool right) {                 // pad 2 and 3: the demo's buttons, always in the first layout
     const u32 layout = pad < 2 ? r8(PadLayout) : 0, n = u32(pad) & 1, out = Sticks + n * STICK_BYTES;
     if (byte(ModeNow) == Playing && byte(FadingNow)) { w32(Held + n * 4, 0); w16(StickX + n * 2, 0); w16(StickY + n * 2, 0); w16(RightX + n * 2, 0); w16(RightY + n * 2, 0); }
-    s32 x = stick(half((right ? RightX : StickX) + n * 2)), y = stick(half((right ? RightY : StickY) + n * 2)); u32 far = x || y ? guest(SquareRoot0, u32(x * x + y * y)) : 0;
+    s32 x = stick(half((right ? RightX : StickX) + n * 2)), y = stick(half((right ? RightY : StickY) + n * 2)); u32 far = x || y ? to::SquareRoot0(u32(x * x + y * y)) : 0;
     if (s32(far) > 64) { const u32 row = SineTable + (u32(math::angle_of(y, x)) & 0xfff) * 4; far = 64; x = half(row + 2) >> 6; y = half(row) >> 6; }
     if (right) { w16(out + 8, u32(x)); w16(out + 10, u32(y)); return; }
     w16(out, u32(x)); w16(out + 2, u32(y)); w32(out + 4, far); u32 does = 0;
@@ -736,12 +737,12 @@ void demo_playback(bool stop) {
     u32 buttons = 0;
     if (r32(DemoMemory) && byte(DemoState) == 2) {
         if (r8(PadBytes) == 0xff) stop = false;
-        if ((stop || r32(DemoFrame) == 852) && !guest(get_fade_state)) { guest(start_fade_out, 16); w32(DemoEnds, 16); }
+        if ((stop || r32(DemoFrame) == 852) && !to::get_fade_state()) { to::start_fade_out(16); w32(DemoEnds, 16); }
         if (s32(r32(DemoEnds)) > 0) w32(DemoEnds, r32(DemoEnds) - 1);
         if (const u32 f = r32(DemoFrame); !r32(DemoEnds) || s32(f) >= 900) { free_block(r32(DemoMemory)); demo_restore_options(); go_to_level(TitleMenus); }
         else if (byte(DemoState) == 2) {
             const u32 row = r32(DemoMemory) + f * 6; buttons = r16(row); w32(FramesNow, f); w32(Updates, f); w32(Steps, f); w32(FieldsNow, f * 2); w16(StickX, r16(row + 2)); w32(DemoFrame, f + 1); w16(StickY, r16(row + 4));
-            if (f & 16) guest(text_print_default, 0xffffffff, 60, DemoText);
+            if (f & 16) to::text_print_default(0xffffffff, 60, DemoText);
         }
     }
     const u32 before = r32(Held); w32(Held, buttons); w32(Pressed, (before ^ buttons) & buttons); process_pad(2, false);
@@ -753,13 +754,13 @@ void rumble_at_position(u32 motor, s32 time, u32 strength, u32 where) {
         const s32 far = std::max(s32(u32(math::approximate_length(away(0), away(4), away(8))) - 0x400), 0); if (far > 0x1000) return;
         strength = strength * u32(0x1000 - far) >> 12;
     }
-    const u32 slot = RumbleTimes + motor * 4; if (s32(r32(slot)) < 0) { guest(start_rumble, motor, u32(time), strength); return; }
+    const u32 slot = RumbleTimes + motor * 4; if (s32(r32(slot)) < 0) { to::start_rumble(motor, u32(time), strength); return; }
     if (!motor) controls::ask_rumble(time, s32(strength));
     const u32 much = r8(RumbleLevel); if (strength * much / 3) w32(slot, u32(std::max(s32(r32(slot)), std::clamp(math::times(time, s32(much)) / 3, 3, 128))));
 }
 void init_pads() {
-    guest(PadInitDirect, PadBytes, SecondPadBytes); guest(MemCardInit, 1); guest(MemCardStart); guest(PadStartCom); guest(stop_all_rumble);
-    w32(r32(PadInterrupt), 7); guest(VSync, 6); guest(detect_analogue_pad, 1); guest(detect_analogue_pad, 1); w16(PadMissing, 0); w16(PadChanged, 0);
+    to::PadInitDirect(PadBytes, SecondPadBytes); to::MemCardInit(); to::MemCardStart(); guest(PadStartCom); to::stop_all_rumble();
+    w32(r32(PadInterrupt), 7); guest(VSync, 6); to::detect_analogue_pad(); to::detect_analogue_pad(); w16(PadMissing, 0); w16(PadChanged, 0);
 }
 
 // ---- One frame
@@ -767,8 +768,8 @@ void update_mode() {
     switch (r8(ModeNow)) {
     case Playing: level_update_frame(); break;
     case InFrontEnd: guest(front_end_update); break;
-    case Paused: guest(pause_update); break;
-    case InBackpack: guest(backpack_mode_update); break;
+    case Paused: to::pause_update(); break;
+    case InBackpack: to::backpack_mode_update(); break;
     case Loading: level_load_update(); break;
     case GameOver: splash_update(); break;
     case Resuming: level_resume(); break;
@@ -779,9 +780,9 @@ void draw_mode() {
     switch (r8(ModeNow)) {
     case Playing: level_draw_frame(); break;
     case InFrontEnd: guest(front_end_draw); break;
-    case Paused: guest(pause_draw); break;
-    case InBackpack: guest(backpack_mode_draw); break;
-    case Loading: guest(loading_screen_draw); break;
+    case Paused: to::pause_draw(); break;
+    case InBackpack: to::backpack_mode_draw(); break;
+    case Loading: to::loading_screen_draw(); break;
     case GameOver: splash_draw(); break;
     }                                                   // nothing while a level resumes
     w32(Pictures, r32(Pictures) + 1);
@@ -789,18 +790,18 @@ void draw_mode() {
 void frame_services(bool drawn) {
     if (!byte(GamePaused)) { w32(FramesNow, r32(FramesNow) + 1); w32(FieldsNow, r32(FieldsNow) + 2); }
     const FastStack fast; if (drawn) guest(update_sound);
-    guest(update_rumble); if (!byte(DemoState)) guest(read_pad);
-    if (drawn) { guest(update_released_memory); tidy_memory(byte(TidyWanted) != 0, 0); }
+    guest(update_rumble); if (!byte(DemoState)) to::read_pad();
+    if (drawn) { to::update_released_memory(); tidy_memory(byte(TidyWanted) != 0, 0); }
 }
 void run_mode(bool drawn) {                             // not drawn: a step to catch up. Something other than a level is drawn all the same.
     if (byte(ModeNext)) { w8(ModeNow, r8(ModeNext)); w8(ModeNext, 0); }
     if (byte(StartsNext)) { w8(ModeStarts, 1); w8(StartsNext, 0); }
-    guest(view_select, UpdateView); w8(ModeBefore, r8(ModeNow)); update_mode();
-    if (!drawn && (byte(ModeNext) || byte(ModeNow) != Playing)) { w8(CatchingUp, 0); guest(view_select, PictureView); guest(reset_primitive_memory); drawn = true; }
+    to::view_select(UpdateView); w8(ModeBefore, r8(ModeNow)); update_mode();
+    if (!drawn && (byte(ModeNext) || byte(ModeNow) != Playing)) { w8(CatchingUp, 0); to::view_select(PictureView); to::reset_primitive_memory(); drawn = true; }
     for (u32 i = 0; i < 4; ++i) w16(0x1f800034 + i * 2, 0);
-    if (r32(DrawingOn) && byte(ModeNow) == byte(ModeBefore)) { if (drawn) draw_mode(); guest(update_fade); }
+    if (r32(DrawingOn) && byte(ModeNow) == byte(ModeBefore)) { if (drawn) draw_mode(); to::update_fade(); }
 }
-void finish_picture() { const FastStack fast; guest(views_draw_fades); guest(views_compact_ordering_tables); }
+void finish_picture() { const FastStack fast; to::views_draw_fades(); to::views_compact_ordering_tables(); }
 // Waits until the picture has been up for two fields. If the last one took longer, a level makes the next step at once, without a picture.
 void frame_timing() {
     guest(VSync, u32(-1));                              // brings the count of refreshes up to date
@@ -808,24 +809,24 @@ void frame_timing() {
     if (behind) { const s32 late = difference(s32(r32(Fields)), s32(r32(LastField))) / 2; w32(FieldsLate, u32(late)); behind = late != 0; }
     if (!behind) { guest(VSync, 2); step_boundary(); w8(CaughtUp, 0); w32(LastField, r32(Fields)); return; }
     guest(VSync, 0); guest(flip_screen, 1); w32(OutOfPackets, 0); w8(CatchingUp, 1); frame_services(true); run_mode(false);
-    if (byte(CatchingUp)) { w8(CatchingUp, 0); guest(view_select, PictureView); guest(reset_primitive_memory); frame_services(false); run_mode(true); }
+    if (byte(CatchingUp)) { w8(CatchingUp, 0); to::view_select(PictureView); to::reset_primitive_memory(); frame_services(false); run_mode(true); }
     finish_picture(); do guest(VSync, 0); while (s32(r32(Fields)) < s32(r32(LastField) + 6));
-    guest(DrawSync, 0); w8(CaughtUp, 1); w32(LastField, r32(Fields));
+    to::DrawSync(); w8(CaughtUp, 1); w32(LastField, r32(Fields));
 }
 
 // ---- Start-up. These three never return, see add_rest_system.
-void item_heap_init() { guest(allocate_memory, at(0x80095e3c, 0x800961a8), 0x20000, 0x40, 0); guest(item_heap_reset); }
+void item_heap_init() { to::allocate_memory(at(0x80095e3c, 0x800961a8), 0x20000, 0x40, 0); to::item_heap_reset(); }
 void set_memory_limits(u32 from, u32 bytes) {           // and moves the stack for good: the caller goes on with the new one
     cpu->gpr[29] = 0x1ffff0; w32(MemoryStart, (from + CodeSize + 8) & 0xfffff8); w32(MemoryEnd, (bytes - (CodeSize + 0x10)) & ~7u); }
 void main_loop() {
-    guest(init_memory, r32(MemoryStart), r32(MemoryEnd)); guest(init_sound); guest(init_projection); guest(reset_memory_and_vram); item_heap_init();
-    for (u32 v : {FirstView, PictureView, UpdateView, LastView}) guest(view_create, v);
-    guest(allocate_primitive_memory); load_queue_reset(1); directory_load(); guest(view_select, PictureView); reset_frame_counters();
-    load_number(MenuPicture, Wait | Forever); load_number(Fonts, Wait | Forever); guest(worlds_clear); load_code_block(1); game_state_init(); go_to_level(TitleMenus); guest(set_display_mask, 1);
+    to::init_memory(r32(MemoryStart), r32(MemoryEnd)); to::init_sound(); to::init_projection(); to::reset_memory_and_vram(); item_heap_init();
+    for (u32 v : {FirstView, PictureView, UpdateView, LastView}) to::view_create(v);
+    to::allocate_primitive_memory(); load_queue_reset(1); directory_load(); to::view_select(PictureView); reset_frame_counters();
+    load_number(MenuPicture, Wait | Forever); load_number(Fonts, Wait | Forever); to::worlds_clear(); load_code_block(1); game_state_init(); go_to_level(TitleMenus); to::set_display_mask(1);
     w32(FieldsLate, 0); w32(LastField, r32(Fields));
     constexpr u32 Quit = at(0, 0x80096766); if (Quit) w8(Quit, 0);         // the Europe version can end: it is on a disc of demos as well
-    do { guest(flip_screen, 1); frame_services(true); run_mode(true); finish_picture(); guest(DrawSync, 0); frame_timing(); } while (!Quit || !byte(Quit));
-    guest(set_display_mask, 0);
+    do { guest(flip_screen, 1); frame_services(true); run_mode(true); finish_picture(); to::DrawSync(); frame_timing(); } while (!Quit || !byte(Quit));
+    to::set_display_mask(0);
 }
 u32 main_program() {
 #ifdef ATLANTIS_EU
@@ -833,7 +834,7 @@ u32 main_program() {
 #else
     guest(ResetGraph, 0); w8(at(0x80096b48, 0x80096ec8), 0); guest(SetVideoMode, 0);
 #endif
-    guest(SetDispMask, 0); guest(ResetCallback); guest(SetGraphDebug, 0); guest(clear_screen_area, 0x400); init_pads();
+    to::SetDispMask(0); guest(ResetCallback); guest(SetGraphDebug, 0); to::clear_screen_area(0x400); init_pads();
     w8(at(0x8009630c, 0x8009668c), guest(CdInit)); if (byte(at(0x8009630c, 0x8009668c))) guest(CdReadyCallback, 0);
     main_loop();
 #ifdef ATLANTIS_EU
@@ -846,7 +847,6 @@ u32 program_entry() {                                   // clears the variables,
     w32(Variables, cpu->gpr[31]);
     cpu->gpr[29] = cpu->gpr[30] = top | 0x80000000; cpu->gpr[28] = at(0x8009489c, 0x80094c0c); set_memory_limits((place | 0x80000000) + 4, top - r32(at(0x80090b9c, 0x80090f0c)) - place); return main_program();
 }
-
 
 void for_blocks_with_tag(u32 tag, u32 what) {
     auto tag_of = [](u32 b) { return r32(b) >> 24 & 63; }; auto after = [](u32 b) { return b + (r32(b) & 0xffffff) * 4; }; const u32 end = r32(LastBlock);
@@ -939,13 +939,13 @@ void add_rest_system() {
     on("front_end_update_all", 0x80063c78, 0x80063f28, h<front_end_step>); on("front_end_draw_all", 0x80063bf8, 0x80063ea8, h<front_end_picture>);      // menu.cpp adds our pages around them
     on("front_end_draw_models", 0x80063ccc, 0x80063f7c, h<front_end_draw_models>);
     on("find_file", 0x80043660, 0x80043820, h<find_file>);
-    on("find_sound_file", 0x80043748, 0x80043908, [] { return cpu->gpr[2] = find_file(arg(0) | 0x1100000); });
+    on("find_sound_file", 0x80043748, 0x80043908, by_table<to::find_sound_file>);
     on("find_bank", 0x8004376c, 0x8004392c, h<find_bank>);
     on("bank_is_loaded", 0x80044bd0, 0x80044d90, h<bank_is_loaded>);
     on("file_load", 0x80042a74, 0x80042c34, h<file_load>);
     on("file_load_by_id", 0x80042a44, 0x80042c04, h<load_number>);
     on("file_unload", 0x80042d90, 0x80042f50, h<file_unload>);
-    on("file_unload_by_id", 0x80042d68, 0x80042f28, [] { file_unload(find_file(arg(0))); return 0u; });
+    on("file_unload_by_id", 0x80042d68, 0x80042f28, by_table<to::file_unload_by_id>);
     on("file_unload_from_field", 0x80042d48, 0x80042f08, [] { file_unload(arg(0) - 4); return 0u; });
     on("file_unload_banks", 0x80042cd4, 0x80042e94, h<file_unload_banks>);
     on("file_restore_bank_table", 0x80042510, 0x800426d0, h<restore_bank_table>);
@@ -953,7 +953,7 @@ void add_rest_system() {
     on("file_finish_read", 0x8004277c, 0x8004293c, h<file_finish_read>);
     on("file_fix_pointers", 0x80044110, 0x800442d0, h<file_fix_pointers>);
     on("fix_all_files", 0x80044274, 0x80044434, h<fix_all_files>);
-    on("for_each_loaded_file", 0x800442a0, 0x80044460, [] { const u32 what = arg(0); each_loaded([&](u32 file) { guest(what, file); }); return 0u; });
+    on("for_each_loaded_file", 0x800442a0, 0x80044460, by_table<to::for_each_loaded_file>);
     on("preload_script_models", 0x80042bd4, 0x80042d94, h<preload_script_models>);
     on("loaded_files_add", 0x800435dc, 0x8004379c, h<loaded_files_add>);
     on("loaded_files_remove", 0x80043638, 0x800437f8, h<loaded_files_remove>);
@@ -961,7 +961,7 @@ void add_rest_system() {
     on("directory_load_if_needed", 0x80043974, 0x80043b34, h<directory_load_if_needed>);
     on("lookup_level_files", 0x80049744, 0x80049904, h<lookup_level_files>);
     on("bank_request", 0x80042064, 0x80042224, h<bank_request>);
-    on("bank_request_by_id", 0x80042024, 0x800421e4, [] { const u32 bank = arg(1), how = arg(2); return cpu->gpr[2] = bank_request(find_file(arg(0)), bank, how); });
+    on("bank_request_by_id", 0x80042024, 0x800421e4, by_table<to::bank_request_by_id>);
     on("bank_unload", 0x80042390, 0x80042550, h<bank_unload>);
     on("bank_start_read", 0x80041d9c, 0x80041f5c, h<bank_start_read>);
     on("bank_finish_read", 0x80041eb8, 0x80042078, h<bank_finish_read>);
@@ -989,8 +989,8 @@ void add_rest_system() {
     on("edl_decode", 0x80063924, 0x80063bd4, h<edl_decode>);
     on("edl_read_header", 0x80063970, 0x80063c20, h<edl_read_header>);
     on("edl_swap_word", 0x80063a30, 0x80063ce0, h<edl_word>);
-    on("edl_first_size", 0x80063aac, 0x80063d5c, [] { return cpu->gpr[2] = edl_size(arg(0), 8); });
-    on("edl_second_size", 0x80063a70, 0x80063d20, [] { return cpu->gpr[2] = edl_size(arg(0), 12); });
+    on("edl_first_size", 0x80063aac, 0x80063d5c, by_table<to::edl_first_size>);
+    on("edl_second_size", 0x80063a70, 0x80063d20, by_table<to::edl_second_size>);
     on("edl_unpack_to", 0x80063ae8, 0x80063d98, h<edl_unpack_to>);
     // Left over from the makers' own tools: they were empty in the finished game
     on("empty_stub", 0x80010000, 0x80010000, nothing);
@@ -1017,4 +1017,37 @@ void add_rest_system() {
     on("empty_hook_frame_end", 0x80069308, 0x80069604, nothing);
     on("empty_error_print", 0x800699e8, 0x80069ce4, nothing);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+void for_blocks_with_tag(u32 a0, u32 a1) { atl::for_blocks_with_tag(a0, a1); }
+void restart_at_checkpoint(u32 a0) { atl::restart_at_checkpoint(a0); }
+void rumble_at_position(u32 a0, u32 a1, u32 a2, u32 a3) { atl::rumble_at_position(a0, a1, a2, a3); }
+u32 file_load(u32 a0, u32 a1) { return u32(atl::file_load(a0, a1)); }
+u32 find_file(u32 a0) { return u32(atl::find_file(a0)); }
+void file_unload(u32 a0) { atl::file_unload(a0); }
+u32 file_unload_by_id(u32 a0) { atl::file_unload(atl::find_file(a0)); return 0u; }
+void file_load_by_id(u32 a0, u32 a1) { load_number(a0, a1); }
+void checkpoint_store_progress() { atl::checkpoint_store_progress(); }
+u32 bank_is_loaded(u32 a0, u32 a1) { return u32(atl::bank_is_loaded(a0, a1)); }
+u32 bank_request(u32 a0, u32 a1, u32 a2) { return u32(atl::bank_request(a0, a1, a2)); }
+void bank_unload(u32 a0, u32 a1) { atl::bank_unload(a0, a1); }
+u32 bank_request_by_id(u32 a0, u32 a1, u32 a2) { const u32 bank = a1, how = a2; return atl::bank_request(atl::find_file(a0), bank, how); }
+void new_game_progress_reset() { atl::new_game_progress_reset(); }
+void load_chosen_level() { start_chosen_level(); }
+void checkpoint_restore_progress() { atl::checkpoint_restore_progress(); }
+void tidy_memory(u32 a0, u32 a1) { atl::tidy_memory(a0, a1); }
+void run_after_fade(u32 a0) { atl::run_after_fade(a0); }
+void update_world() { atl::update_world(); }
+void demo_playback(u32 a0) { atl::demo_playback(a0); }
+void pad_process_stick_buttons(u32 a0, u32 a1) { process_pad(a0, a1); }
+u32 find_sound_file(u32 a0) { return atl::find_file(a0 | 0x1100000); }
+void load_queue_cancel_current() { atl::load_queue_cancel_current(); }
+void load_queue_cancel_all() { atl::load_queue_cancel_all(); }
+u32 edl_first_size(u32 a0) { return edl_size(a0, 8); }
+u32 edl_second_size(u32 a0) { return edl_size(a0, 12); }
+u32 edl_unpack_to(u32 a0, u32 a1) { return u32(atl::edl_unpack_to(a0, a1)); }
+u32 for_each_loaded_file(u32 a0) { const u32 what = a0; each_loaded([&](u32 file) { guest(what, file); }); return 0u; }
+void stream_sections() { atl::stream_sections(); }
 }

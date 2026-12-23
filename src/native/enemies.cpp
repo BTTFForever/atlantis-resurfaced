@@ -1,6 +1,7 @@
 // Enemies and companions, translated exactly from the console's code. The names and layouts are in enemies.h.
 // Code of other parts is called with guest(), in the original's order: it sees the same memory at each call.
 #include "enemies.h"
+#include "calls.h"
 #include "maths.h"
 
 namespace atl {
@@ -23,11 +24,10 @@ constexpr u32 ThrowerNear = at(0x800881a4, 0x80088514), ThrowerThrows = at(0x800
               Thrower7Near = at(0x800887c0, 0x80088b30), Thrower7Throws = at(0x80095364, 0x800956d4), CasterNear = at(0x80088858, 0x80088bc8), CasterThrows = at(0x8008880c, 0x80088b7c);
 
 constexpr u32 script_is_class = at(0x8003e098, 0x8003e2e0), start_queued_animation = at(0x80039dc0, 0x8003a008), request_animation = at(0x80039e00, 0x8003a048), set_animation_script = at(0x80039e24, 0x8003a06c),
-              entity_lists_relink = at(0x8003e240, 0x8003e488), spawn_entity = at(0x8003fb18, 0x8003fcd8), entity_despawn = at(0x8002ea80, 0x8002ec94), restart_at_checkpoint = at(0x8002ed34, 0x8002ef48),
-              marker_position = at(0x8005fbc8, 0x8005fe78), line_of_sight = at(0x800562e8, 0x800564e0), level_get_path = at(0x8004a2f4, 0x8004a4b4), path_nearest_node = at(0x80027dcc, 0x80027ef0),
-              path_follow_update = at(0x80027648, 0x8002776c), rejoin_path = 0x80013a74, damage_player = 0x80013b98, play_sound = at(0x80028564, 0x80028688), speech_volume = at(0x80022d44, 0x80022e5c),
-              stream_command = at(0x80066044, 0x8006631c), rumble = at(0x800688f4, 0x80068bcc), view_fade = at(0x800510c0, 0x80051290), spawn_effect_model = at(0x80025cb4, 0x80025de4),
-              particle_spawn = at(0x800370e4, 0x80037324), particle_at_body = at(0x800370bc, 0x800372fc), find_file = at(0x80043660, 0x80043820), skeleton_create = at(0x8004e280, 0x8004e440), model_index = at(0x80044558, 0x80044718);
+              entity_lists_relink = at(0x8003e240, 0x8003e488), restart_at_checkpoint = at(0x8002ed34, 0x8002ef48),
+              line_of_sight = at(0x800562e8, 0x800564e0), level_get_path = at(0x8004a2f4, 0x8004a4b4), path_nearest_node = at(0x80027dcc, 0x80027ef0),
+              path_follow_update = at(0x80027648, 0x8002776c), rejoin_path = 0x80013a74, damage_player = 0x80013b98, play_sound = at(0x80028564, 0x80028688), stream_command = at(0x80066044, 0x8006631c), spawn_effect_model = at(0x80025cb4, 0x80025de4),
+              particle_spawn = at(0x800370e4, 0x80037324), find_file = at(0x80043660, 0x80043820), model_index = at(0x80044558, 0x80044718);
 
 s32 word(u32 a) { return s32(r32(a)); }
 s32 half(u32 a) { return s16(r16(a)); }
@@ -63,15 +63,15 @@ template <class... More> u32 call(u32 fn, u32 a, u32 b, u32 c, u32 d, More... mo
 }
 u32 stacked(int i) { return r32(cpu->gpr[29] + u32(i) * 4); }                                // an argument after the fourth
 
-bool script_is(u32 animation, u32 kind) { return (guest(script_is_class, animation, kind) & 0xff) != 0; }
-void start(u32 e, u32 again, u32 keep) { guest(set_animation_script, e, again, keep, 4); }
-void queue(u32 e, u32 state, u32 animation) { w32(state + WANTED, animation); guest(start_queued_animation, e); }
-void relink(u32 e) { guest(entity_lists_relink, e); }
-bool marker(u32 e, u32 which, u32 to) { return guest(marker_position, e, which, to, 8) == which; }
-bool in_sight(u32 from, u32 to, u32 out) { return !guest(line_of_sight, from, to, out); }
-void effect(u32 body, u32 model, u32 animation, u32 section) { call(spawn_effect_model, r32(body), r32(body + 4), r32(body + 8), model, animation, section, 1); }
+bool script_is(u32 animation, u32 kind) { return (to::script_is_class(animation, kind) & 0xff) != 0; }
+void start(u32 e, u32 again, u32 keep) { to::set_animation_script(e, again, keep, 4); }
+void queue(u32 e, u32 state, u32 animation) { w32(state + WANTED, animation); to::start_queued_animation(e); }
+void relink(u32 e) { to::entity_lists_relink(e); }
+bool marker(u32 e, u32 which, u32 to) { return to::get_marker_world_position_fast_stack(e, which, to, 8) == which; }
+bool in_sight(u32 from, u32 to, u32 out) { return !to::line_of_sight(from, to, out); }
+void effect(u32 body, u32 model, u32 animation, u32 section) { to::spawn_effect_model(r32(body), r32(body + 4), r32(body + 8), model, animation, section, 1); }
 void bubble(u32 body, u32 place, s32 rises) {
-    const u32 p = guest(particle_spawn, 9, place, 0xffffffff, 0);
+    const u32 p = to::particle_spawn(9, place, 0xffffffff, 0);
     if (!Europe || p) w32(p + 0x38, plus(r32(body + 8), u32(rises)));
 }
 
@@ -311,10 +311,10 @@ void aim_at_point(u32 mind, u32 point) {
 }
 
 s32 path_follow_player(u32 e, u32 body, u32 state, u32 mind, u32 route) {       // to the point of the path nearest to the player
-    const u32 path = guest(level_get_path, r32(route + PATH_NUMBER)), target = r32(r32(mind) + BODY); if (!path || !target) return -1;
+    const u32 path = to::level_get_path(r32(route + PATH_NUMBER)), target = r32(r32(mind) + BODY); if (!path || !target) return -1;
     change_ways(mind, Waiting, 0);
     if (r32(state + NOW) != r32(mind + ATTACK)) think(e, mind);
-    const s32 nearest = s32(guest(path_nearest_node, path, target)), now = word(route + POINT); s32 next = nearest;
+    const s32 nearest = s32(to::path_nearest_node(path, target)), now = word(route + POINT); s32 next = nearest;
     if (nearest == now) { change_ways(mind, 0, Waiting); w32(body + SPEED, 0); w32(body + SPEED + 4, 0); w16(mind + STATE, Chase); return 1; }
     if (!way(mind, BackAndForth)) {                     // a ring: the shorter way round
         const u32 count = r32(path); auto turn = [&](s32 point) { const u32 a = u32(point) * 4095u; return count ? a / count : 0xffffffffu; };
@@ -334,7 +334,7 @@ s32 path_follow_player(u32 e, u32 body, u32 state, u32 mind, u32 route) {       
 }
 
 bool patrol(u32 e, u32 body, u32 state, u32 mind, u32 route) {
-    const u32 path = guest(level_get_path, r32(route + PATH_NUMBER)); if (!path || half(mind + STATE) == s32(Retrace)) return false;
+    const u32 path = to::level_get_path(r32(route + PATH_NUMBER)); if (!path || half(mind + STATE) == s32(Retrace)) return false;
     if ((r16(mind + WAYS) & (Watches | FollowsPlayer)) == Watches) path_look(e, body, mind);           // finding the player shows in the next step
     else if (path_player_near(e, body, mind)) return false;
     if (way(mind, FollowsPlayer)) path_follow_player(e, body, state, mind, route);
@@ -389,7 +389,7 @@ void try_attack(u32 e, u32 body, u32 mind, u32 state, u32 from, u32 target) {
     case 4: now = true; break;
     }
     if (now) ranged_attack(e, body, mind, state);
-    if (r32(state + WANTED) == r32(mind + ATTACK)) { w16(mind + WAIT_DISTANCE, 0); w16(mind + WAIT_STEPS, 0); guest(request_animation, e, 0); }
+    if (r32(state + WANTED) == r32(mind + ATTACK)) { w16(mind + WAIT_DISTANCE, 0); w16(mind + WAIT_STEPS, 0); to::request_animation(e, 0); }
 }
 // One script for near, one for throwing from between two distances
 void choose_attack_script(u32 e, u32 body, u32 mind, s32 near, s32 far, u32 near_script, u32 throw_script) {
@@ -514,7 +514,7 @@ void touch_hazard(u32 floor, u32 e, u32 body, u32 state) {
     const u32 mind = r32(e + MIND); if (!r8(body + GROUND)) return;
     switch (floor) {
     case 1: case 3: case 4:                             // burns
-        add_half(body + HEALTH, -10); guest(particle_at_body, 0x1b, body, 0);
+        add_half(body + HEALTH, -10); to::particle_spawn_at_body(0x1b, body, 0);
         if (half(body + HEALTH) >= 0) return;
         w16(body + HEALTH, 0xffff); if (!state) return;
         [[fallthrough]];
@@ -538,10 +538,10 @@ void path_creature(u32 e, u32 body) {                   // walks its path and wa
     if (r32(e) & JustMade) { w32(route + PATH_SPEED, 0x5000); w32(route + PATH_SPEED + 4, 150); w32(route + PATH_SPEED + 12, 0xc800); set_bits(route + PATH_SPEED + 8, 1); show(Goes); w32(waits, 20); }
     if (word(waits) > 0) { store_vector(body, load_vector(route)); show(Rests); add_to(waits, -1); if (word(waits) > 0) return; w32(route + PATH_SPEED, 0); show(Goes); }
     if (word(route + PATH_SPEED) < 0x5000) add_to(route + PATH_SPEED, 0x400);
-    if (word(waits + 4) < 1) guest(path_follow_update, route, e);
+    if (word(waits + 4) < 1) to::path_follow_update(route, e);
     else { show(Rests); add_to(waits + 4, -1); if (word(waits + 4) < 1) { show(Goes); w32(route + PATH_SPEED, 0); } store_vector(body + SPEED, {0, 0, 0}); }
     store_vector(body, load_vector(route)); for (u32 i = 0; i < 6; i += 2) w16(body + ROLL + i, r16(route + 0x30 + i));
-    if (r16(route + PATH_PAUSE) == 2) { w16(route + PATH_PAUSE, 0); w32(waits + 4, u32(half(route + PATH_PAUSE_STEPS))); show(Rests); guest(request_animation, e, 1); }
+    if (r16(route + PATH_PAUSE) == 2) { w16(route + PATH_PAUSE, 0); w32(waits + 4, u32(half(route + PATH_PAUSE_STEPS))); show(Rests); to::request_animation(e, 1); }
 }
 
 void monsters_1_2_9_13(u32 e, u32 body, u32 mind) {
@@ -563,7 +563,7 @@ void thrown_bomb(u32 e, u32 body) {
     if (r32(e) & JustMade) { w16(body + DAMAGE, 4); lob_at_player(body, 160, 300, 0x1400, false); }
     if (!shot_ends(body, PITCH)) return;
     if (const u32 hit = r32(body + TOUCHES); hit && (r32(hit + CLASS) & 0xffff0000) == 0x76040000 && !is_player_hurt()) {
-        guest(rumble, 0, 2, 200, body); call(damage_player, 8, r32(Player), 0, 1, 0); w8(BombPause, 60);
+        to::rumble_at_position(0, 2, 200, body); call(damage_player, 8, r32(Player), 0, 1, 0); w8(BombPause, 60);
     }
     effect(body, 0x1000048, 0x4008097, u32(half(body + SECTION))); set_bits(e, Finished);
 }
@@ -583,7 +583,7 @@ void monster_39(u32 e, u32 body, u32 mind) {
     thrower(e, body, mind, 3000, ThrowerNear, ThrowerThrows);
     if (r8(GameMode) != 5 || half(body + HEALTH) >= 1 || chance(5)) return;
     for (u32 o = r32(Lists + 4 * 4); o; o = r32(o + NEXT + 4 * 8)) if ((r32(o + CLASS) & 0xffff0000) == 0x84040000) return;        // one is enough
-    call(spawn_entity, r32(body), r32(body + 4), r32(body + 8), 4, 0x84);
+    to::spawn_entity_wrap(r32(body), r32(body + 4), r32(body + 8), 4, 0x84);
 }
 
 void sea_biter(u32 e, u32 body) {
@@ -606,23 +606,23 @@ void guard_caught_player(u32 e) {                       // speaks, the picture f
         w8(ScreenState, 3); set_bits(GameFlags, 0x20); w16(CaughtSteps, 254); set_bits(e, Off); w8(body + ACTION, 0x35);
         if (r16(StreamBusy) & 1) return;
         const s32 line = byte(CaughtLine); add_byte(CaughtLine, 1); if (byte(CaughtLine) >= 3) w8(CaughtLine, 0);
-        guest(stream_command, 0x41, line == 1 ? 0x3c : line == 2 ? 0x3d : 0x3b, guest(speech_volume, body, player), 0x20); return;
+        to::stream_command(0x41, line == 1 ? 0x3c : line == 2 ? 0x3d : 0x3b, to::speech_volume_by_distance(body, player), 0x20); return;
     }
     if (script_is(r32(state + NOW), Dies)) { w32(state + WANTED, 0x4000002); start(e, 1, 0); }
     const s32 fade = half(CaughtSteps); w32(player + HIT_BY, 0);
-    if (fade > 0) { w16(CaughtSteps, u32(fade < 16 ? 0 : fade - 16)); guest(view_fade, Tint, ~u32(r8(CaughtSteps)) & 0xff); w8(body + ACTION, 0x35); return; }
-    guest(view_fade, Tint, 0xff); if (r16(StreamBusy) & 1) return;
+    if (fade > 0) { w16(CaughtSteps, u32(fade < 16 ? 0 : fade - 16)); to::view_set_fade(Tint, ~u32(r8(CaughtSteps)) & 0xff); w8(body + ACTION, 0x35); return; }
+    to::view_set_fade(Tint, 0xff); if (r16(StreamBusy) & 1) return;
     clear_bits(GameFlags, 0x3f); const u32 control = r32(e + CONTROL); add_half(CaughtSteps, -1); w8(control + 0xa2, 0);
     set_bits(e, Drawn); clear_bits(e + FLAGS2, CannotBeHurt); w32(e, (r32(e) & ~u32(Off)) | 0x2000000);
     if (half(CaughtSteps) == -1) {
-        const u32 health = r16(HealthSeen); w32(state + WANTED, 0x4000002); start(e, 1, 0); guest(restart_at_checkpoint, 0);
-        u32 o = r32(Lists + 5 * 4); w32(CaughtSwitch, 0); for (; o; o = r32(o + NEXT + 5 * 8)) guest(entity_despawn, o, r32(o + TRIGGER), r32(o + BODY));
+        const u32 health = r16(HealthSeen); w32(state + WANTED, 0x4000002); start(e, 1, 0); to::restart_at_checkpoint(0);
+        u32 o = r32(Lists + 5 * 4); w32(CaughtSwitch, 0); for (; o; o = r32(o + NEXT + 5 * 8)) to::entity_despawn_store(o, r32(o + TRIGGER), r32(o + BODY));
         w16(HealthSeen, health); w16(Health, health); w32(player + HIT_BY, 0);
     }
     if (half(CaughtSteps) != -5) return;
     w16(CaughtSteps, 255); const s32 which = byte(CaughtAnswer); const u32 hero = r8(r32(Player) + KIND); add_byte(CaughtAnswer, 1);
     const u32 answer = r32(CaughtAnswers + (hero * 3 + u32(which)) * 4); if (byte(CaughtAnswer) >= 3) w8(CaughtAnswer, 0);
-    if (answer != 0xffffffff) guest(stream_command, 0x81, answer, 255, 0x20);
+    if (answer != 0xffffffff) to::stream_command(0x81, answer, 255, 0x20);
 }
 
 void burrower(u32 e, u32 body, u32 mind) {
@@ -726,7 +726,7 @@ void aimed_shot(u32 e, u32 body) {
         to.z = s32(plus(u32(to.z), u32(half(player_body() + CENTRE) * 1024))); w32(place + 8, u32(to.z));
         turn_yaw_pitch(load_vector(body), to, body, 0x400, error);
         const s32 up = fly(); w16(body + HEALTH, 100); w16(body + OPACITY, 240); w32(body + SPEED + 8, u32(up));
-        const u32 trail = guest(particle_at_body, 0x25, body, e); if (!Europe || trail) { const u32 life = r16(body + HEALTH); w32(trail + 0x30, 3); w16(trail + 0x46, life); }
+        const u32 trail = to::particle_spawn_at_body(0x25, body, e); if (!Europe || trail) { const u32 life = r16(body + HEALTH); w32(trail + 0x30, 3); w16(trail + 0x46, life); }
     }
     w32(body + SPEED + 8, u32(fly()));
     if (shot_ends(body, ROLL)) { effect(body, 0x100007f, 0x400804e, 0xffffffff); set_bits(e, Finished); }
@@ -736,15 +736,15 @@ void caster(u32 e, u32 body, u32 mind) {
     thrower(e, body, mind, 2000, CasterNear, CasterThrows);
     if (r8(body + STEP) != ActsNow) return;
     store_vector(scratch, load_vector(player_body())); w8(body + STEP, 0);
-    for (u32 i = 0; i < 2; ++i) { const u32 p = guest(particle_at_body, 0x25, body, e); if (!Europe || p) w32(p + 0x30, i); }
+    for (u32 i = 0; i < 2; ++i) { const u32 p = to::particle_spawn_at_body(0x25, body, e); if (!Europe || p) w32(p + 0x30, i); }
 }
 
 void fish_school(u32 e, u32 body) {                     // each fish is a part of one skeleton; they circle around its place
     const u32 trigger = r32(e + TRIGGER); if (!trigger) return;        // the original hangs
     const s32 kind = half(trigger + TRIGGER_KIND); const u32 file = kind == 2 ? 0x100008e : 0x1000083, model = kind == 0 ? 0x2000269 : kind == 2 ? 0x20002b8 : kind == 3 ? 0x20002cf : 0x2000268, last_frame = kind == 0 ? 8 : kind == 2 ? 11 : kind == 3 ? 20 : 29;
     if (r32(e) & JustMade) {
-        const u32 found = guest(find_file, file); w32(body + FILE_, found); bool made = false;
-        if (found && word(found + 4) < 0) { const u32 count = r8(trigger + TRIGGER_D) ? r8(trigger + TRIGGER_D) : 5; made = call(skeleton_create, body, count, count, 0, model) != 0; }
+        const u32 found = to::find_file(file); w32(body + FILE_, found); bool made = false;
+        if (found && word(found + 4) < 0) { const u32 count = r8(trigger + TRIGGER_D) ? r8(trigger + TRIGGER_D) : 5; made = to::skeleton_create_blank(body, count, count, 0, model) != 0; }
         if (!made) { set_bits(e, Finished); return; }
         const u32 fish = r32(body + SKELETON); w16(body + HEALTH, r16(trigger + TRIGGER_KIND)); w16(body + DAMAGE, r16(trigger + TRIGGER_A)); w16(body + CENTRE + 4, 0); w16(body + CENTRE + 2, 0);
         const u32 reach = u32(half(body + DAMAGE)) << 5; w16(body + REACH_Y, reach); w16(body + REACH_X, reach);
@@ -753,7 +753,7 @@ void fish_school(u32 e, u32 body) {                     // each fish is a part o
             do {
                 const u32 speed = u32(r8(trigger + TRIGGER_B)) + u32(visual_chance(half(trigger + TRIGGER_C)));
                 w16(one + 0x12, 0x400); w8(one + 0x16, speed); w16(one + 0x10, math::random(math::visual) & 0xfff); w8(one + 0x17, 127); w16(one + 0x18, r16(one + 0x18) & 0xfffb);
-                const u32 index = guest(model_index, r32(body + FILE_), model); w32(one + 8, n * 0x15400); w16(one + 0x1a, index); w32(one, 0); w32(one + 4, 0); one += 0x20;
+                const u32 index = to::model_index(r32(body + FILE_), model); w32(one + 8, n * 0x15400); w16(one + 0x1a, index); w32(one, 0); w32(one + 4, 0); one += 0x20;
             } while (++n < r16(fish));
             w16(body + HEALTH, 0);
         } else w16(body + HEALTH, 0);
@@ -784,7 +784,7 @@ void guard(u32 e, u32 body, u32 mind) {                 // hero 5 is one of them
     if (r8(mind + MODE) != Alarmed) { w32(mind + POWER, 0x2000); w16(mind + TURN_RATE, 204); w32(mind + RUN, 0x4000007); w16(mind + SLOWS, 512); return; }
     change_ways(mind, Watches, FollowsPlayer); if (staggered(trigger, 5)) return;
     if (half(mind + TURN_RATE) != 153) {                // just noticed: says something
-        u32 volume = guest(speech_volume, body, target), line = 54; const u32 hero = r8(r32(Player) + KIND);
+        u32 volume = to::speech_volume_by_distance(body, target), line = 54; const u32 hero = r8(r32(Player) + KIND);
         switch (byte(GuardLine)) {
         case 1: line = 56; break;
         case 2: line = 57; break;
@@ -792,7 +792,7 @@ void guard(u32 e, u32 body, u32 mind) {                 // hero 5 is one of them
         case 4: volume = 255; line = hero == 0 ? 387 : 56; break;
         }
         add_byte(GuardLine, 1); if (byte(GuardLine) >= 5) w8(GuardLine, 0);
-        guest(stream_command, 0x41, line, volume, 0x20);
+        to::stream_command(0x41, line, volume, 0x20);
     }
     w32(mind + POWER, 0x5000); w16(mind + TURN_RATE, 153); w32(mind + RUN, 0x4000008); w16(mind + SLOWS, 102);
 }
@@ -832,7 +832,6 @@ u32 h_monsters_1_2_9_13() { monsters_1_2_9_13(arg(0), arg(1), arg(2)); return 0;
 u32 h_thrown_bomb() { thrown_bomb(arg(0), arg(1)); return 0; }
 u32 h_monster_39() { monster_39(arg(0), arg(1), arg(2)); return 0; }
 u32 h_sea_biter() { sea_biter(arg(0), arg(1)); return 0; }
-u32 h_guard_caught_player() { guard_caught_player(arg(0)); return 0; }
 u32 h_burrower() { burrower(arg(0), arg(1), arg(2)); return 0; }
 u32 h_monster_5() { monster_5(arg(0), arg(1), arg(2)); return 0; }
 u32 h_monster_21() { monster_21(arg(1), arg(2)); return 0; }
@@ -850,9 +849,6 @@ u32 h_aimed_shot() { aimed_shot(arg(0), arg(1)); return 0; }
 u32 h_caster() { caster(arg(0), arg(1), arg(2)); return 0; }
 u32 h_fish_school() { fish_school(arg(0), arg(1)); return 0; }
 u32 h_guard() { guard(arg(0), arg(1), arg(2)); return 0; }
-u32 h_nearest_monster() { return u32(nearest_monster_distance(arg(0))); }
-u32 h_take_damage() { take_damage(arg(0), arg(1), s32(arg(2))); return 0; }
-u32 h_touch_hazard() { touch_hazard(arg(0), arg(1), arg(2), arg(3)); return 0; }
 }
 }
 
@@ -893,7 +889,7 @@ void add_enemies() {
     on("monster_thrown_bomb", 0x800228e4, 0x800229e4, h_thrown_bomb);
     on("monster_39_thrower", 0x80022a40, 0x80022b40, h_monster_39);
     on("monster_0_sea_biter", 0x80022b8c, 0x80022c8c, h_sea_biter);
-    on("guard_caught_player_sequence", 0x80022dc8, 0x80022ee0, h_guard_caught_player);
+    on("guard_caught_player_sequence", 0x80022dc8, 0x80022ee0, by_table<to::guard_caught_player_sequence>);
     on("monster_4_burrower", 0x80023124, 0x8002323c, h_burrower);
     on("monster_5_swimmer", 0x8002335c, 0x80023474, h_monster_5);
     on("monster_21_react_to_player_action", 0x80023420, 0x80023540, h_monster_21);
@@ -911,8 +907,17 @@ void add_enemies() {
     on("monster_16_caster", 0x80024288, 0x800243b0, h_caster);
     on("fish_school_update", 0x800243a4, 0x800244d4, h_fish_school);
     on("guard_patrol_update", 0x800246f0, 0x80024820, h_guard);
-    on("nearest_character_distance", 0x8002a690, 0x8002a884, h_nearest_monster);
-    on("character_take_damage", 0x80037734, 0x80037974, h_take_damage);
-    on("character_touch_hazard", 0x800381f4, 0x80038434, h_touch_hazard);
+    on("nearest_character_distance", 0x8002a690, 0x8002a884, by_table<to::nearest_character_distance>);
+    on("character_take_damage", 0x80037734, 0x80037974, by_table<to::character_take_damage>);
+    on("character_touch_hazard", 0x800381f4, 0x80038434, by_table<to::character_touch_hazard>);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace enemies;
+u32 nearest_character_distance(u32 a0) { return u32(nearest_monster_distance(a0)); }
+void character_take_damage(u32 a0, u32 a1, u32 a2) { take_damage(a0, a1, s32(a2)); }
+void character_touch_hazard(u32 a0, u32 a1, u32 a2, u32 a3) { touch_hazard(a0, a1, a2, a3); }
+void guard_caught_player_sequence(u32 a0) { guard_caught_player(a0); }
 }

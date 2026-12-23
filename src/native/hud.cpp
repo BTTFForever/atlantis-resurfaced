@@ -2,6 +2,7 @@
 // Code of other parts is called with guest(), in the original's order. So are our own functions that wide.cpp, menu.cpp, pause.cpp or speech.cpp
 // wrap: they pin what is drawn to the picture's sides, or put something of ours in its place.
 #include "draw.h"
+#include "calls.h"
 #include "hud.h"
 #include "motion.h"
 #include "journal.h"
@@ -50,12 +51,12 @@ constexpr u32 TextureMemory = at(0x800964d0, 0x80096854), TextureSize = at(0x800
 constexpr u32 select_weapon = at(0x8001bc94, 0x8001bd54), find_use_item_trigger = at(0x8001a3b4, 0x8001a434), debug_message = at(0x8001d084, 0x8001d144), entity_fire_links = at(0x8002d814, 0x8002da08), script_is_class = at(0x8003e098, 0x8003e2e0), run_after_fade = at(0x8003e364, 0x8003e5ac),
               leave_level_with_state_saved = 0x80014614, camera_end = at(0x80055e34, 0x8005602c), update_world = at(0x8003e45c, 0x8003e6a4), read_pad = at(0x800684b8, 0x80068790);
 constexpr u32 play_on_entity = at(0x80028564, 0x80028688), play_at = at(0x8002869c, 0x800287c0), sound_pause_all = at(0x80028b80, 0x80028ca4), speech_get_clip = at(0x80029648, 0x8002976c), stream_command = at(0x80066044, 0x8006631c), load_queue_busy = at(0x80067d3c, 0x80068014), stop_all_rumble = at(0x80068aac, 0x80068d84);
-constexpr u32 find_file = at(0x80043660, 0x80043820), file_load = at(0x80042a74, 0x80042c34), model_index = at(0x80044558, 0x80044718), frame_data = at(0x800446e4, 0x800448a4), tidy_memory = at(0x80069890, 0x80069b8c), free_later = at(0x8006a1a0, 0x8006a49c), sprintf_ = at(0x8007c764, 0x8007ca90);
+constexpr u32 find_file = at(0x80043660, 0x80043820), file_load = at(0x80042a74, 0x80042c34), model_index = at(0x80044558, 0x80044718), tidy_memory = at(0x80069890, 0x80069b8c), sprintf_ = at(0x8007c764, 0x8007ca90);
 constexpr u32 view_select = at(0x80050d80, 0x80050f54), views_begin_frame = at(0x80050eec, 0x800510c0), view_get_top = at(0x800510b4, 0x80051284), view_get_fade = at(0x800510c8, 0x80051298), get_fade_state = at(0x8006aab4, 0x8006adb0), build_view_matrices = at(0x80041278, 0x80041438),
-              draw_sprite_2d = at(0x80050300, 0x800504c0), text_draw_core = at(0x80051278, 0x80051448), mesh_draw = at(0x8004c848, 0x8004ca08), model_draw_animated = at(0x8004ecf4, 0x8004eeb4), draw_state_defaults = at(0x8004ee78, 0x8004f038), set_light_matrix = at(0x8004cd6c, 0x8004cf2c);
+              draw_sprite_2d = at(0x80050300, 0x800504c0), text_draw_core = at(0x80051278, 0x80051448), mesh_draw = at(0x8004c848, 0x8004ca08), draw_state_defaults = at(0x8004ee78, 0x8004f038), set_light_matrix = at(0x8004cd6c, 0x8004cf2c);
 constexpr u32 build_look_matrix = at(0x8006abe0, 0x8006aedc), build_projection_matrix = at(0x8006ad20, 0x8006b01c), multiply_matrices = at(0x8006af90, 0x8006b28c), invert_matrix = at(0x8006b1ac, 0x8006b4a8), scale_transposed_matrix = at(0x8006b470, 0x8006b76c),
               MulMatrix0 = at(0x8006e464, 0x8006e760), SetMulMatrix = at(0x8006e814, 0x8006eb10), SetRotMatrix = at(0x8006eba4, 0x8006eea0), SetColorMatrix = at(0x8006ec04, 0x8006ef00), SetGeomOffset = at(0x8006ec34, 0x8006ef30), RotMatrixZXY = at(0x8006ef34, 0x8006f230);
-constexpr u32 DrawSync = at(0x8006be28, 0x8006c124), LoadImage_ = at(0x8006c03c, 0x8006c338), StoreImage = at(0x8006c09c, 0x8006c398), MoveImage = at(0x8006c0fc, 0x8006c3f8), DrawPrim = at(0x8006c260, 0x8006c55c), PutDrawEnv = at(0x8006c32c, 0x8006c628);
+constexpr u32 DrawSync = at(0x8006be28, 0x8006c124), StoreImage = at(0x8006c09c, 0x8006c398), MoveImage = at(0x8006c0fc, 0x8006c3f8), DrawPrim = at(0x8006c260, 0x8006c55c), PutDrawEnv = at(0x8006c32c, 0x8006c628);
 // Ours, but wrapped by the files named at the top
 constexpr u32 message_start = at(0x80029800, 0x80029924), hud_draw = at(0x800597ec, 0x800599e4), message_draw = at(0x80029c90, 0x80029db4), icon_draw_model = at(0x8005ae84, 0x8005b134), icon_draw_animated = at(0x8005afb8, 0x8005b268),
               pause_grab_screen = at(0x8005b180, 0x8005b430), pause_draw_background = at(0x8005b320, 0x8005b5d0), pause_menu_update = at(0x80026f00, 0x80027030), pause_menu_reset = at(0x80026b28, 0x80026c58);
@@ -79,7 +80,7 @@ u32 character() { return r8(r32(Player) + KIND); }
 s32 level() { return byte(LevelNow); }
 s32 weapon() { return byte(Weapon); }
 bool pressed(u32 buttons) { return (r32(Pressed) & buttons) != 0; }
-bool is(u32 script, u32 kind) { return (guest(script_is_class, script, kind) & 0xff) != 0; }
+bool is(u32 script, u32 kind) { return (to::script_is_class(script, kind) & 0xff) != 0; }
 bool loaded(u32 file) { return file && word(file + 4) < 0; }
 
 struct Block { u32 a, n; explicit Block(u32 bytes) : n(bytes) { a = cpu->gpr[29] -= n; } ~Block() { cpu->gpr[29] += n; } Block(const Block&) = delete; operator u32() const { return a; } };     // on the game's stack
@@ -95,7 +96,7 @@ enum Sounds : u32 { PackOpens = 0x12d, LayerMoves = 0x12e, RingTurns = 0x12f, Me
 void sound(u32 id) { call(play_at, id, 0, 255, 0x2000, 0x8000); }
 void sound_of_player(u32 id) { call(play_on_entity, id, r32(Player), 255, 0x2000, 0x8000); }
 void say(u32 line) { guest(message_start, line); }
-void speech(u32 what, u32 clip) { guest(stream_command, what, clip, 255, 32); }
+void speech(u32 what, u32 clip) { to::stream_command(what, clip, 255, 32); }
 
 // ---- Everything here is drawn by these seven functions, and only by them
 constexpr s32 tall(s32 y) { return at(0, 1) ? y * 256 / 240 : y; }          // Europe's picture has 256 lines
@@ -103,13 +104,13 @@ constexpr s32 middle(s32 y) { return at(0, 1) ? tall(y) - 8 : y; }          // a
 constexpr s32 across(s32 x) { return x * 512 / 304 + 256; }                 // from the middle of a picture of 304 to 512
 
 void sprite(u32 view, s32 x, s32 y, u32 file, u32 id, s32 frame, u32 wide, u32 colour) { call(draw_sprite_2d, view, u32(x), u32(y), 2, file, id, u32(frame), wide, 0x100, colour); }
-void draw_mesh(u32 mesh, u32 lit, u32 key) { guest(mesh_draw, mesh, lit, key, 0); }
-u32 draw_animated(u32 file, u32 anim, u32 matrix, u32 colours) { return guest(model_draw_animated, file, anim, matrix, colours); }
+void draw_mesh(u32 mesh, u32 lit, u32 key) { to::mesh_draw(mesh, lit, key, 0); }
+u32 draw_animated(u32 file, u32 anim, u32 matrix, u32 colours) { return to::model_draw_animated_standalone(file, anim, matrix, colours); }
 u32 draw_text(u32 arguments) {                          // the view, settings, letters: see text.cpp
-    w32(TextArguments, arguments); const OnScratchpad fast; return guest(text_draw_core);
+    w32(TextArguments, arguments); const OnScratchpad fast; return to::text_draw_core();
 }
 void send(std::initializer_list<u32> words) {           // a packet straight to the graphics chip
-    const Block p(32); w32(p, u32(words.size()) << 24); u32 to = p; for (u32 v : words) w32(to += 4, v); guest(DrawPrim, p);
+    const Block p(32); w32(p, u32(words.size()) << 24); u32 to = p; for (u32 v : words) w32(to += 4, v); to::DrawPrim(p);
 }
 void model(u32 view, s32 x, s32 y, u32 away, u32 file, u32 id, u32 colour, u32 turn = 0) { call(icon_draw_model, view, u32(x), u32(y), away, file, id, colour, turn); }
 void animated(u32 view, s32 x, s32 y, u32 away, u32 file, u32 anim, u32 colour) { call(icon_draw_animated, view, u32(x), u32(y), away, file, anim, 0xffffffff, colour, 0); }
@@ -128,9 +129,9 @@ void set_position(u32 x, u32 y, u32 z) { w32(IconPlace, x); w32(IconPlace + 4, y
 void setup_camera(u32 angle) {
     const Block lens(32), look(32), light(32);
     call(build_projection_matrix, lens, angle << 16, 0x22200, 0x10000, 0x30, 0x1000);
-    guest(scale_transposed_matrix, lens, Lens, 0x1000); guest(invert_matrix, Lens, LensBack, 0);
-    guest(build_look_matrix, look, 0, 0x1f4000, 0); guest(multiply_matrices, look, lens, look, IconCamera);
-    guest(build_look_matrix, light, 0, 0x1f4000, 0x4b000); guest(scale_transposed_matrix, light, IconLights, 0x1000);
+    to::scale_transposed_matrix(lens, Lens, 0x1000); to::invert_matrix(Lens, LensBack, 0);
+    to::build_look_matrix(look, 0, 0x1f4000, 0); to::multiply_matrices(look, lens, look, IconCamera);
+    to::build_look_matrix(light, 0, 0x1f4000, 0x4b000); to::scale_transposed_matrix(light, IconLights, 0x1000);
     guest(SetColorMatrix, IconLights); set_position(0, 0, 0x100);
 }
 void set_place(u32 x, u32 y, u32 z) { cpu->gte_ctrl[5] = x; cpu->gte_ctrl[6] = y; cpu->gte_ctrl[7] = z; }     // of what is drawn next, from the camera
@@ -145,17 +146,17 @@ struct OnTop { bool was = hud_running; OnTop() { hud_running = true; } ~OnTop() 
 void draw_icon_mesh() {
     const OnTop on_top;
     if ((r32(IconModel) & 0xff000000) != 0x2000000) return;
-    const s32 index = s32(guest(model_index, r32(DrawnFile), r32(IconModel))); if (index < 0) return;
+    const s32 index = s32(to::model_index(r32(DrawnFile), r32(IconModel))); if (index < 0) return;
     const u32 mesh = find_mesh(r32(DrawnData), index); const Block matrix(32), lit(8);
-    if (r32(IconTurn)) guest(MulMatrix0, IconCamera, r32(IconTurn), matrix); else move(matrix, IconCamera, 32);
+    if (r32(IconTurn)) to::MulMatrix0(IconCamera, r32(IconTurn), matrix); else move(matrix, IconCamera, 32);
     guest(SetRotMatrix, matrix); if (r32(mesh + 4) & LitByItsTurn) guest(SetColorMatrix, matrix);
     set_place(r32(IconPlace), r32(IconPlace + 4), r32(IconPlace + 8));
     if (r32(IconMesh)) { draw_mesh(mesh, r32(IconMesh), r32(r32(DrawnFile) + 8) + (u32(index) << 16)); w32(IconMesh, 0); }        // a counter keeps its lit mesh
-    else { w32(lit, 0); draw_mesh(mesh, lit, 0); guest(free_later, r32(lit)); }
+    else { w32(lit, 0); draw_mesh(mesh, lit, 0); to::free_memory_later(r32(lit)); }
 }
 void draw_static(u32 view, u32 x, u32 y, u32 away, u32 file, u32 id, u32 colour, u32 turn) {
     if (!loaded(file)) return;
-    const Block matrix(24); guest(SetGeomOffset, x, y); guest(draw_state_defaults); guest(view_select, view);
+    const Block matrix(24); guest(SetGeomOffset, x, y); to::draw_state_defaults(); to::view_select(view);
     w32(DrawnFile, file); w32(DrawnColour, colour); w16(DrawnAway, away); w32(IconTurn, 0); w32(DrawnData, r32(file + 4)); w32(IconModel, id);
     if (turn) { turned(matrix, turn); w32(IconTurn, matrix); }
     { const OnScratchpad fast; draw_icon_mesh(); }
@@ -163,25 +164,25 @@ void draw_static(u32 view, u32 x, u32 y, u32 away, u32 file, u32 id, u32 colour,
 }
 s32 draw_moving(u32 view, u32 x, u32 y, u32 away, u32 file, u32 anim, u32 colours, u32 colour, u32 turn) {
     if (!loaded(file) || (anim & 0xff000000) != 0x3000000) return -1;
-    const Block matrix(32), turn_matrix(24); w32(IconColours, colours); guest(view_select, view); guest(draw_state_defaults);
+    const Block matrix(32), turn_matrix(24); w32(IconColours, colours); to::view_select(view); to::draw_state_defaults();
     w32(DrawnFile, file); w16(DrawnAway, away); w32(DrawnColour, colour); w32(DrawnData, r32(file + 4)); guest(SetGeomOffset, x, y); move(matrix, IconCamera, 32);
-    if (turn) { turned(turn_matrix, turn); guest(MulMatrix0, matrix, turn_matrix, matrix); }
+    if (turn) { turned(turn_matrix, turn); to::MulMatrix0(matrix, turn_matrix, matrix); }
     u32 v; { const OnScratchpad fast; const OnTop on_top; v = draw_animated(file, anim, matrix, r32(IconColours)); }
     set_middle(); return s32(v);
 }
 void draw_icon(u32 icon, u32 colour) {                  // one of the backpack's
     const u32 file = r32(icon + ICON_FILE), id = r32(icon + ICON_MODEL); if (!loaded(file) || (id & 0xff000000) != 0x2000000) return;
-    const s32 index = s32(guest(model_index, file, id)); if (index < 0) return;
-    const u32 view = r32(ViewNow); guest(view_select, LevelView);
+    const s32 index = s32(to::model_index(file, id)); if (index < 0) return;
+    const u32 view = r32(ViewNow); to::view_select(LevelView);
     const Block angles(8), matrix(32), lit(8); const u32 mesh = find_mesh(r32(file + 4), index);
-    w16(angles, 0u - r16(icon + TURN_X)); w16(angles + 2, 0u - r16(icon + TURN_Y)); w16(angles + 4, 0u - r16(icon + TURN_Z)); guest(RotMatrixZXY, angles, matrix);
-    if (r32(mesh + 4) & LitByItsTurn) guest(set_light_matrix, matrix, IconCamera);
-    guest(SetMulMatrix, IconCamera, matrix);
+    w16(angles, 0u - r16(icon + TURN_X)); w16(angles + 2, 0u - r16(icon + TURN_Y)); w16(angles + 4, 0u - r16(icon + TURN_Z)); to::RotMatrixZXY(angles, matrix);
+    if (r32(mesh + 4) & LitByItsTurn) to::set_light_matrix(matrix, IconCamera);
+    to::SetMulMatrix(IconCamera, matrix);
     const s32 x = word(icon) >> 10, y = word(icon + 4) >> 10, z = word(icon + 8) >> 10;
     if (r32(icon + ICON_FLAGS) & OnScreen) { guest(SetGeomOffset, u32(x), u32(y)); set_place(r32(IconPlace), r32(IconPlace + 4), plus(r32(IconPlace + 8), u32(z))); }
     else { set_middle(); set_place(u32(x), u32(y), u32(z)); }
-    guest(draw_state_defaults); w32(DrawnFile, file); w32(DrawnData, r32(file + 4)); w32(lit, 0); w32(DrawnColour, colour | u32(half(icon + SEEN)) << 24);
-    draw_mesh(mesh, lit, 0); guest(free_later, r32(lit)); set_middle(); w32(ViewNow, view);
+    to::draw_state_defaults(); w32(DrawnFile, file); w32(DrawnData, r32(file + 4)); w32(lit, 0); w32(DrawnColour, colour | u32(half(icon + SEEN)) << 24);
+    draw_mesh(mesh, lit, 0); to::free_memory_later(r32(lit)); set_middle(); w32(ViewNow, view);
 }
 void draw_icon_fast(u32 icon, u32 colour) { const OnScratchpad fast; draw_icon(icon, colour); }
 
@@ -196,7 +197,7 @@ bool used_by_player(s32 n) { return bit(byte(item(n) + USED_BY), character()); }
 bool is_timed(s32 n) { return n == CompassForPlaces || n == CompassForMonsters || n == CompassTimed; }
 u32 item_model(s32 n) { const u32 in_pack = r32(item(n) + MODEL_IN_PACK); return in_pack ? in_pack : r32(item(n) + MODEL); }
 void show_weapon();
-void set_weapon(s32 n) { guest(select_weapon, u32(n)); }
+void set_weapon(s32 n) { to::select_weapon(u32(n)); }
 void show_ammo(u32 n) { w16(WeaponShown, n); w16(WeaponCount, n); }     // at once, without counting up to it
 
 u32 item_colour(s32 n, s32 opacity) {
@@ -238,7 +239,7 @@ void empty_backpack() {
     for (s32 n = 0; n < SLOTS; ++n) { w16(slot(n), 0xffff); w8(slot(n) + HOW_MANY, 0); }
     for (u32 i = 0; i < 6; ++i) w8(ChosenIn + i, 0);
     constexpr u32 Arrow = 0x2000179;
-    auto arrow = [&](u32 icon, u32 y) { const u32 file = guest(find_file, Things); w32(icon + ICON_FILE, file); w32(icon + ICON_MODEL, Arrow); w32(icon + ICON_FLAGS, 0); w16(icon + SEEN, 0); w32(icon, 420 << 10); w32(icon + 4, y); w32(icon + 8, 200 << 10); };
+    auto arrow = [&](u32 icon, u32 y) { const u32 file = to::find_file(Things); w32(icon + ICON_FILE, file); w32(icon + ICON_MODEL, Arrow); w32(icon + ICON_FLAGS, 0); w16(icon + SEEN, 0); w32(icon, 420 << 10); w32(icon + 4, y); w32(icon + 8, 200 << 10); };
     arrow(ArrowUp, 0x5000); arrow(ArrowDown, 0xc800); w16(ArrowDown + TURN_Y, 0x800);
     for (u32 icon : {LeftOne, RightOne}) {              // the two being combined; their files come later
         w32(icon, u32((icon == LeftOne ? -400 : 400) * 1024)); w32(icon + 4, u32(-130 * 1024)); w32(icon + 8, 210 << 10); w16(icon + TURN_X, 0xe7e); w16(icon + TURN_Z, 0xe60); w16(icon + SEEN, 0xff); w32(icon + ICON_MODEL, Arrow); w32(icon + ICON_FLAGS, 0);
@@ -265,7 +266,7 @@ void build_ring() {
     const LayerCount c = count_layer(r8(Layer)); w32(InLayer, u32(c.all)); w32(Usable, u32(c.usable)); if (c.usable) w32(FirstSlot, u32(c.first));
     for (s32 i = 0; i < word(InLayer); ++i) {
         const u32 icon = Icons + u32(i) * ICON_BYTES; const s32 id = item_in(word(FirstSlot) + i);
-        w32(icon + ICON_ITEM, u32(id)); w32(icon + ICON_FILE, guest(find_file, r32(item(id) + FILE_))); w32(icon + ICON_MODEL, item_model(id)); w32(icon + ICON_FLAGS, 0); w16(icon + SEEN, 0xff);
+        w32(icon + ICON_ITEM, u32(id)); w32(icon + ICON_FILE, to::find_file(r32(item(id) + FILE_))); w32(icon + ICON_MODEL, item_model(id)); w32(icon + ICON_FLAGS, 0); w16(icon + SEEN, 0xff);
     }
     const s32 at_first = byte(ChosenIn + r8(Layer)); w32(Chosen, u32(at_first)); w32(RingAngle, 0u - u32(times(quotient(0xfff, word(Usable)), at_first)));
 }
@@ -344,12 +345,12 @@ s32 apply_item(s32 id) {
     return outcome;
 }
 s32 use_item(s32 id, s32 count) {
-    const Block needed(8); w32(needed, u32(count)); w32(GivenBack, 0xffffffff); const u32 trigger = guest(find_use_item_trigger, r32(Player), u32(id), needed);
+    const Block needed(8); w32(needed, u32(count)); w32(GivenBack, 0xffffffff); const u32 trigger = to::find_use_item_trigger(r32(Player), u32(id), needed);
     if (!(item_flags(id) & NeedsTrigger)) return apply_item(id);
     if (!trigger) { sound(Refused); if (weapon()) sound(Refused); return NothingToUseItOn; }
     const u32 placement = r32(trigger + PLACEMENT); take_item(id, half(placement + 0x20), false);
     if (const s32 back = half(placement + 0x22); back > 0) { const s32 many = half(placement + 0x24); w32(GivenBack, u32(back)); give_item(back, many); }
-    guest(entity_fire_links, trigger); if (weapon() == id) { add_half(WeaponCount, -s32(r16(needed))); show_weapon(); }
+    to::entity_fire_links(trigger); if (weapon() == id) { add_half(WeaponCount, -s32(r16(needed))); show_weapon(); }
     return word(needed);
 }
 
@@ -357,11 +358,11 @@ s32 use_item(s32 id, s32 count) {
 void stop_combining() { w8(First, 0xff); w8(Second, 0xff); }
 void open_backpack() { w8(Phase, Browsing); w8(MenuLine, 0); stop_combining(); w8(Layer, 0); build_ring(); }
 void leave_pause();
-void close_backpack() { w32(Pressed, 0); w8(PackOpen, 0); w32(PackOpen + 6, 0); stop_combining(); guest(sound_pause_all, 0); leave_pause(); }
-void show_in(u32 icon, s32 id) { w32(icon + ICON_FILE, guest(find_file, r32(item(id) + FILE_))); }
+void close_backpack() { w32(Pressed, 0); w8(PackOpen, 0); w32(PackOpen + 6, 0); stop_combining(); to::sound_pause_all(0); leave_pause(); }
+void show_in(u32 icon, s32 id) { w32(icon + ICON_FILE, to::find_file(r32(item(id) + FILE_))); }
 
 void success_animation() {
-    w8(WeaponChanged, 0); w32(LeftOne, 0); w32(RightOne, 0); const u32 file = guest(find_file, Things);
+    w8(WeaponChanged, 0); w32(LeftOne, 0); w32(RightOne, 0); const u32 file = to::find_file(Things);
     animated(FrontView, 0x100, tall(60), IconAway, file, 0x300003d, u32(half(Glow)) << 24 | 0x404040);
     const s32 now = word(Moment);
     if (now == 1) {
@@ -426,7 +427,7 @@ void print_name(s32 n) {
     print({u32(tall(192)) | AtY, PackColour | Colour, TallLetters}, Letters);
 }
 void load_for(u32 icon, s32 id) {
-    const u32 file = guest(find_file, r32(item(id) + FILE_)); w32(icon + ICON_FILE, file); if (!loaded(file)) guest(file_load, file, 5);
+    const u32 file = to::find_file(r32(item(id) + FILE_)); w32(icon + ICON_FILE, file); if (!loaded(file)) to::file_load(file, 5);
 }
 
 enum Next : u8 { GoesOn, IsDone, Closes };
@@ -521,19 +522,19 @@ void backpack_screen() { if (run_backpack() == Closes) close_backpack(); }
 void check_backpack_opens() {
     if (!pressed(Select) || r8(Paused) || r8(RadioOpen) || r8(PackOpen)) return;
     const u32 state = player_part(STATE); constexpr u32 Dying = 14, Swinging = 7; for (u32 kind : {Dying, Swinging}) if (is(r32(state + STATE_NOW), kind) || is(r32(state + STATE_WANTED), kind)) return;
-    const u32 body = player_part(BODY); if (r8(PackOpen) || guest(view_get_top, LevelView) || r8(body + 0x7a) == 0x30) return;
-    if ((level() == 5 && r32(LevelBusy)) || r8(LevelView + ViewFade) || !guest(at(0x8002aef0, 0x8002b0e4))) return;
+    const u32 body = player_part(BODY); if (r8(PackOpen) || to::view_get_top(LevelView) || r8(body + 0x7a) == 0x30) return;
+    if ((level() == 5 && r32(LevelBusy)) || r8(LevelView + ViewFade) || !to::can_pause()) return;
     const s32 now = level(); if (now < 0 || now > 14 || now == 1 || now == 4 || now == 8 || now == 13 || (now == 2 && half(LessonStep) && half(LessonStep) != 7)) return;
-    guest(sound_pause_all, 1); open_backpack(); w8(NextMode, PackMode); w32(Ending, 2); w8(NextIsNew, 1); w32(StaysFor, 0); sound_of_player(PackOpens); w8(PackOpen, 1);
+    to::sound_pause_all(1); open_backpack(); w8(NextMode, PackMode); w32(Ending, 2); w8(NextIsNew, 1); w32(StaysFor, 0); sound_of_player(PackOpens); w8(PackOpen, 1);
 }
 
 // ---- The compass
 void update_compass() {
     if (level() == 13 || level() == 8 || r8(PackOpen) || r8(RadioOpen) || r8(Paused) || r32(GameFlags) & 1) return;
     w8(WeaponChanged, 0); if (byte(player_part(CONTROL) + 0x69) == 1) return;
-    const u32 body = player_part(BODY), file = guest(find_file, Things); if (!loaded(file)) return;
+    const u32 body = player_part(BODY), file = to::find_file(Things); if (!loaded(file)) return;
     const u32 anim = is_timed(weapon()) ? 0x300000f : 0x300000e; if (weapon() == Compass) show_ammo(0);
-    const u32 frame = guest(frame_data, file, anim, 0); if (!frame) return;
+    const u32 frame = to::anim_frame_offset_data(file, anim, 0); if (!frame) return;
     if (is_timed(weapon())) {
         add_to(CompassTime, -1);
         if (!r32(CompassTime)) { set_count(weapon(), 1); take_item(weapon(), 1, true); give_item(Compass, 1); w8(Weapon, u32(Compass)); set_weapon(Compass); }     // it becomes the plain one again
@@ -580,7 +581,7 @@ void draw_pieces(bool playing) {
         if (left < 0) { if (r32(PiecesAll)) w32(PiecesTold, 1); add_to(PiecesSlide, 0x40); if (word(PiecesSlide) > HalfTurn) w32(PiecesOut, 0); }
     }
     if (told || r32(PiecesTold)) { w32(PiecesTurn, 0x1000); w32(PiecesAll, 1); }
-    const s32 y = (sine(r32(PiecesSlide)) * 60 >> 12) - 30; const u32 file = guest(find_file, 0x1000087);
+    const s32 y = (sine(r32(PiecesSlide)) * 60 >> 12) - 30; const u32 file = to::find_file(0x1000087);
     for (u32 i = 0; i < 8; ++i) {
         const u32 turn = i == r32(NewPiece) || r32(PiecesAll) ? r32(PiecesTurn) : 0, colour = bit(s32(found), i) ? White : 0x40808080, faces = r32(PiecesAll) && word(PiecesTurn) > 0x400 ? PieceModels : PieceModelsBefore;
         model(FrontView, across(s32(i) * 18 - 63), middle(y), IconAway, file, r32(faces + i * 4), colour, turn);
@@ -594,7 +595,7 @@ s32 height_of(s32 line) { return times(line, LineHeight) + FirstLine; }
 void show_rows(u32 which) { for (s32 n = 0; n < row_count(); ++n) if (which >> n & 1 && byte(row(n) + SHOWN) != 1) { w32(row(n) + WAIT, 5); w8(row(n) + SHOWN, 1); } }
 void show_weapon() { show_rows(0x10); }
 void init_rows(u32 layout, s32 count) {                 // layout: the level's list of counters
-    for (s32 n = 0; n < 12; ++n) guest(free_later, r32(row(n) + MESH));
+    for (s32 n = 0; n < 12; ++n) to::free_memory_later(r32(row(n) + MESH));
     w32(Layout, layout); w8(RowCount, u32(count));
     auto clear = [](u32 r, u32 height) { w8(r + SHOWN, 0); w32(r + OUT, Gone); w32(r + SWING, 0); w32(r + HEIGHT, height); w32(r + LINE, 0xffffffff); w8(r + PAUSE, 0); w32(r + WAIT, 0); };
     for (s32 n = 0; n < 12; ++n) clear(row(n), 0);
@@ -655,7 +656,7 @@ void update_rows() {
             else { out(r); if (word(r + SWING) < 90) add_to(r + SWING, 5); else add_to(r + WAIT, -1); }
         } else if (r8(r + PAUSE)) w8(r + PAUSE, r8(r + PAUSE) - 1u);
         else if (word(r + WAIT) < 5) { out(r); if (word(r + SWING) < 1) add_to(r + WAIT, 1); else add_to(r + SWING, -5); }
-        else if (r32(r + MESH)) guest(free_later, r32(r + MESH));
+        else if (r32(r + MESH)) to::free_memory_later(r32(r + MESH));
         if (word(r + OUT) == Gone) { if (word(r + HEIGHT) != NoHeight) { leave_line(n); w32(r + HEIGHT, u32(NoHeight)); } }
         else if (word(r + HEIGHT) == NoHeight) w32(r + HEIGHT, u32(take_line(n)));
     }
@@ -663,9 +664,9 @@ void update_rows() {
 }
 
 void draw_compass(u32 view) {
-    const u32 file = guest(find_file, Things), colour = weapon() == CompassForMonsters ? 0xff804080 : weapon() == CompassForPlaces ? 0xff804040 : weapon() == CompassTimed ? 0xff404080 : Grey;
+    const u32 file = to::find_file(Things), colour = weapon() == CompassForMonsters ? 0xff804080 : weapon() == CompassForPlaces ? 0xff804040 : weapon() == CompassTimed ? 0xff404080 : Grey;
     animated(view, 441, middle(145), IconAway, file, r32(CompassShown), colour); const s32 seconds = half(WeaponShown); if (colour == Grey || seconds <= 0) return;
-    const s32 count = write_number(seconds); const u32 font = guest(find_file, Digits); digits(view, middle(99), font, count, [](s32 i) { return 96 + i * 14; });
+    const s32 count = write_number(seconds); const u32 font = to::find_file(Digits); digits(view, middle(99), font, count, [](s32 i) { return 96 + i * 14; });
 }
 u32 doubled(u32 colour) { u32 v = colour & 0xff000000; for (int i = 0; i < 24; i += 8) { const u32 c = (colour >> i & 255) * 2; v |= (c > 255 ? 255 : c) << i; } return v; }
 s32 swing(u32 angle) { return cosine(angle) / 32; }
@@ -675,7 +676,7 @@ void draw_row(u32 view, u32 away, s32 n) {
     const Gliding here(r, true);
     const u32 layout = r32(Layout) + u32(n) * LAYOUT_BYTES, which = r8(r + NUMBER) * 2; const s32 slide = times(word(r + OUT), byte(r + AWAY_TO)), y = times(word(r + HEIGHT), 120) >> 10;
     s32 value = half(NumbersShown + which), x = (half(layout) * 5 >> 5) + 160 - slide; if (n == 4 && is_timed(weapon())) value = 0;
-    const u32 colour = r32(layout + 12); u32 file = guest(find_file, r32(layout + 4)); const u32 picture = r32(r32(Layout) + u32(n) * LAYOUT_BYTES + 8), sort = picture & 0xff000000, steps = r32(Steps);
+    const u32 colour = r32(layout + 12); u32 file = to::find_file(r32(layout + 4)); const u32 picture = r32(r32(Layout) + u32(n) * LAYOUT_BYTES + 8), sort = picture & 0xff000000, steps = r32(Steps);
     if (sort == 0x2000000) {
         s32 turn = 0;
         switch (picture) {
@@ -694,7 +695,7 @@ void draw_row(u32 view, u32 away, s32 n) {
         if (const u32 which_now = r8(r + NUMBER); which_now == 3 || which_now == 4) if (const s32 left = half(NumbersShown + which_now * 2); u32(left - 1) < 9 && r32(Beat) & (left < 4 ? 3 : 4)) return;     // nearly over: it blinks
     }
     if (!picture) x -= 16;
-    const s32 count = write_number(value < 0 ? 0 : value), top = middle(y + 103); const u32 font = guest(find_file, Digits);
+    const s32 count = write_number(value < 0 ? 0 : value), top = middle(y + 103); const u32 font = to::find_file(Digits);
     digits(view, top, font, count, [&](s32 i) { return x + 10 + i * 14 - 160; });
     if (r32(r32(Layout) + u32(n) * LAYOUT_BYTES + 8) != 0x2000189) return;
     sprite(view, across(count * 14 + x - 150), top, font, DigitPictures, 10, 0x100, White);                 // a stroke, and how many there are in all
@@ -713,7 +714,7 @@ void draw_counters(u32 where) {
     if (where == InGame) {
         if (r32(PiecesSlide) && !own_places) { fifth_to_second_line(); stack_rows(); }
         view = FrontView; away = IconAway; draw_pieces(true);
-        if (r8(HandMeter)) model(view, 71, middle(150), away, guest(find_file, Things), 0x2000169, Grey);
+        if (r8(HandMeter)) model(view, 71, middle(150), away, to::find_file(Things), 0x2000169, Grey);
         if (r32(CompassShown)) draw_compass(view);
     }
     w8(HandMeter, 0); w32(CompassShown, 0);
@@ -735,7 +736,7 @@ void break_lines() {                                    // a space becomes 0xff 
 }
 void start_message(u32 id) {
     if (guest(load_queue_busy)) { w32(LaterLine, id); return; }
-    w32(LaterLine, 0); w32(Speaking, 0); w32(Line, id & 0xffff); w32(Alone, 0); const Block found(8); guest(speech_get_clip, id & 0xffff, found, Tick);
+    w32(LaterLine, 0); w32(Speaking, 0); w32(Line, id & 0xffff); w32(Alone, 0); const Block found(8); to::speech_get_clip(id & 0xffff, found, Tick);
     enum : u32 { Stop = 4, WhilePaused = 0x41, WithTheGame = 0x81 };
     if (const s32 clip = word(found); clip != -1) {
         speech(Stop, 0); if (byte(now_said() + SPEAKER) == -1) { speech(WhilePaused, u32(clip)); w8(Busy, 0); return; }     // only heard
@@ -776,14 +777,14 @@ u32 with_own_buttons(u32 from) {                        // the lesson names the 
 }
 void draw_message() {
     s32 x = half(FrontView + ViewMiddle); w8(BoxOn, 0); if (r8(Paused) || !r8(Busy)) return;
-    s32 up = guest(view_get_top, LevelView) ? 19 : 0; if (byte(PackOpen) == 1) up = 160;
+    s32 up = to::view_get_top(LevelView) ? 19 : 0; if (byte(PackOpen) == 1) up = 160;
     w32(BoxEdges, 16 << 10); w32(BoxEdges + 4, u32(tall(180 - up) * 1024)); w32(BoxEdges + 8, 496 << 10); w32(BoxEdges + 12, u32(tall(220 - up) * 1024)); w8(BoxOn, 1);
     const s32 lines = word(Breaks), line = word(LineNow), y = lines == 0 ? 191 : lines == 1 ? 185 : lines == 2 || line < 3 ? 179 : 203 - line * 12;       // three lines fit
     if (const s32 who = byte(now_said() + SPEAKER)) {
         const u32 body = player_part(BODY); constexpr u32 Player_ = 1, NoFace = 2, Radio = 0x19, Thing = 0x1a, Face = 0x5000052; x -= 32; const s32 icon_y = tall(201 - up);
-        if (who == Radio) animated(FrontView, 454, icon_y, IconAway, guest(find_file, Things), 0x3000020, Grey);
-        else if (who == Thing) { const u32 file = guest(find_file, r32(ShownThing)); model(FrontView, 454, icon_y, IconAway, file, r32(ShownModel), Grey); }
-        else if (who != NoFace) sprite(FrontView, 432, tall(185 - up), who == Player_ ? r32(body + 0x58) : guest(find_file, u32(who) + 0x1000000), Face, 0, 0x100, White);
+        if (who == Radio) animated(FrontView, 454, icon_y, IconAway, to::find_file(Things), 0x3000020, Grey);
+        else if (who == Thing) { const u32 file = to::find_file(r32(ShownThing)); model(FrontView, 454, icon_y, IconAway, file, r32(ShownModel), Grey); }
+        else if (who != NoFace) sprite(FrontView, 432, tall(185 - up), who == Player_ ? r32(body + 0x58) : to::find_file(u32(who) + 0x1000000), Face, 0, 0x100, White);
     }
     style(0xc0c0c0, OwnWidths | Centred); u32 letters = r32(now_said() + LETTERS); if (level() == 2 && r32(Line) != 0x2e && r32(Line) != 0x37) letters = with_own_buttons(letters);
     w32(LineNow, u32(print_lines(s16(x), s16(y - up), letters, word(Typed) - 6, word(LineNow) - 3)));
@@ -802,9 +803,9 @@ void old_item_message() {                               // names of items picked
 }
 
 // ---- The pause menu and the question at a radio
-void leave_pause() { guest(DrawSync, 0); w32(KeepPicture, 1); w8(PictureDrawn, 0); w8(NextMode, Playing); w8(NextIsNew, 0); }
+void leave_pause() { to::DrawSync(); w32(KeepPicture, 1); w8(PictureDrawn, 0); w8(NextMode, Playing); w8(NextIsNew, 0); }
 void draw_question(u32 panel, u32 question, u32 first, u32 second, u32 chosen_row) {       // each a place in memory or a text: see the callers
-    style(0); model(FrontView, 0x100, tall(128), IconAway, guest(find_file, MenuThings), panel, Grey);
+    style(0); model(FrontView, 0x100, tall(128), IconAway, to::find_file(MenuThings), panel, Grey);
     auto line = [](s32 y, bool chosen, u32 id) { print(tall(y), chosen ? 0x00dede : 0xdedede, text(id)); };
     print(tall(205), 0xffffff, text(0x9000244)); print(tall(100), 0xffffff, text(question)); line(130, r32(chosen_row) == 0, first); line(143, r32(chosen_row) == 1, second);
 }
@@ -813,10 +814,10 @@ void move_choice(u32 chosen, u32 moved) {               // one step for each pus
     auto to = [&](u32 n) { if (r32(chosen) == 1 - n) sound(MenuMoves); w32(chosen, n); w32(moved, 1); };
     if (pressed(Up) || half(StickY) > Pushed) to(0); if (pressed(Down) || half(StickY) < -Pushed) to(1);
 }
-void ask_to_save() { w32(SaveRow, 1); w32(SaveMoved, 0); w32(SaveAsked, 1); w32(SaveYes, 0); guest(sound_pause_all, 1); w8(NextIsNew, 1); w8(NextMode, PausedMode); }
+void ask_to_save() { w32(SaveRow, 1); w32(SaveMoved, 0); w32(SaveAsked, 1); w32(SaveYes, 0); to::sound_pause_all(1); w8(NextIsNew, 1); w8(NextMode, PausedMode); }
 void save_question() {
     draw_question(0x20002f2, 0x90002cb, 0x9000246, 0x9000247, SaveRow);
-    auto answer = [](bool yes) { sound(MenuAccepts); w32(SaveAsked, 0); w32(SaveYes, yes && !r32(SaveRow)); guest(sound_pause_all, 0); leave_pause(); };
+    auto answer = [](bool yes) { sound(MenuAccepts); w32(SaveAsked, 0); w32(SaveYes, yes && !r32(SaveRow)); to::sound_pause_all(0); leave_pause(); };
     if (pressed(Accept)) answer(true); if (pressed(Cancel)) answer(false);
     move_choice(SaveRow, SaveMoved);
 }
@@ -828,15 +829,15 @@ void pause_menu() {
     if (pressed(Accept)) { sound(MenuAccepts); if (!r32(PauseRow)) { leave = true; quit = r32(PauseSure) != 0; } else w32(PauseSure, !r32(PauseSure)); }
     if (pressed(Cancel) && (r32(PauseSure) || at(1, 0))) { sound(MenuAccepts); if (r32(PauseSure)) w32(PauseSure, 0); else leave = true; }        // Europe leaves the menu only by its first line or Start
     if (!pressed(Start) && !leave) { move_choice(PauseRow, PauseMoved); return; }
-    w8(Paused, 0); guest(sound_pause_all, 0); leave_pause(); if (quit) guest(run_after_fade, request_mode_change);
+    w8(Paused, 0); to::sound_pause_all(0); leave_pause(); if (quit) to::run_after_fade(request_mode_change);
 }
 bool can_pause() {
-    if (guest(view_get_top, LevelView) || guest(view_get_fade, FrontView) & 0xff || guest(get_fade_state)) return false;
+    if (to::view_get_top(LevelView) || to::view_get_fade(FrontView) & 0xff || to::get_fade_state()) return false;
     const u32 state = player_part(STATE); return !is(r32(state + STATE_NOW), 14) && !is(r32(state + STATE_WANTED), 14);      // dying
 }
 void check_pause() {
     if (r8(PackOpen)) return; if (r8(Paused)) { guest(pause_menu_update); return; }
-    if (pressed(Start) && can_pause()) { guest(sound_pause_all, 1); guest(pause_menu_reset); w8(Paused, 1); w8(NextMode, PausedMode); w8(NextIsNew, 1); }
+    if (pressed(Start) && can_pause()) { to::sound_pause_all(1); guest(pause_menu_reset); w8(Paused, 1); w8(NextMode, PausedMode); w8(NextIsNew, 1); }
 }
 
 // ---- The picture behind them: the level's last one, grey
@@ -845,47 +846,47 @@ void rectangle(u32 a, u32 x, u32 y, u32 wide, u32 high) { w16(a, x); w16(a + 2, 
 void grab_picture() {
     const Block rect(8); const u32 raw = r32(TextureMemory) + u32(r16(TextureSize)) * 40 - 0x18000;
     for (u32 n = 0; n < 8; ++n) {
-        rectangle(rect, n * 64, r8(Buffer) ? 0 : 256, 64, 256); guest(StoreImage, rect, raw); guest(DrawSync, 0);
+        rectangle(rect, n * 64, r8(Buffer) ? 0 : 256, 64, 256); guest(StoreImage, rect, raw); to::DrawSync();
         const u32 to = grey_part(n); for (u32 i = 0; i < 0x4000; ++i) { const u32 c = r16(raw + i * 2); w8(to + i, ((c & 0x1f) * 24 + (c & 0x3e0) + (c >> 6 & 0x1f0)) / 9); }
     }
-    rectangle(rect, 0, u32(byte(Buffer)) << 8, 512, u32(tall(240))); guest(MoveImage, rect, 0, r8(Buffer) ? 0 : 256);
+    rectangle(rect, 0, u32(byte(Buffer)) << 8, 512, u32(tall(240))); to::MoveImage(rect, 0, r8(Buffer) ? 0 : 256);
 }
 void draw_picture(u32 tint_number) {
     const u32 other = !r8(Buffer), tint = PauseTints + tint_number * 3; const Block rect(8); constexpr u32 Clears = 0x18, TextureX = 480;
     w8(r32(FrontSettings) + other * SETTINGS_BYTES + Clears, 0); guest(PutDrawEnv, r32(LevelSettings) + other * SETTINGS_BYTES);
     send({0xe1000287 | other << 4, 0xe2000000}); const u32 palette = r16(GreyPalette), colour = r8(tint) | u32(r8(tint + 1)) << 8 | u32(r8(tint + 2)) << 16;
     for (u32 n = 0; n < 8; ++n) {
-        rectangle(rect, TextureX, other << 8, 32, 256); guest(LoadImage_, rect, grey_part(n));
-        send({0x64000000 | colour, n * 64, palette << 16 | 0x40, 0x1000040}); guest(DrawSync, 0);
+        rectangle(rect, TextureX, other << 8, 32, 256); to::LoadImage(rect, grey_part(n));
+        send({0x64000000 | colour, n * 64, palette << 16 | 0x40, 0x1000040}); to::DrawSync();
     }
-    guest(DrawSync, 0);
+    to::DrawSync();
 }
-void enter_pause() { if (!r8(ModeIsNew)) return; if (!r8(RadioOpen)) guest(tidy_memory, 1, 0); guest(stop_all_rumble); guest(pause_grab_screen); w32(KeepPicture, 0); }
+void enter_pause() { if (!r8(ModeIsNew)) return; if (!r8(RadioOpen)) to::tidy_memory(1, 0); to::stop_all_rumble(); guest(pause_grab_screen); w32(KeepPicture, 0); }
 void begin_paused_picture(u32 tint) {
     constexpr u32 LevelFlags = LevelView + ViewFlags, OtherFlags = LevelFlags - 0x50; const u32 level_flags = r8(LevelFlags), other_flags = r8(OtherFlags);
     if (r8(ModeIsNew)) w8(ModeIsNew, 0);
-    else { w8(LevelFlags, level_flags & 0xfe); w8(OtherFlags, other_flags & 0xf6); guest(pause_draw_background, tint); guest(views_begin_frame, !r8(Buffer)); }
+    else { w8(LevelFlags, level_flags & 0xfe); w8(OtherFlags, other_flags & 0xf6); guest(pause_draw_background, tint); to::views_begin_frame(!r8(Buffer)); }
     w8(OtherFlags, other_flags); w8(LevelFlags, level_flags);
 }
 bool pad_problem() { return r16(PadProblem) & 3; }
 void pad_message() { begin_paused_picture(2); style(0); print(90, 0xffffff, text(0x900023a)); print(110, 0xffffff, text(0x9000257)); w8(PadMessage, 4); }
-void count_down_message() { w8(PadMessage, r8(PadMessage) - 1u); guest(read_pad); }           // so that the button pressed at it does nothing
+void count_down_message() { w8(PadMessage, r8(PadMessage) - 1u); to::read_pad(); }           // so that the button pressed at it does nothing
 
 void update_pause() { enter_pause(); if (pad_problem()) return; const OnScratchpad fast; update_rows(); }
 void draw_pause() {
     if (pad_problem()) { pad_message(); return; }
     if (byte(PadMessage) > 0) { begin_paused_picture(0); count_down_message(); guest(pause_menu_reset); if (r32(SaveAsked)) { w8(Paused, 1); w32(SaveAsked, 0); } return; }
     if (r32(SaveAsked)) { begin_paused_picture(3); run_prompt(); return; }
-    begin_paused_picture(0); { const OnScratchpad fast; guest(view_select, LevelView); guest(build_view_matrices); guest(hud_draw, InPause); }
+    begin_paused_picture(0); { const OnScratchpad fast; to::view_select(LevelView); to::build_view_matrices(); guest(hud_draw, InPause); }
     check_pause();
 }
 void update_backpack_mode() { enter_pause(); if (pad_problem()) return; const OnScratchpad fast; update_message(); update_rows(); }
 void draw_backpack_mode() {
     if (pad_problem()) { pad_message(); return; }
     begin_paused_picture(1); if (byte(PadMessage) > 0) { count_down_message(); return; }
-    guest(view_select, LevelView); setup_camera(52); guest(update_world); const OnScratchpad fast; guest(hud_draw, InBackpack); guest(message_draw); check_backpack_opens();
+    to::view_select(LevelView); setup_camera(52); to::update_world(); const OnScratchpad fast; guest(hud_draw, InBackpack); guest(message_draw); check_backpack_opens();
 }
-void draw_loading() { const Backdrop here; const u32 file = guest(find_file, 0x1000082); if (!loaded(file)) return; setup_camera(52); model(LevelView, 0x100, tall(120), 2, file, r32(LoadingPictures + u32(byte(LevelNext)) * 16 + 8), Grey); }
+void draw_loading() { const Backdrop here; const u32 file = to::find_file(0x1000082); if (!loaded(file)) return; setup_camera(52); model(LevelView, 0x100, tall(120), 2, file, r32(LoadingPictures + u32(byte(LevelNext)) * 16 + 8), Grey); }
 
 // ---- The hooks: arguments from the registers, results to v0. backpack_find_slot, text_set_distance and hud_hide_items are called by the levels' own code only.
 s32 number(int i) { return s32(arg(i)); }
@@ -908,26 +909,26 @@ void add_hud() {
     on("backpack_item_colour", 0x80019b14, 0x80019b94, [] { return item_colour(number(0), number(1)); });
     on("find_item_combination", 0x80019b7c, 0x80019bfc, [] { return u32(find_pair(number(0), number(1))); });
     on("combine_items", 0x80019c50, 0x80019cd0, [] { return u32(combine(number(0), number(1))); });
-    on("backpack_add_item", 0x80019ffc, 0x8001a07c, [] { return u32(give_item(number(0), number(1))); });
+    on("backpack_add_item", 0x80019ffc, 0x8001a07c, by_table<to::backpack_add_item>);
     on("backpack_init", 0x8001a1c8, 0x8001a248, plain<empty_backpack>);
     on("backpack_give_start_items", 0x8001a340, 0x8001a3c0, plain<give_start_items>);
     on("backpack_remove_slot_item", 0x8001a4f0, 0x8001a570, [] { return u32(take_from(number(0), number(1), arg(2))); });
-    on("backpack_remove_item", 0x8001a6c8, 0x8001a748, [] { return u32(take_item(number(0), number(1), arg(2))); });
+    on("backpack_remove_item", 0x8001a6c8, 0x8001a748, by_table<to::backpack_remove_item>);
     on("backpack_find_item_layer", 0x8001a728, 0x8001a7a8, h_find_layer);
     on("backpack_count_layer", 0x8001a824, 0x8001a8a4, h_count_layer);
-    on("backpack_find_slot", 0x8001a920, 0x8001a9a0, [] { for (s32 n = 0; n < SLOTS - 1; ++n) if (item_in(n) == number(0)) return u32(n); return ~0u; });
+    on("backpack_find_slot", 0x8001a920, 0x8001a9a0, by_table<to::backpack_find_slot>);
     on("backpack_build_ring", 0x8001a95c, 0x8001a9dc, plain<build_ring>);
     on("backpack_combine_success_anim", 0x8001aacc, 0x8001ab4c, plain<success_animation>);
     on("backpack_combine_slide_anim", 0x8001ac88, 0x8001ad08, plain<slide_animation>);
     on("backpack_top_layer", 0x8001ad5c, 0x8001addc, [] { return u32(top_layer()); });
     on("backpack_item_menu", 0x8001adfc, 0x8001ae7c, [] { return u32(item_menu(s8(arg(0)), arg(1) & 0xff)); });
-    on("backpack_use_item", 0x8001b1fc, 0x8001b2bc, [] { return u32(use_item(number(0), number(1))); });
+    on("backpack_use_item", 0x8001b1fc, 0x8001b2bc, by_table<to::backpack_use_item>);
     on("choose_default_weapon", 0x8001b34c, 0x8001b40c, plain<choose_default_weapon>);
     on("check_weapon_allowed", 0x8001b5c0, 0x8001b680, plain<check_weapon>);
-    on("backpack_get_count", 0x8001b620, 0x8001b6e0, [] { return u32(count_of(number(0))); });
+    on("backpack_get_count", 0x8001b620, 0x8001b6e0, by_table<to::backpack_get_count>);
     on("backpack_set_count", 0x8001b684, 0x8001b744, [] { set_count(number(0), arg(1)); return 0u; });
     on("apply_item_effect", 0x8001b6e0, 0x8001b7a0, [] { return u32(apply_item(number(0))); });
-    on("set_weapon_icon_and_ammo", 0x8001b924, 0x8001b9e4, [] { set_weapon_icon(number(0)); return 0u; });
+    on("set_weapon_icon_and_ammo", 0x8001b924, 0x8001b9e4, by_table<to::set_weapon_icon_and_ammo>);
     on("backpack_screen_update", 0x8001bd68, 0x8001be28, plain<backpack_screen>);
     on("backpack_open", 0x8001d000, 0x8001d0c0, plain<open_backpack>);
     on("backpack_close", 0x8001d038, 0x8001d0f8, plain<close_backpack>);
@@ -937,28 +938,28 @@ void add_hud() {
     on("save_prompt_open", 0x80026b60, 0x80026c90, plain<ask_to_save>);
     on("save_prompt_update", 0x80026bac, 0x80026cdc, plain<save_question>);
     on("pause_menu_update", 0x80026f00, 0x80027030, plain<pause_menu>);
-    on("text_find_entry", 0x800294ac, 0x800295d0, [] { return find_text(arg(0)); });
-    on("text_get", 0x80029518, 0x8002963c, [] { return text(arg(0)); });
+    on("text_find_entry", 0x800294ac, 0x800295d0, by_table<to::text_find_entry>);
+    on("text_get", 0x80029518, 0x8002963c, by_table<to::text_get>);
     on("speech_text_wrap", 0x8002953c, 0x80029660, plain<break_lines>);
     on("message_start", 0x80029800, 0x80029924, [] { start_message(arg(0)); return 0u; });
     on("message_update", 0x8002992c, 0x80029a50, plain<update_message>);
     on("message_draw", 0x80029c90, 0x80029db4, plain<draw_message>);
-    on("can_pause", 0x8002aef0, 0x8002b0e4, [] { return u32(can_pause()); });
+    on("can_pause", 0x8002aef0, 0x8002b0e4, by_table<to::can_pause>);
     on("pause_check_and_run", 0x8002af90, 0x8002b184, plain<check_pause>);
     on("backpack_check_open", 0x8002b020, 0x8002b214, plain<check_backpack_opens>);
     on("item_message_update", 0x8002b238, 0x8002b42c, plain<old_item_message>);
     on("prompt_screen_update", 0x8003e400, 0x8003e648, plain<run_prompt>);
     on("loading_screen_draw", 0x80040d28, 0x80040ee8, plain<draw_loading>);
-    on("text_set_font", 0x800511f4, 0x800513c4, [] { set_font(arg(0), arg(1), arg(2)); return 0u; });
-    on("text_set_font_by_id", 0x80051200, 0x800513d0, [] { const u32 view = arg(0), id = arg(2); set_font(view, guest(find_file, arg(1)), id); return 0u; });
-    on("text_set_style", 0x80051244, 0x80051414, [] { set_style(arg(0), arg(1), arg(2), arg(3), stacked(4)); return 0u; });
-    on("text_set_distance", 0x80051270, 0x80051440, [] { w16(arg(0) + 0x34, arg(1)); return 0u; });
+    on("text_set_font", 0x800511f4, 0x800513c4, by_table<to::text_set_font>);
+    on("text_set_font_by_id", 0x80051200, 0x800513d0, by_table<to::text_set_font_by_id>);
+    on("text_set_style", 0x80051244, 0x80051414, by_table<to::text_set_style>);
+    on("text_set_distance", 0x80051270, 0x80051440, by_table<to::text_set_distance>);
     on("text_print", 0x80051a34, 0x80051c04, h_text_print);
-    on("text_print_default", 0x80051a94, 0x80051c64, [] { print_default(arg(0), arg(1), arg(2)); return 0u; });
+    on("text_print_default", 0x80051a94, 0x80051c64, by_table<to::text_print_default>);
     on("text_print_lines", 0x80051b60, 0x80051d30, [] { return u32(print_lines(number(0), s16(arg(1)), arg(2), number(3), s32(stacked(4)))); });
-    on("hud_init_items", 0x80059578, 0x80059770, [] { init_rows(arg(0), s16(arg(1))); return 0u; });
-    on("hud_show_items", 0x800596bc, 0x800598b4, [] { show_rows(arg(1)); return 0u; });
-    on("hud_hide_items", 0x80059720, 0x80059918, [] { for (s32 n = 0; n < row_count(); ++n) if (arg(1) >> n & 1 && byte(row(n) + SHOWN)) { w32(row(n) + WAIT, 1); w8(row(n) + SHOWN, 0); } return 0u; });
+    on("hud_init_items", 0x80059578, 0x80059770, by_table<to::hud_init_items>);
+    on("hud_show_items", 0x800596bc, 0x800598b4, by_table<to::hud_show_items>);
+    on("hud_hide_items", 0x80059720, 0x80059918, by_table<to::hud_hide_items>);
     on("hud_reset_item5_row", 0x80059780, 0x80059978, plain<fifth_to_second_line>);
     on("hud_draw", 0x800597ec, 0x800599e4, [] { const u32 where = arg(0); draw_counters(where); if (where == InGame) draw_speed(); return 0u; });
     on("hud_item5_offset", 0x8005a3ac, 0x8005a65c, [] { return u32(fifth_height()); });
@@ -968,8 +969,8 @@ void add_hud() {
     on("hud_release_row", 0x8005a644, 0x8005a8f4, [] { leave_line(number(0)); return 0u; });
     on("hud_slide_rows", 0x8005a764, 0x8005aa14, plain<slide_lines>);
     on("hud_update", 0x8005a7fc, 0x8005aaac, plain<update_rows>);
-    on("icon_set_position", 0x8005abb8, 0x8005ae68, [] { set_position(arg(0), arg(1), arg(2)); return 0u; });
-    on("icon_setup_camera", 0x8005abd8, 0x8005ae88, [] { setup_camera(arg(0)); return 0u; });
+    on("icon_set_position", 0x8005abb8, 0x8005ae68, by_table<to::icon_set_position>);
+    on("icon_setup_camera", 0x8005abd8, 0x8005ae88, by_table<to::icon_setup_camera>);
     on("icon_draw_mesh", 0x8005ad04, 0x8005afb4, plain<draw_icon_mesh>);
     on("icon_draw_model", 0x8005ae84, 0x8005b134, [] { draw_static(arg(0), arg(1), arg(2), arg(3), stacked(4), stacked(5), stacked(6), stacked(7)); return 0u; });
     on("icon_draw_animated", 0x8005afb8, 0x8005b268, [] { return u32(draw_moving(arg(0), arg(1), arg(2), arg(3), stacked(4), stacked(5), stacked(6), stacked(7), stacked(8))); });
@@ -986,4 +987,47 @@ void add_hud() {
     on("draw_model_icon", 0x8005b9e4, 0x8005bc94, [] { draw_icon(arg(0), arg(1)); return 0u; });
     on("draw_model_icon_fast_stack", 0x8005bbf8, 0x8005bea8, [] { draw_icon_fast(arg(0), arg(1)); return 0u; });
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace hud;
+u32 text_find_entry(u32 a0) { return find_text(a0); }
+u32 backpack_add_item(u32 a0, u32 a1) { return u32(give_item(s32(a0), s32(a1))); }
+void movie_pieces_init() { init_pieces(); }
+u32 text_get(u32 a0) { return text(a0); }
+u32 text_set_font_by_id(u32 a0, u32 a1, u32 a2) { const u32 view = a0, id = a2; set_font(view, to::find_file(a1), id); return 0u; }
+u32 text_set_style(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { set_style(a0, a1, a2, a3, a4); return 0u; }
+u32 text_set_distance(u32 a0, u32 a1) { w16(a0 + 0x34, a1); return 0u; }
+u32 icon_setup_camera(u32 a0) { setup_camera(a0); return 0u; }
+u32 icon_set_position(u32 a0, u32 a1, u32 a2) { set_position(a0, a1, a2); return 0u; }
+u32 can_pause() { return u32(hud::can_pause()); }
+void backpack_init() { empty_backpack(); }
+void choose_default_weapon() { hud::choose_default_weapon(); }
+u32 hud_hide_items(u32 a0, u32 a1) { for (s32 n = 0; n < row_count(); ++n) if (a1 >> n & 1 && byte(row(n) + SHOWN)) { w32(row(n) + WAIT, 1); w8(row(n) + SHOWN, 0); } return 0u; }
+u32 backpack_find_slot(u32 a0) { for (s32 n = 0; n < SLOTS - 1; ++n) if (item_in(n) == s32(a0)) return u32(n); return ~0u; }
+u32 text_print_default(u32 a0, u32 a1, u32 a2) { print_default(a0, a1, a2); return 0u; }
+u32 hud_init_items(u32 a0, u32 a1) { init_rows(a0, s16(a1)); return 0u; }
+u32 hud_show_items(u32 a0, u32 a1) { show_rows(a1); return 0u; }
+void pause_leave() { leave_pause(); }
+u32 backpack_get_count(u32 a0) { return u32(count_of(s32(a0))); }
+u32 backpack_remove_item(u32 a0, u32 a1, u32 a2) { return u32(take_item(s32(a0), s32(a1), a2)); }
+u32 set_weapon_icon_and_ammo(u32 a0) { set_weapon_icon(s32(a0)); return 0u; }
+u32 backpack_use_item(u32 a0, u32 a1) { return u32(use_item(s32(a0), s32(a1))); }
+void check_weapon_allowed() { check_weapon(); }
+void update_poison_tint() { poison_tint(); }
+void save_prompt_open() { ask_to_save(); }
+void backpack_give_start_items() { give_start_items(); }
+u32 text_set_font(u32 a0, u32 a1, u32 a2) { set_font(a0, a1, a2); return 0u; }
+void backpack_screen_update() { backpack_screen(); }
+void item_message_update() { old_item_message(); }
+void pause_check_and_run() { check_pause(); }
+void backpack_check_open() { check_backpack_opens(); }
+void message_update() { update_message(); }
+void hud_update() { update_rows(); }
+void pause_update() { update_pause(); }
+void backpack_mode_update() { update_backpack_mode(); }
+void pause_draw() { draw_pause(); }
+void backpack_mode_draw() { draw_backpack_mode(); }
+void loading_screen_draw() { draw_loading(); }
 }

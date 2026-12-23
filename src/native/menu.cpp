@@ -1,6 +1,7 @@
 // The Options pages, in the front end (on the blackboard) and in the pause menu. How the original menus work: docs/MENUS.md; the pages: docs/OPTIONS.md.
 // The front end keeps its own screens; ours have numbers it does not know (0x40 and up) and take the place of its Options, Controller and Sound pages.
 #include "menu.h"
+#include "calls.h"
 #include "journal.h"
 #include "controls.h"
 #include <algorithm>
@@ -78,7 +79,7 @@ u32 call(u32 fn, std::initializer_list<u32> a) {        // game code with more t
 }
 enum : u32 { Moved = 0x708, Accept = 0x709, Back = 0x70a };
 void sound(u32 id) { call(at(0x8002869c, 0x800287c0), {id, 0, 0xff, 0x2000, 0x8000}); }
-u32 file(u32 id) { return guest(at(0x80043660, 0x80043820), id); }
+u32 file(u32 id) { return to::find_file(id); }
 
 constexpr u32 Held = at(0x800969d8, 0x80096d58), StickX = at(0x800969c8, 0x80096d48), StickY = StickX + 4, Pressed = at(0x80096a48, 0x80096dc8), GamePressed = at(0x80096f2c, 0x800972ac);
 enum { Up = 0x10, Right = 0x20, Down = 0x40, Left = 0x80 };
@@ -105,7 +106,7 @@ int run(int page, int dirs, bool cross, bool triangle) {      // a page to open,
     if (const int c = cheat_of(r); c >= 0) { cheat_on[c] = now; sound(cross ? Accept : Moved); return Stay; }
     if (layout) { controls::preset(now); sound(cross ? Accept : Moved); return Stay; }
     change(r.key, r.choices[size_t(now)].value); hold_options(); sound(cross ? Accept : Moved);
-    if (std::string(r.key) == "vibration") guest(at(0x800687c4, 0x80068a9c), 0, 10, 0xff);
+    if (std::string(r.key) == "vibration") to::start_rumble(0, 10, 0xff);
     return Stay;
 }
 
@@ -123,7 +124,7 @@ int first_shown(int page, int fit) { return std::clamp(rows[page] - fit / 2, 0, 
 
 // ---------- the front end
 constexpr u32 Block = at(0x800963e4, 0x80096769), Screen = at(0x800ab514, 0x800abee0), Next_ = at(0x800aae8c, 0x800ab854), Doors = at(0x800aaf60, 0x800ab928), Wait = at(0x800aaf18, 0x800ab8e0),
-              DirsHeld = at(0x800aaf78, 0x800ab940), Entered = at(0x800aaf38, 0x800ab900), RoomFile = at(0x800ab51c, 0x800abee8), ButtonFile = at(0x800ab50c, 0x800abed4), Starting = at(0x80095c14, 0x80095f84), FrontView = at(0x8008a2a4, 0x8008a614);
+              DirsHeld = at(0x800aaf78, 0x800ab940), Entered = at(0x800aaf38, 0x800ab900), RoomFile = at(0x800ab51c, 0x800abee8), Starting = at(0x80095c14, 0x80095f84), FrontView = at(0x8008a2a4, 0x8008a614);
 constexpr u32 Ours = 0x40, OriginalOptions = 0xe, MainMenu = 0xd, ModelViewer = 0x20;
 bool from_journal = false;
 bool front_end() { return r8(Block) == 1; }
@@ -174,7 +175,7 @@ u32 front_end_draw() {
 // ---------- the pause menu: drawn and run in one go, as the original
 constexpr u32 PauseRow = at(0x800956bc, 0x80095a2c), Question = PauseRow + 8, Paused = at(0x800958e1, 0x80095c51), PauseView = at(0x8008a2f4, 0x8008a664);
 constexpr int Low = at(0, 8); int open = -1;            // Europe's picture is taller; the page of ours that is open
-std::string game_text(u32 id) { std::string s; const u32 a = guest(at(0x80029518, 0x8002963c), id); for (u32 i = 0; i < 60; ++i) { const u8 c = r8(a + i); if (!c) break; s += char(c); } return s; }
+std::string game_text(u32 id) { std::string s; const u32 a = to::text_get(id); for (u32 i = 0; i < 60; ++i) { const u8 c = r8(a + i); if (!c) break; s += char(c); } return s; }
 
 u32 pause_page() {
     const Font f{r32(at(0x80096048, 0x800963b4)), 0x5000068, 8, 8, s16(r16(PauseView + 0x34)), nullptr};
@@ -207,8 +208,8 @@ u32 pause_page() {
         if (!start) { const int to = run(open, dirs, cross, triangle); if (to == NextCheckpoint) { go_to_next_checkpoint(); leave = true; } else if (to >= 0) open = to; else if (to == Leave) open = open == Top ? -1 : above(open); }
     }
     if (leave) {
-        open = -1; w8(Paused, 0); guest(at(0x80028b80, 0x80028ca4), 0); guest(at(0x8005b550, 0x8005b800));
-        if (quit) guest(at(0x8003e364, 0x8003e5ac), at(0x80026b3c, 0x80026c6c));
+        open = -1; w8(Paused, 0); to::sound_pause_all(0); to::pause_leave();
+        if (quit) to::run_after_fade(at(0x80026b3c, 0x80026c6c));
     }
     return 0;
 }

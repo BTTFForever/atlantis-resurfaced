@@ -1,6 +1,7 @@
 // Disc files: reads come straight from the disc image, so nothing waits for a drive and speech and music are not
 // interrupted by loading. Movies and speech have their own readers (movie.cpp, speech.cpp).
 #include "native.h"
+#include "calls.h"
 #include <algorithm>
 #include <cstdio>
 #include <mutex>
@@ -12,9 +13,7 @@ constexpr u32 state = at(0x8009a438, 0x8009a7b8), sectors_left = state + 2, sect
               error = state + 0x18, last_sync = state + 0x1c, queue = state + 0x38, current = state + 0x1b8,
               handlers = at(0x80096310, 0x80096690), waiting = at(0x80096350, 0x800966d0), tidy_wanted = at(0x800963e2, 0x80096767),
               stream = at(0x80096948, 0x80096cc8);
-constexpr u32 stop_stream = at(0x80066044, 0x8006631c), run_stream = at(0x800661f0, 0x800664c8), draw_sync = at(0x8006be28, 0x8006c124),
-              vsync = at(0x8006fd98, 0x80070094), run_sound = at(0x800650cc, 0x800653a4), run_release = at(0x8006a170, 0x8006a46c),
-              tidy = at(0x80069890, 0x80069b8c);
+constexpr u32 vsync = at(0x8006fd98, 0x80070094), run_sound = at(0x800650cc, 0x800653a4);
 constexpr u32 DONE = 0x4e415456, QUEUE_LENGTH = 32, QUEUE_ENTRY = 12;       // "NATV": this read was done by read_sectors
 enum { IDLE = 0, BUSY = 1 };
 
@@ -56,15 +55,6 @@ bool read_sectors(u32 lba, u32 to, u32 count) {
 
 u32 update(); u32 wait();
 
-u32 read_now() {                                        // (sector, destination, bytes)
-    const u32 lba = arg(0), to = arg(1), bytes = arg(2);
-    if (r16(state)) wait();
-    guest(stop_stream, 4, 0, 0xff, 0x20);
-    if (!read_sectors(lba, to, u32(s32(bytes + 2047) >> 11))) return 0;
-    w32(error, 0);
-    return 1;
-}
-
 u32 read_start() {
     if (r16(state) == BUSY) return 1;
     const u32 count = u32(s32(arg(2) + 2047) >> 11);
@@ -73,15 +63,10 @@ u32 read_start() {
     return 2;
 }
 
-u32 cancel() {
-    if (r16(state)) { w16(state, IDLE); w32(reading, 0); w32(last_sync, 0); }
-    return 0;
-}
-
 u32 check_read() {
     if (const s16 left = s16(r16(wait_frames))) { w16(wait_frames, left - 1); if (left == 1) w16(state, IDLE); }
     if (r16(state) != BUSY) return 0;
-    guest(draw_sync, 0);
+    to::DrawSync();
     const u32 entry = r32(current), type = u32(s32(s8(r8(entry)))), what = r32(entry + 8);
     w16(state, IDLE); w16(wait_frames, 0); w32(error, 0); w32(reading, 0); w32(last_sync, 0); w16(sectors_left, 0);
     w8(entry, 0xff);
@@ -97,7 +82,7 @@ u32 update() {
         if (r8(e) != 0xff && (!next || r32(e + 4) <= best)) { next = e; best = r32(e + 4); }
     // The original waited for speech or music to fade before it could load. A stream that is already playing now
     // carries on; a new one still starts only when nothing is left to load.
-    if (!next || (r16(stream) & 1)) guest(run_stream);
+    if (!next || (r16(stream) & 1)) to::stream_update();
     if (!next) return 1;
     w32(current, next);
     guest(r32(handlers + u32(s32(s8(r8(next)))) * 16), r32(next + 8));
@@ -115,29 +100,11 @@ u32 wait() {
     if (r8(waiting) || !busy()) return 1;
     w8(waiting, 1);
     for (int tries = 0; tries < 1200 && busy(); ++tries) {
-        guest(vsync, 0); guest(run_sound); guest(run_release); guest(tidy, u32(s32(s8(r8(tidy_wanted)))), 0);
+        guest(vsync, 0); guest(run_sound); to::update_released_memory(); to::tidy_memory(u32(s32(s8(r8(tidy_wanted)))), 0);
         update(); if (r16(state) == BUSY) update();     // start and finish in the same frame
     }
     w8(waiting, 0);
     return 1;
-}
-
-u32 queue_add() {
-    const u32 type = arg(0), what = arg(1), priority = arg(2);
-    u32 empty = 0;
-    for (u32 i = 0, e = queue; i < QUEUE_LENGTH; ++i, e += QUEUE_ENTRY) {
-        const s32 t = s8(r8(e));
-        if (u32(t) == type && r32(e + 8) == what) return 0;
-        if (t == -1 && !empty) empty = e;
-    }
-    if (!empty) return 0;
-    w8(empty, type); w32(empty + 8, what); w32(empty + 4, priority);
-    return 1;
-}
-u32 queue_remove() {
-    for (u32 i = 0, e = queue; i < QUEUE_LENGTH; ++i, e += QUEUE_ENTRY)
-        if (u32(s32(s8(r8(e)))) == arg(0) && r32(e + 8) == arg(1)) w8(e, 0xff);
-    return 0;
 }
 
 // EDL type 2: bits are taken lowest first from big-endian words.
@@ -148,8 +115,56 @@ struct Bits {
         const u32 v = u32(bits & ((1ull << n) - 1)); bits >>= n; have -= n; return v;
     }
 };
-u32 edl_unpack() {
-    const u32 to = r32(arg(0)); Bits in{r32(arg(0) + 4) + 12}; std::vector<u8> out;
+}
+
+const u8* disc_data(u32 sector, u32 count) { return sectors_of(sector, count); }
+void add_file() {
+    add("file", "read_disc_now", at(0x800676cc, 0x800679a4), by_table<to::read_disc_now>);
+    add("file", "read_disc_start", at(0x800677a4, 0x80067a7c), read_start);
+    add("file", "read_disc_cancel", at(0x8006787c, 0x80067b54), by_table<to::read_disc_cancel>);
+    add("file", "load_queue_check_read", at(0x80067920, 0x80067bf8), check_read);
+    add("file", "load_queue_update", at(0x80067d84, 0x8006805c), update);
+    add("file", "load_queue_wait", at(0x80067edc, 0x800681b4), wait);
+    add("file", "load_queue_busy", at(0x80067d3c, 0x80068014), busy);
+    add("file", "load_queue_add", at(0x80067bb0, 0x80067e88), by_table<to::load_queue_add>);
+    add("file", "load_queue_remove", at(0x80067cf0, 0x80067fc8), by_table<to::load_queue_remove>);
+    add("file", "edl_unpack", at(0x80062c34, 0x80062ee4), by_table<to::edl_unpack>);
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 load_queue_remove(u32 a0, u32 a1) {
+    for (u32 i = 0, e = queue; i < QUEUE_LENGTH; ++i, e += QUEUE_ENTRY)
+        if (u32(s32(s8(r8(e)))) == a0 && r32(e + 8) == a1) w8(e, 0xff);
+    return 0;
+}
+u32 load_queue_add(u32 a0, u32 a1, u32 a2) {
+    const u32 type = a0, what = a1, priority = a2;
+    u32 empty = 0;
+    for (u32 i = 0, e = queue; i < QUEUE_LENGTH; ++i, e += QUEUE_ENTRY) {
+        const s32 t = s8(r8(e));
+        if (u32(t) == type && r32(e + 8) == what) return 0;
+        if (t == -1 && !empty) empty = e;
+    }
+    if (!empty) return 0;
+    w8(empty, type); w32(empty + 8, what); w32(empty + 4, priority);
+    return 1;
+}
+u32 read_disc_cancel() {
+    if (r16(state)) { w16(state, IDLE); w32(reading, 0); w32(last_sync, 0); }
+    return 0;
+}
+u32 read_disc_now(u32 a0, u32 a1, u32 a2) {                                        // (sector, destination, bytes)
+    const u32 lba = a0, to = a1, bytes = a2;
+    if (r16(state)) wait();
+    to::stream_command(4, 0, 0xff, 0x20);
+    if (!read_sectors(lba, to, u32(s32(bytes + 2047) >> 11))) return 0;
+    w32(error, 0);
+    return 1;
+}
+u32 edl_unpack(u32 a0) {
+    const u32 to = r32(a0); Bits in{r32(a0 + 4) + 12}; std::vector<u8> out;
     constexpr size_t LIMIT = 0x200000;                  // more than the game's whole memory: damaged data
     while (out.size() < LIMIT) {
         if (!in.take(1)) { out.push_back(u8(in.take(8))); continue; }
@@ -171,20 +186,5 @@ u32 edl_unpack() {
     }
     copy_in(to, out.data(), u32(out.size()));
     return 0;
-}
-}
-
-const u8* disc_data(u32 sector, u32 count) { return sectors_of(sector, count); }
-void add_file() {
-    add("file", "read_disc_now", at(0x800676cc, 0x800679a4), read_now);
-    add("file", "read_disc_start", at(0x800677a4, 0x80067a7c), read_start);
-    add("file", "read_disc_cancel", at(0x8006787c, 0x80067b54), cancel);
-    add("file", "load_queue_check_read", at(0x80067920, 0x80067bf8), check_read);
-    add("file", "load_queue_update", at(0x80067d84, 0x8006805c), update);
-    add("file", "load_queue_wait", at(0x80067edc, 0x800681b4), wait);
-    add("file", "load_queue_busy", at(0x80067d3c, 0x80068014), busy);
-    add("file", "load_queue_add", at(0x80067bb0, 0x80067e88), queue_add);
-    add("file", "load_queue_remove", at(0x80067cf0, 0x80067fc8), queue_remove);
-    add("file", "edl_unpack", at(0x80062c34, 0x80062ee4), edl_unpack);
 }
 }

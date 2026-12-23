@@ -1,5 +1,6 @@
 // The floor and water under a body, edges and walls to hold on to, and points on monsters' paths.
 #include "collision.h"
+#include "calls.h"
 #include <algorithm>
 #include <vector>
 
@@ -69,9 +70,7 @@ static void floor_below(u32 body) {
     if (s32(r32(body + SURFACE)) != NO_FLOOR) w32(body + SURFACE, u32(add(s32(r32(body + SURFACE)), bottom)));
     w16(body + FLOOR_SECTION, section); w32(body + RECORD, r32(FLOOR_RECORD)); w32(body + POLY, r32(FLOOR_POLY));
 }
-static u32 find_floor_below() { floor_below(arg(0)); return 0; }
 static void note_stack() { w32(SAVED_STACK, cpu->gpr[29] - 8); w32(SAVED_STACK + 4, cpu->gpr[31]); }   // see collision.cpp
-static u32 find_floor_below_fast_stack() { note_stack(); floor_below(arg(0)); return 0; }
 
 static s32 surface_above(u32 body) {
     u32 section = r16(body + SECTION), count = 1; s32 best = NOTHING_ABOVE;
@@ -98,7 +97,6 @@ static s32 surface_above(u32 body) {
     }
     return best == NOTHING_ABOVE ? best : add(best, shl(s32(r32(section_data(section) + 0x38)), 10));
 }
-static u32 find_surface_above() { return u32(surface_above(arg(0))); }
 
 // Texture 24 bytes: +4 floor flags (8 and 0x10 moving floor), +0x12 its speed.
 static u32 texture(u32 number) { const u32 set = r32(TEXTURES), t = set ? r32(set + 4) : 0; return s32(t) < 0 ? t + r32(t + 0x18) + number * 0x18 + 0x1c : 0; }
@@ -118,7 +116,6 @@ u32 floor_flags(u32 body) {
     const u32 record = r32(body + RECORD); u32 number = r8(record + R_TEXTURE) & 0x7f; if (r16(poly + P_FLAGS) & P_LAYERS) number = polygon_texture(poly, record, number);
     return number ? r16(texture(number - 1) + 4) : 0;
 }
-static u32 get_floor_surface_flags() { return floor_flags(arg(0)); }
 
 static u32 conveyor(u32 body, u32 poly, u32 record) {
     const u32 word = r32(record + 8), number = word >> 24 & 0x7f; if (!number) return 0;
@@ -149,10 +146,9 @@ static u32 volume_flags(u32 body) {                     // the leaves' flags, el
     }
     return leaves ? leaves : around ? around : r32(boxes + 12) >> 29;
 }
-static u32 get_volume_flags_at() { return volume_flags(arg(0)); }
 
 static void actor_floor(u32 entity, u32 body, bool always) {
-    constexpr u32 light_from_floor = at(0x8005d9a4, 0x8005dc54);
+    
     const bool here = loaded(h16(body + SECTION)), asleep = r32(entity) & 0x1000;
     if (!here || always || !asleep) {
         if (here && (always || !(s8(r8(body + GROUND)) == 1 && (r16(entity + LISTED) & 0x80)))) { if (r8(body + GROUND)) w8(body + GROUND, 1); floor_below(body); }
@@ -178,53 +174,7 @@ static void actor_floor(u32 entity, u32 body, bool always) {
         }
     }
     if (asleep && (r32(entity) & 0x1000)) w32(body + BODY_FLAGS, r32(body + BODY_FLAGS) | 0x80000);
-    if (const u32 poly = r32(body + POLY); poly && s32(r32(entity + FLAGS2)) >= 0 && sub(s32(r32(body + 8)), s32(r32(body + FLOOR))) < 0x80000) guest(light_from_floor, poly, body);
-}
-static u32 update_actor_floor() { actor_floor(arg(0), arg(1), arg(2) != 0); return 0; }
-
-constexpr u32 update_light = at(0x8005d7e4, 0x8005da94), tilt_shadow = at(0x8005ce40, 0x8005d0f0);
-static u32 update_all_actor_floors() {
-    if (!r32(TEXTURES) || s32(r32(r32(TEXTURES) + 4)) >= 0) return 0;
-    for (u32 e = first(ACTIVE); e; e = next(e, ACTIVE)) {
-        if (r32(e) & HIDDEN) continue;
-        const u32 body = r32(e + BODY); actor_floor(e, body, !(r32(body + BODY_FLAGS) & 0x80000));
-        if (loaded(h16(body + SECTION))) guest(update_light, e, body, 0);
-        if (r16(body + 0x80)) guest(tilt_shadow, body, body + 0x3c);
-    }
-    return 0;
-}
-static u32 init_actor_floor() {
-    const u32 e = arg(0), body = r32(e + BODY); if (!body) return 0;
-    const s32 section = h16(body + SECTION); if (!loaded(section)) return 0;
-    if (!(r16(e + LISTED) & 4)) {
-        if (const u32 volume = volume_flags(body)) {
-            if (volume == 2) w8(body + WATER, 2); else if (volume == 4) w8(body + WATER, 0);
-            else { actor_floor(e, body, true); w32(body + RECORD, 0); w32(body + POLY, 0); }
-        }
-        guest(update_light, e, body, 1);
-    }
-    if (r8(section_zone(u32(section)) + 15) & 2) {
-        if (!(r16(e + LISTED) & 4)) {
-            w16(e + LISTED, r16(e + LISTED) | 4); w32(e, r32(e) | 0x1000); w32(e + FLAGS2, r32(e + FLAGS2) & 0x7fffffff);
-            guest(relink_lists, e); w16(body + 0x80, 0);
-        }
-        w32(body + BODY_FLAGS, r32(body + BODY_FLAGS) & ~0x80000u);
-    }
-    w32(e, r32(e) & ~0x800u); return 0;
-}
-static u32 clear_stale_floors() {                       // links into level data that has moved
-    constexpr u32 which = at(0x80096418, 0x8009679c); const bool check = arg(0) != 0;
-    for (u32 i = 0; i < 2; ++i) {
-        const u32 list = r8(which + i);
-        for (u32 e = first(list); e; e = next(e, list)) {
-            const u32 body = r32(e + BODY); if (!body) continue;
-            const s32 a = h16(body + SECTION), b = h16(body + FLOOR_SECTION); const bool known = check && r32(LEVEL);
-            if (known && a >= 0 && b >= 0 && loaded(a) && loaded(b)) continue;
-            if (check && !(known && (a < 0 || b < 0)) && (r32(e) & 0x1000) && (r8(section_zone(u32(a)) + 15) & 2)) w32(e, r32(e) | 0x800);
-            w32(body + POLY, 0); w32(body + RECORD, 0); w16(body + FLOOR_SECTION, 0xffff); w32(body + BODY_FLAGS, r32(body + BODY_FLAGS) & ~0x80000u);
-        }
-    }
-    return 0;
+    if (const u32 poly = r32(body + POLY); poly && s32(r32(entity + FLAGS2)) >= 0 && sub(s32(r32(body + 8)), s32(r32(body + FLOOR))) < 0x80000) to::light_from_floor_colour(poly, body);
 }
 
 // ---- Edges and walls to hold on to
@@ -242,7 +192,6 @@ s32 closest_on_segment(const V3& p, const V3& a, const V3& b, V3& out) {
     for (int i = 0; i < 3; ++i) out[i] = add(mul12(way[i], along), a[i]);
     w32(ALONG_EDGE, u32(along)); return square(minus(p, out));
 }
-static u32 nearest_point_on_segment() { V3 out = v3(arg(3)); const s32 d = closest_on_segment(v3(arg(0)), v3(arg(1)), v3(arg(2)), out); put(arg(3), out); return u32(d); }
 
 static bool reaches(s32 c, s32 r, s32 a, s32 b) { const s32 high = add(c, r), low = sub(c, r); return (sub(a, high) | sub(b, high)) < 1 && (sub(low, a) | sub(low, b)) < 1; }
 static bool reaches(s32 c, s32 r, s32 a, s32 b, s32 d) { const s32 high = add(c, r), low = sub(c, r); return (sub(a, high) | sub(b, high) | sub(d, high)) < 1 && (sub(low, a) | sub(low, b) | sub(low, d)) < 1; }
@@ -250,7 +199,7 @@ template <class... P> static bool all_reach(const V3& c, s32 r, const P&... p) {
 
 // A grip: +0 place, +0xc along the edge or out of the wall, +0x18 entity, +0x1c distance * 8, +0x20 kind (0 and 1 map edges, 2 and 3 walls, 4 an object's edge).
 static u32 test_part_edges() {
-    constexpr u32 find_marker = at(0x8005f1bc, 0x8005f46c), MARKER = 0x700001b, marker_size = at(0x800963dc, 0x80096760);
+    constexpr u32 MARKER = 0x700001b, marker_size = at(0x800963dc, 0x80096760);
     const u32 part = arg(0), out = arg(1), mesh = r32(part + 12); if (!mesh) return 0;
     const V3 p = v3(SEARCH_AT); u32 marker = 0; const u32 list = linked(mesh + 0x14);
     for (u32 i = 0, edge = list + 4; i < r32(list); ++i, edge += 12) {      // x y z, z of the other end, its x y
@@ -259,7 +208,7 @@ static u32 test_part_edges() {
         const s32 d = closest_on_segment(p, a, b, at); if (d >= s32(r32(SEARCH_BEST))) continue;
         put(out, {shl(at.x, 10), shl(at.y, 10), shl(at.z, 10)}); put(out + 12, minus(a, b)); w32(SEARCH_BEST, u32(d)); w8(out + 32, 4); w32(out + 24, r32(SEARCH_ENTITY));
         if (!(r32(SEARCH_FLAGS) & 4)) continue;
-        if (!marker) marker = guest(find_marker, part, MARKER);
+        if (!marker) marker = to::find_part_marker(part, MARKER);
         if (!marker) continue;
         const s32 along = s32(r32(ALONG_EDGE)); const auto between = [&](u32 from, u32 to) { return u32(mul(h16(edge + to) - h16(edge + from), along) >> 12) + r16(edge + from); };
         w16(marker + 4, between(0, 8)); w16(marker + 6, between(2, 10)); w32(marker + 8, r32(marker_size)); w16(marker + 2, between(4, 6));
@@ -312,11 +261,9 @@ static void edge_or_wall(u32 from, u32 reach, u32 out, u32 flags) {
     else put(out + 12, {h16(chosen + 18), h16(chosen + 20), h16(chosen + 22) >> 1});
 }
 static u32 find_nearest_edge_or_wall() { edge_or_wall(arg(0), arg(1), arg(2), arg(3)); return 0; }
-static u32 find_nearest_edge_or_wall_fast_stack() { note_stack(); edge_or_wall(arg(0), arg(1), arg(2), arg(3)); return 0; }
 
 // ---- Monsters' paths: number of points, then from +0xc points of 24 bytes in whole units
 static u32 path_of(u32 number) { const u32 level = r32(LEVEL); return linked(level + r32(level + 0x10) + 0x14 + number * 4); }
-static u32 level_get_path() { return path_of(arg(0)); }
 static u32 nearest_node(u32 path, const V3& p) {
     u32 best = 0xffffffff; s32 least = -1; if (!path) return best;      // the original stopped the game here
     for (u32 i = 0; (i & 0xff) < r32(path); ++i) {
@@ -325,7 +272,6 @@ static u32 nearest_node(u32 path, const V3& p) {
     }
     return best;
 }
-static u32 path_nearest_node() { return nearest_node(arg(0), v3(arg(1))); }
 static u32 rejoin_nearest_path_point() {
     constexpr u32 project = at(0x80027eb4, 0x80027fd8); const u32 monster = arg(0), from = arg(1), state = arg(2), body = r32(monster + 0x20), path = path_of(r32(body + PATH));
     V3 p; { Frame f(24); guest5(project, body, from, f.a, f.a + 12, f.a + 16, f.a + 20, monster); p = v3(f.a); }
@@ -337,26 +283,83 @@ void add_paths() {
     const auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { atl::add("coll", name, at(usa, eu), fn); };
     on("collect_box_leaves", 0x8005dac0, 0x8005dd70, collect_box_leaves);
     on("actor_in_portal_bounds", 0x8005e7e0, 0x8005ea90, actor_in_portal_bounds);
-    on("find_floor_below", 0x8005df64, 0x8005e214, find_floor_below);
-    on("find_floor_below_fast_stack", 0x8005e3d8, 0x8005e688, find_floor_below_fast_stack);
-    on("find_surface_above", 0x8005e420, 0x8005e6d0, find_surface_above);
+    on("find_floor_below", 0x8005df64, 0x8005e214, by_table<to::find_floor_below>);
+    on("find_floor_below_fast_stack", 0x8005e3d8, 0x8005e688, by_table<to::find_floor_below_fast_stack>);
+    on("find_surface_above", 0x8005e420, 0x8005e6d0, by_table<to::find_surface_above>);
     on("get_polygon_texture", 0x8005d2d8, 0x8005d588, get_polygon_texture);
-    on("get_floor_surface_flags", 0x8005d38c, 0x8005d63c, get_floor_surface_flags);
+    on("get_floor_surface_flags", 0x8005d38c, 0x8005d63c, by_table<to::get_floor_surface_flags>);
     on("move_on_conveyor_floor", 0x8005d050, 0x8005d300, move_on_conveyor_floor);
-    on("get_volume_flags_at", 0x8005d43c, 0x8005d6ec, get_volume_flags_at);
-    on("update_actor_floor", 0x8005e924, 0x8005ebd4, update_actor_floor);
-    on("update_all_actor_floors", 0x8005ebf4, 0x8005eea4, update_all_actor_floors);
-    on("init_actor_floor", 0x8005d684, 0x8005d934, init_actor_floor);
-    on("clear_stale_floors", 0x80069378, 0x80069674, clear_stale_floors);
-    on("nearest_point_on_segment", 0x800616ec, 0x8006199c, nearest_point_on_segment);
+    on("get_volume_flags_at", 0x8005d43c, 0x8005d6ec, by_table<to::get_volume_flags_at>);
+    on("update_actor_floor", 0x8005e924, 0x8005ebd4, by_table<to::update_actor_floor>);
+    on("update_all_actor_floors", 0x8005ebf4, 0x8005eea4, by_table<to::update_all_actor_floors>);
+    on("init_actor_floor", 0x8005d684, 0x8005d934, by_table<to::init_actor_floor>);
+    on("clear_stale_floors", 0x80069378, 0x80069674, by_table<to::clear_stale_floors>);
+    on("nearest_point_on_segment", 0x800616ec, 0x8006199c, by_table<to::nearest_point_on_segment>);
     on("test_part_edges", 0x80061cd8, 0x80061f88, test_part_edges);
     on("find_object_edge", 0x80062024, 0x800622d4, find_object_edge);
     on("find_nearest_edge_or_wall", 0x800621e0, 0x80062490, find_nearest_edge_or_wall);
-    on("find_nearest_edge_or_wall_fast_stack", 0x80062838, 0x80062ae8, find_nearest_edge_or_wall_fast_stack);
-    on("level_get_path", 0x8004a2f4, 0x8004a4b4, level_get_path);
-    on("path_nearest_node", 0x80027dcc, 0x80027ef0, path_nearest_node);
+    on("find_nearest_edge_or_wall_fast_stack", 0x80062838, 0x80062ae8, by_table<to::find_nearest_edge_or_wall_fast_stack>);
+    on("level_get_path", 0x8004a2f4, 0x8004a4b4, by_table<to::level_get_path>);
+    on("path_nearest_node", 0x80027dcc, 0x80027ef0, by_table<to::path_nearest_node>);
     on("rejoin_nearest_path_point", 0x80013a74, 0x80013a74, rejoin_nearest_path_point);
     on("point_in_polygon", 0x8005dcdc, 0x8005df8c, [] { return u32(in_polygon(arg(0), h16(arg(1)), h16(arg(1) + 2), s32(arg(2)) > 0)); });
     on("plane_height_at", 0x8005dbb4, 0x8005de64, [] { return u32(plane_height(arg(0), arg(1), h16(arg(2)), h16(arg(2) + 2))); });
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace coll;
+u32 find_surface_above(u32 a0) { return u32(surface_above(a0)); }
+void update_actor_floor(u32 a0, u32 a1, u32 a2) { actor_floor(a0, a1, a2 != 0); }
+u32 get_volume_flags_at(u32 a0) { return volume_flags(a0); }
+void find_floor_below(u32 a0) { floor_below(a0); }
+u32 level_get_path(u32 a0) { return path_of(a0); }
+u32 path_nearest_node(u32 a0, u32 a1) { return nearest_node(a0, v3(a1)); }
+u32 nearest_point_on_segment(u32 a0, u32 a1, u32 a2, u32 a3) { V3 out = v3(a3); const s32 d = closest_on_segment(v3(a0), v3(a1), v3(a2), out); put(a3, out); return u32(d); }
+void init_actor_floor(u32 a0) {
+    const u32 e = a0, body = r32(e + BODY); if (!body) return;
+    const s32 section = h16(body + SECTION); if (!loaded(section)) return;
+    if (!(r16(e + LISTED) & 4)) {
+        if (const u32 volume = volume_flags(body)) {
+            if (volume == 2) w8(body + WATER, 2); else if (volume == 4) w8(body + WATER, 0);
+            else { actor_floor(e, body, true); w32(body + RECORD, 0); w32(body + POLY, 0); }
+        }
+        to::update_actor_light(e, body, 1);
+    }
+    if (r8(section_zone(u32(section)) + 15) & 2) {
+        if (!(r16(e + LISTED) & 4)) {
+            w16(e + LISTED, r16(e + LISTED) | 4); w32(e, r32(e) | 0x1000); w32(e + FLAGS2, r32(e + FLAGS2) & 0x7fffffff);
+            to::entity_lists_relink(e); w16(body + 0x80, 0);
+        }
+        w32(body + BODY_FLAGS, r32(body + BODY_FLAGS) & ~0x80000u);
+    }
+    w32(e, r32(e) & ~0x800u); }
+void find_floor_below_fast_stack(u32 a0) { note_stack(); floor_below(a0); }
+u32 get_floor_surface_flags(u32 a0) { return floor_flags(a0); }
+void find_nearest_edge_or_wall_fast_stack(u32 a0, u32 a1, u32 a2, u32 a3) { note_stack(); edge_or_wall(a0, a1, a2, a3); }
+u32 clear_stale_floors(u32 a0) {                       // links into level data that has moved
+    constexpr u32 which = at(0x80096418, 0x8009679c); const bool check = a0 != 0;
+    for (u32 i = 0; i < 2; ++i) {
+        const u32 list = r8(which + i);
+        for (u32 e = first(list); e; e = next(e, list)) {
+            const u32 body = r32(e + BODY); if (!body) continue;
+            const s32 a = h16(body + SECTION), b = h16(body + FLOOR_SECTION); const bool known = check && r32(LEVEL);
+            if (known && a >= 0 && b >= 0 && loaded(a) && loaded(b)) continue;
+            if (check && !(known && (a < 0 || b < 0)) && (r32(e) & 0x1000) && (r8(section_zone(u32(a)) + 15) & 2)) w32(e, r32(e) | 0x800);
+            w32(body + POLY, 0); w32(body + RECORD, 0); w16(body + FLOOR_SECTION, 0xffff); w32(body + BODY_FLAGS, r32(body + BODY_FLAGS) & ~0x80000u);
+        }
+    }
+    return 0;
+}
+u32 update_all_actor_floors() {
+    if (!r32(TEXTURES) || s32(r32(r32(TEXTURES) + 4)) >= 0) return 0;
+    for (u32 e = first(ACTIVE); e; e = next(e, ACTIVE)) {
+        if (r32(e) & HIDDEN) continue;
+        const u32 body = r32(e + BODY); actor_floor(e, body, !(r32(body + BODY_FLAGS) & 0x80000));
+        if (loaded(h16(body + SECTION))) to::update_actor_light(e, body, 0);
+        if (r16(body + 0x80)) to::tilt_shadow_to_floor(body, body + 0x3c);
+    }
+    return 0;
 }
 }

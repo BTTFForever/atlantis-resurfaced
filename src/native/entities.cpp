@@ -1,6 +1,7 @@
 // The things in a level, translated exactly from the console's code. The names and layouts are in entities.h.
 // Code of other parts is called with guest(), in the original's order: it sees the same memory at each call.
 #include "entities.h"
+#include "calls.h"
 #include "collision.h"
 #include <algorithm>
 
@@ -86,17 +87,17 @@ void default_lists(u32 e) {
 bool alloc_parts(u32 e) {                               // the parts it should have and does not have yet
     const u32 have = r16(e + HAS_PARTS), wanted = r16(e + PARTS);
     for (u32 n = 0; n < PART_COUNT; ++n) if ((wanted & ~have) >> n & 1) {
-        const u32 part = guest(item_heap_alloc, u32(half(PartBytes + n * 2)), 1, 0); w32(e + FIRST_PART + n * 4, part); if (!part) return false;
+        const u32 part = to::item_heap_alloc(u32(half(PartBytes + n * 2)), 1, 0); w32(e + FIRST_PART + n * 4, part); if (!part) return false;
         set_half_bits(e + HAS_PARTS, 1u << n);
     }
     return true;
 }
 void free_parts(u32 e) {
-    if (r32(e + BODY)) guest(object_free_model_memory, e);
-    for (u32 n = PART_COUNT; n--;) if (const u32 part = r32(e + FIRST_PART + n * 4)) guest(item_heap_free, part);
+    if (r32(e + BODY)) to::object_free_model_memory(e);
+    for (u32 n = PART_COUNT; n--;) if (const u32 part = r32(e + FIRST_PART + n * 4)) to::item_heap_free(part);
 }
 u32 alloc() {
-    const u32 e = guest(item_heap_alloc, ENTITY_BYTES, 0, 0); if (!e) return 0;
+    const u32 e = to::item_heap_alloc(ENTITY_BYTES, 0, 0); if (!e) return 0;
     w16(e + HAS_PARTS, 0); for (u32 n = 0; n < PART_COUNT; ++n) w32(e + FIRST_PART + n * 4, 0);
     w16(e + IN_LISTS, 0); w32(e + HANDLER, 0); w32(e + OWNER, 0); w8(e + FAR_CHECKS, 0);
     w8(e + CHECK_IN, (math::gameplay_random() & 15) - 56); w8(e + SOUNDS, 0);               // so that not all look in the same step how far the player is
@@ -104,16 +105,16 @@ u32 alloc() {
 }
 void remove(u32 e) {
     if (r32(LastMade) == e) w32(LastMade, 0);
-    if (r8(e + SOUNDS)) guest(sfx_release_entity, e);
-    guest(trail_release_entity, e); w16(e + LISTED, 0); relink(e); free_parts(e); guest(item_heap_free, e);
+    if (r8(e + SOUNDS)) to::sfx_release_entity(e);
+    to::trail_release_entity(e); w16(e + LISTED, 0); relink(e); free_parts(e); to::item_heap_free(e);
 }
 // The look the level gives this one placement, from the file all levels share
 bool own_look(u32 e, u32 placement) {
     const u32 script = r32(e + SCRIPT), body = r32(e + BODY), picture = r16(placement + PICTURE);
     switch (r16(placement + STORED) & HasPicture) {
     case 1: w32(body + FILE_, r32(CommonFile)); w16(body + MODEL, picture); return true;
-    case 0x8000: guest(force_idle_animation, e); w32(body + FILE_, r32(CommonFile)); w32(script + WANTED, 0); w32(script + FRAME, r16(placement + PICTURE)); return true;
-    case 0x8001: w32(body + FILE_, r32(CommonFile)); w32(script + PREVIOUS, picture); w32(script + WANTED, picture); guest(request_animation, e, 1); return true;
+    case 0x8000: to::force_idle_animation(e); w32(body + FILE_, r32(CommonFile)); w32(script + WANTED, 0); w32(script + FRAME, r16(placement + PICTURE)); return true;
+    case 0x8001: w32(body + FILE_, r32(CommonFile)); w32(script + PREVIOUS, picture); w32(script + WANTED, picture); to::request_animation(e, 1); return true;
     }
     return false;
 }
@@ -136,19 +137,19 @@ s32 setup(u32 e, u32 placement, const Vector* place, bool now, s32 section) {
     }
     const s32 look = half(definition + 16); if (!look) return 1;
     const u32 model = r32(Models + r8(e + CLASS) * 4) + u32(look) * 12;          // file, what in it, size
-    const u32 file = guest(find_file, r32(model)); w32(body + FILE_, file);
+    const u32 file = to::find_file(r32(model)); w32(body + FILE_, file);
     if (!file || word(file + 4) >= 0) {
         if (byte(NoLoading) == 2 && r8(e + CLASS) != Player_) return -1;
-        guest(file_load, r32(body + FILE_), now ? 1 : 5);
+        to::file_load(r32(body + FILE_), now ? 1 : 5);
     }
     u32 id = r32(model + 4); const u32 type = id & 0xff000000;
     if (script) {
-        guest(force_idle_animation, e);
-        if (type == 0x3000000) { w32(script + FRAME, guest(skin_anim_index, r32(body + FILE_), id)); w32(script + WANTED, 0); }
+        to::force_idle_animation(e);
+        if (type == 0x3000000) { w32(script + FRAME, to::skin_anim_index(r32(body + FILE_), id)); w32(script + WANTED, 0); }
         else if (type == 0x4000000) {
             if ((id & 0x4100000) == 0x4100000) id ^= 0x4100000;
-            if (!guest(find_script, r32(body + FILE_), id)) return -1;
-            w32(script + PREVIOUS, id); w32(script + WANTED, id); guest(request_animation, e, 1);
+            if (!to::find_script(r32(body + FILE_), id)) return -1;
+            w32(script + PREVIOUS, id); w32(script + WANTED, id); to::request_animation(e, 1);
         }
     } else if (type == 0x2000000 || type == 0x5000000) {
         const s32 found = s32(guest(type == 0x2000000 ? model_index : texture_index, r32(body + FILE_), id)); if (found < 0) return -1;
@@ -159,7 +160,7 @@ s32 setup(u32 e, u32 placement, const Vector* place, bool now, s32 section) {
 }
 void init_brain(u32 e, u32 placement) {
     const u32 mind = r32(e + MIND), body = r32(e + BODY);
-    if (r16(e + LISTED) & bit(Shaded)) guest(set_actor_shadow, body, 0x20002bf, 0x400);
+    if (r16(e + LISTED) & bit(Shaded)) to::set_actor_shadow(body, 0x20002bf, 0x400);
     if (!mind) return;
     if (r8(e + CLASS) == Monster && has(e + FLAGS2, SeesFromPlacement) && placement) {
         const u32 how = r16(placement + VALUE_D); w32(mind + 0x80, u32(half(placement + VALUE_C) * 128 / 10));                      // how far it sees, given in tenths of 128
@@ -176,7 +177,7 @@ u32 create_owned(Vector place, u32 which_class, u32 kind, u32 owner) {
     if (e) { w32(e + OWNER, owner); set_bits(owner + FLAGS, OwnsOthers); }
     return e;
 }
-u32 lit_like(u32 e, u32 body) { if (e) guest(copy_actor_light, e, body); return e; }
+u32 lit_like(u32 e, u32 body) { if (e) to::copy_actor_light(e, body); return e; }
 
 // ---- Placements
 struct Number { u16 flag; u8 to; };                     // each number a record may hold, in order
@@ -224,7 +225,7 @@ u32 spawn(u32 which_class, u32 kind, u32 placement, u32 number) {
     const Vector place{fine(word(placement + X)), fine(word(placement + Y)), fine(word(placement + HEIGHT))};
     if (r32(SpawnInPlace) && (which_class == Player_ || which_class == Camera_)) {               // a restart: these two are still there and only move
         if (which_class == Camera_) e = r32(Camera);
-        else { e = r32(Player); if (byte(GameMode) != 5 || !r32(MusicHeld)) guest(music_play_for_checkpoint, u32(half(placement + COUNTDOWN))); }
+        else { e = r32(Player); if (byte(GameMode) != 5 || !r32(MusicHeld)) to::music_play_for_checkpoint(u32(half(placement + COUNTDOWN))); }
         store_vector(r32(e + BODY), place);
     } else {
         set_half_bits(row + ROW_FLAGS, Present);
@@ -234,7 +235,7 @@ u32 spawn(u32 which_class, u32 kind, u32 placement, u32 number) {
         if (!alloc_parts(e)) { remove(e); return 0; }
     }
     if (option(placement, OnPath)) {
-        const u32 route = r32(e + ROUTE); w32(route + PATH, u32(half(placement + PATH_NUMBER))); w32(route + POINT, u32(half(placement + PATH_POINT))); guest(path_follow_init, route, r32(e + BODY));
+        const u32 route = r32(e + ROUTE); w32(route + PATH, u32(half(placement + PATH_NUMBER))); w32(route + POINT, u32(half(placement + PATH_POINT))); to::path_follow_init(route);
     }
     const u32 own = r32(e + PLACED), body = r32(e + BODY), spot = r32(e + SPOT);
     move(own, placement, PLACEMENT_BYTES); w32(row + MADE, e); set_half_bits(row + ROW_FLAGS, Present); w16(own + NUMBER, number); w32(own + STATE, r32(row + LAST_STATE));
@@ -310,7 +311,7 @@ u32 send(s32 number, u32 state) {
     w32(own + STATE, state); apply_state(e);
     if (r8(e + CLASS) == Trigger && r8(e + KIND) == 2) {                        // counts its signals down to zero, then passes one on
         w16(own + WHAT, u32(r16(own + WHAT)) - 1); if (!r16(own + WHAT)) { fire_links(e); set_bits(e + FLAGS, Finished); }
-        const s32 left = half(own + WHAT); if (byte(GameMode) == 14 && left > 0) guest(stream_command, 0x41, u32(0x74 - left), r32(MachineVoice), 32);     // says how many are left
+        const s32 left = half(own + WHAT); if (byte(GameMode) == 14 && left > 0) to::stream_command(0x41, u32(0x74 - left), r32(MachineVoice), 32);     // says how many are left
         if (const s32 kept = half(own + VALUE_A)) w16(Saved + SAVED_VALUES + u32(kept) * 8, r16(own + WHAT));
     }
     if (has(own + STATE, PassesOn)) { clear_bits(own + STATE, PassesOn); fire_links(e); }
@@ -330,7 +331,7 @@ void owner_removed(u32 e, u32 owner) {
 }
 void clear_references(u32 e) {
     if (has(e + FLAGS, OwnsOthers)) for (u32 list : {Everything, Suspended}) for (u32 other = first(list); other; other = next(other, list)) owner_removed(other, e);
-    if (has(e + FLAGS, OwnsParticles)) guest(particles_owner_removed, e);
+    if (has(e + FLAGS, OwnsParticles)) to::particles_owner_removed(e);
 }
 void removed(u32 e) {
     const u32 own = r32(e + PLACED); clear_references(e); if (!own) return;
@@ -371,7 +372,7 @@ bool may_go(u32 e) { return r8(e + CLASS) != Player_ && r8(e + CLASS) != Camera_
 void store_all() { for (u32 list : {Everything, Suspended}) each(list, [](u32 e) { if (may_go(e) && !has(e + FLAGS2, NeverLeaves)) despawn(e, r32(e + PLACED), place_of(e)); }); }
 void remove_users_of_pack(u32 pack) {
     for (u32 list : {Everything, Suspended}) each(list, [=](u32 e) { if (const u32 body = r32(e + BODY)) if (const u32 file = r32(body + FILE_); file && r32(file + 8) == pack) despawn(e, r32(e + PLACED), body); });
-    guest(particles_kill_by_pack, pack);
+    to::particles_kill_by_pack(pack);
 }
 void remove_finished() {
     each(Everything, [](u32 e) {
@@ -389,8 +390,8 @@ void remove_owned(u32 owner) { for (u32 e = first(Everything); e; e = next(e, Ev
 void clear_row(u32 row) { w16(row + ROW_FLAGS, 0); w32(row + MADE, 0); w8(row + ROW_KEPT, 0); }
 void reset_level() {
     for (u32 list : {Everything, Suspended}) each(list, [](u32 e) { if (may_go(e)) { despawn(e, r32(e + PLACED), place_of(e)); remove(e); } });
-    guest(particles_clear);
-    guest(copy_memory, first_record(), r32(StartCopy), r32(StartCopyBytes));
+    to::particles_clear();
+    to::copy_memory(first_record(), r32(StartCopy), r32(StartCopyBytes));
     Block placement(0x58); for (s32 n = 0; n < placement_count(); ++n) { const u32 row = row_of(n); unpack(r32(row), placement, row); const u32 which = class_of(placement); if (which != Player_ && which != Camera_) clear_row(row); }
 }
 // Numbers and counters that last beyond the level; true: the placement has changed
@@ -415,14 +416,14 @@ void init_level(u32 file) {
     auto swims = [](u32 level) { return level == 6 || level == 7; };           // the two halves of one level
     const s32 mode = byte(GameMode);
     if (r16(Saved + SAVED_NEXT) == mode || (!has(Saved + SAVED_OPTIONS, 0x100) && swims(r16(Saved + SAVED_NEXT)) && mode >= 5 && mode <= 7)) w32(Saved + SAVED_D8, 1);
-    guest(movie_pieces_init);
+    to::movie_pieces_init();
     { const s32 now = byte(GameMode); const bool restored = r8(Saved + SAVED_RESTORED) != 0;
       w32(OnlyOnce, (now == 9 && r32(Saved + SAVED_BC)) || (now == 5 && swims(r16(Saved + SAVED_NOW))) || restored || r8(ReplayedLevel));
       w8(Unnamed879, 0); w32(Unnamed930, 0); w16(Saved + SAVED_NOW, u32(now));
       for (u32 i = 0; i < MARK_COUNT * 2; i += 2) { w16(Marks + i, 0xffff); w16(Radios + i, 0xffff); }
       if (!restored) { w16(HealthSeen, 50); w16(Health, 50); w16(Unnamed780, 0); w16(Unnamed76a, 0); } }
     const s32 count = word(file + 8); w32(Placements, file); if (!count) return;
-    w32(Rows, guest(item_heap_alloc, u32(count) * ROW_BYTES, 0, 2));
+    w32(Rows, to::item_heap_alloc(u32(count) * ROW_BYTES, 0, 2));
     u32 copy_bytes = 0, record = first_record();        // twice what the records need: the original's mistake, but a restart then also restores what lies behind them
     for (s32 n = 0; n < placement_count(); ++n) { const u32 bytes = record_size(record); copy_bytes += bytes * 2; record += bytes; }
     record = first_record(); for (s32 n = 0; n < placement_count(); ++n) { const u32 row = row_of(n); w32(row, record); clear_row(row); record += record_size(record); }
@@ -436,7 +437,7 @@ void init_level(u32 file) {
       } }
     const s32 now = byte(GameMode);
     if (now == 4 || now == 5 || now == 8 || now == 13 || now == 14) {           // the levels that can start again without loading
-        const u32 copy = guest(item_heap_alloc, copy_bytes, 0, 2); w32(StartCopy, copy); guest(copy_memory, copy, first_record(), copy_bytes); w32(StartCopyBytes, copy_bytes);
+        const u32 copy = to::item_heap_alloc(copy_bytes, 0, 2); w32(StartCopy, copy); to::copy_memory(copy, first_record(), copy_bytes); w32(StartCopyBytes, copy_bytes);
     }
     for (u32 i = 1; i < KIND95_COUNT; ++i) if (half(Kind95 + i * 2) == -1) w16(Kind95 + i * 2, r16(Kind95));
 }
@@ -502,13 +503,13 @@ constexpr u32 Standing = 0x4000002, Riding = 0x400004e, InScene = 0x4000013, Dyi
 void leave_slide(u32 e) {
     u32 player = r32(Player); const u32 script = r32(player + SCRIPT); if (r32(script + NOW) != Riding) return;
     const u32 body = r32(player + BODY); w8(CameraMode, 0); set_bits(player + FLAGS, Moves | Falls); set_half_bits(player + LISTED, bit(Riders)); relink(player);
-    w8(body + STEP, 0); w32(script + WANTED, Standing); guest(set_animation_script, r32(Player), 1, 1, 16);
+    w8(body + STEP, 0); w32(script + WANTED, Standing); to::set_animation_script(r32(Player), 1, 1, 16);
     player = r32(Player); clear_bits(player + FLAGS, 0x100000); w32(r32(e + CONTROL) + 0x74, InScene);       // a trigger has no control block: this lands in the console's low memory, where nothing reads it
 }
 void enter_slide(u32 e, u32 own, u32 place) {
     const u32 player = r32(Player), body = r32(player + BODY); if (r8(body + STEP) == OnSlide) return;
     const u32 script = r32(player + SCRIPT), route = r32(e + ROUTE); clear_bits(player + FLAGS, Moves | Falls); clear_half_bits(player + LISTED, bit(Riders)); relink(player);
-    w8(body + STEP, OnSlide); w32(script + WANTED, Riding); guest(set_animation_script, r32(Player), 1, 0, 4);
+    w8(body + STEP, OnSlide); w32(script + WANTED, Riding); to::set_animation_script(r32(Player), 1, 0, 4);
     const u32 slide = create(load_vector(place), Object, 19, 0, -1), its_route = r32(slide + ROUTE); w16(r32(slide + BODY) + DAMAGE, half(own + VALUE_B) != 1);
     if (!its_route || !route) return;                   // the original stops here for ever
     move(its_route, route, ROUTE_BYTES); set_bits(r32(Player) + FLAGS, 0x180000); w8(body + 0x7b, 6); w32(r32(e + CONTROL) + 0x74, Riding);       // as above
@@ -518,8 +519,8 @@ void act(u32 e, u32 own, u32 place, u32 player, u32 other) {
     case 1: case 7: enter_slide(e, own, place); break;
     case 2: leave_slide(e); break;
     case 3: {
-        const u32 file = guest(find_file, r32(LevelFiles + u32(byte(GameMode)) * 16));
-        if (const u32 texture = guest(find_texture, file, 0x5000000u + u32(half(own + VALUE_C)))) w8(texture + 0x12, 0);
+        const u32 file = to::find_file(r32(LevelFiles + u32(byte(GameMode)) * 16));
+        if (const u32 texture = to::find_texture(file, 0x5000000u + u32(half(own + VALUE_C)))) w8(texture + 0x12, 0);
         break;
     }
     case 5: {                                           // whoever set it off dies
@@ -544,8 +545,8 @@ void update_trigger(u32 e) {
         if (half(own + VALUE_A)) { set_bits(own + STATE, SwitchOff); apply_state(e); } else set_bits(e + FLAGS, Finished);
         return;
     case 2: if (!half(own + WHAT)) { fire_links(e); set_bits(e + FLAGS, Finished); } return;        // a counter that starts at zero
-    case 3: case 4: guest(camera_trigger_update, e); return;
-    case 6: guest(trigger_set_light_effect, place, own, e); return;
+    case 3: case 4: to::camera_trigger_update(e); return;
+    case 6: to::trigger_set_light_effect(place, own, e); return;
     default: return;
     }
     if (Europe && option(own, Cancelled)) { set_bits(e + FLAGS, Finished); return; }
@@ -578,14 +579,14 @@ void apply_motion(u32 e) {
     if (!has(e + FLAGS2, KeepsSection)) w16(body + SECTION, section_at(body, half(body + CENTRE)));
 }
 void update(u32 e) {
-    const u32 body = r32(e + BODY); if (has(e + FLAGS, NeedsFloor)) guest(init_actor_floor, e);
+    const u32 body = r32(e + BODY); if (has(e + FLAGS, NeedsFloor)) to::init_actor_floor(e);
     const u32 flags = r32(e + FLAGS); w32(e + FLAGS, flags & ~WasHurt);
     if (flags & (JustMade | Works)) {
         if (const u32 update_class = r32(Updates + r8(e + CLASS) * 4)) guest(update_class, e);
         if (has(e + FLAGS, HasHandler)) { const u32 c = r8(e + CLASS); if (c == Monster || c == Object || c == Player_) guest(r32(e + HANDLER), e, body, r32(e + MIND)); else guest(r32(e + HANDLER), e); }
     }
     const u32 after = r32(e + FLAGS); w32(e + FLAGS, after & ~JustMade);
-    if (after & Works) { apply_motion(e); if (r16(e + PARTS) & HasColours) guest(colour_cycle_update, e); }
+    if (after & Works) { apply_motion(e); if (r16(e + PARTS) & HasColours) to::colour_cycle_update(e); }
 }
 void update_and_check(u32 e) { update(e); check(e); }
 void update_active() { each(Active, [](u32 e) { if (!(r16(e + LISTED) & (bit(Platforms) | bit(Extras))) && !has(e + FLAGS, Finished)) update_and_check(e); }); }
@@ -594,12 +595,12 @@ void update_extras() {                                  // missiles, effects and
     each(Extras, [](u32 e) {
         const u32 script = r32(e + SCRIPT); if (!script) { update_and_check(e); return; }
         if (has(e + FLAGS, Finished)) return;
-        update_and_check(e); guest(update_script_bones, e); if (!has(e + FLAGS, HasSounds)) return;
+        update_and_check(e); to::update_script_bones(e); if (!has(e + FLAGS, HasSounds)) return;
         const u32 body = r32(e + BODY), mind = r32(e + MIND);
-        auto hum = [=](u32 sound) { if (!(guest(sfx_is_playing_on_entity, e, sound) & 0xff)) call5(sfx_play_on_entity, sound, e, 120, 0x1800, 0x4000); };
-        switch (guest(script_id_at, r32(body + FILE_), r32(script + NOW))) {
-        case 0x4008015: guest(spark_between_points, e, body, mind); break;
-        case 0x4008076: guest(timed_shooter_pattern, e, body, mind); break;
+        auto hum = [=](u32 sound) { if (!(to::sfx_is_playing_on_entity(e, sound) & 0xff)) call5(sfx_play_on_entity, sound, e, 120, 0x1800, 0x4000); };
+        switch (to::script_id_at(r32(body + FILE_), r32(script + NOW))) {
+        case 0x4008015: to::spark_between_points(e); break;
+        case 0x4008076: to::timed_shooter_pattern(e, body); break;
         case 0x4008078: hum(0x6bd); break;
         case 0x400808d: hum(0x6c6); break;
         }
@@ -611,7 +612,7 @@ void update_triggers() {
         check(e);
     });
 }
-void carry_riders() { for (u32 e = first(Riders); e; e = next(e, Riders)) if (const u32 platform = r32(r32(e + BODY) + STANDS_ON)) guest(ride_platform, e, platform); }
+void carry_riders() { for (u32 e = first(Riders); e; e = next(e, Riders)) if (const u32 platform = r32(r32(e + BODY) + STANDS_ON)) to::ride_platform(e, platform); }
 
 // ---- The arguments, as the game passes them
 template <void (*F)()> u32 plain() { F(); return 0; }
@@ -620,11 +621,7 @@ Vector place_args() { return {s32(arg(0)), s32(arg(1)), s32(arg(2))}; }
 Vector fine_args() { return {fine(s32(arg(0))), fine(s32(arg(1))), fine(s32(arg(2)))}; }
 Vector fine_vector(u32 a) { const Vector v = load_vector(a); return {fine(v.x), fine(v.y), fine(v.z)}; }
 u32 kept(u32 found, u32 to) { if (found) w32(to, found); return found != 0; }
-u32 h_setup() { Vector place{}; if (arg(2)) place = load_vector(arg(2)); return u32(setup(arg(0), arg(1), arg(2) ? &place : nullptr, arg(3) != 0, s32(stacked(4)))); }
 u32 h_create() { return create(place_args(), arg(3) & 0xff, stacked(4) & 0xff, stacked(5), s32(stacked(6))); }
-u32 h_spawn_like() { const u32 body = arg(0); return lit_like(create(load_vector(body), arg(1) & 0xff, arg(2) & 0xff, 0, -1), body); }
-u32 h_spawn_above() { const u32 body = arg(0); Vector v = load_vector(body); v.z = s32(plus(u32(v.z), u32(fine(s32(arg(1)))))); return create(v, arg(2) & 0xff, arg(3) & 0xff, 0, half(body + SECTION)); }
-u32 h_owned_like() { const u32 body = arg(0); return lit_like(create_owned(load_vector(body), arg(1) & 0xff, arg(2) & 0xff, arg(3)), body); }
 }
 
 void relink(u32 e) {                                    // makes the lists it is in agree with LISTED
@@ -638,7 +635,7 @@ void relink(u32 e) {                                    // makes the lists it is
 }
 u32 create(Vector place, u32 which_class, u32 kind, u32 placement, s32 section) {
     if (byte(NoMonsters) == 2 && which_class == Monster) return 0;
-    if (which_class == Player_) { kind = guest(select_hero_model) & 0xff; if (r32(Player)) return 0; }          // a second player: the original stops here for ever
+    if (which_class == Player_) { kind = to::select_hero_model() & 0xff; if (r32(Player)) return 0; }          // a second player: the original stops here for ever
     const u32 e = alloc(); if (!e) return 0;
     w16(e + LISTED, bit(Everything)); w8(e + CLASS, which_class); w8(e + KIND, kind);
     if (which_class == Trigger) {
@@ -653,9 +650,9 @@ u32 create(Vector place, u32 which_class, u32 kind, u32 placement, s32 section) 
     }
     if (const u32 spot = r32(e + SPOT)) store_vector(spot, place);
     init_brain(e, placement);
-    if (r16(e + PARTS) & HasColours) { guest(colour_cycle_start, e, 0, 0); set_bits(e + FLAGS2, ColoursChange); }
+    if (r16(e + PARTS) & HasColours) { to::colour_cycle_start(e, 0, 0); set_bits(e + FLAGS2, ColoursChange); }
     if (r8(e + CLASS) == Camera_) w32(Camera, e);
-    if (r8(e + CLASS) == Player_) guest(hero_init, e);
+    if (r8(e + CLASS) == Player_) to::hero_init(e);
     default_lists(e); relink(e); w32(LastMade, e);
     return e;
 }
@@ -690,39 +687,39 @@ void write_back(u32 record, u32 from, u32 row) {        // only numbers the reco
 void add_entities() {
     using namespace entities;
     auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { add("entities", name, at(usa, eu), fn); };
-    on("entity_setup_from_definition", 0x80028cf8, 0x80028e1c, h_setup);
+    on("entity_setup_from_definition", 0x80028cf8, 0x80028e1c, by_table<to::entity_setup_from_definition>);
     on("destroy_entities_using_pack", 0x80029128, 0x8002924c, plain<remove_users_of_pack>);
-    on("placement_get_class", 0x8002b788, 0x8002b97c, [] { return class_of(arg(0)); });
-    on("placement_get_type", 0x8002b7d0, 0x8002b9c4, [] { return kind_of(arg(0)); });
+    on("placement_get_class", 0x8002b788, 0x8002b97c, by_table<to::placement_get_class>);
+    on("placement_get_type", 0x8002b7d0, 0x8002b9c4, by_table<to::placement_get_type>);
     on("placement_set_spawn_range", 0x8002b818, 0x8002ba0c, [] { set_spawn_range(arg(0), arg(1), s32(arg(2)), s32(arg(3))); return 0u; });
     on("level_entities_reset", 0x8002b938, 0x8002bb2c, plain<reset_level>);
     on("level_entities_init", 0x8002bf94, 0x8002c188, plain<init_level>);
     on("placement_record_size", 0x8002c5d4, 0x8002c7c8, [] { return record_size(arg(0)); });
-    on("placement_unpack", 0x8002c6c0, 0x8002c8b4, [] { unpack(arg(0), arg(1), arg(3)); return 0u; });
-    on("placement_write_back", 0x8002c940, 0x8002cb34, [] { write_back(arg(0), arg(1), arg(2)); return 0u; });
-    on("entities_spawn_near", 0x8002cc54, 0x8002ce48, [] { spawn_near(arg(0), arg(1), arg(2), s32(arg(3))); return 0u; });
+    on("placement_unpack", 0x8002c6c0, 0x8002c8b4, by_table<to::placement_unpack>);
+    on("placement_write_back", 0x8002c940, 0x8002cb34, by_table<to::placement_write_back>);
+    on("entities_spawn_near", 0x8002cc54, 0x8002ce48, by_table<to::entities_spawn_near>);
     on("placement_spawn", 0x8002cf38, 0x8002d12c, [] { return spawn(arg(0), arg(1), arg(2), arg(3)); });
-    on("placement_respawn", 0x8002d360, 0x8002d554, [] { return respawn(s32(arg(0))); });
-    on("placement_get_entity", 0x8002d414, 0x8002d608, [] { return entity_of(s32(arg(0))); });
+    on("placement_respawn", 0x8002d360, 0x8002d554, by_table<to::placement_respawn>);
+    on("placement_get_entity", 0x8002d414, 0x8002d608, by_table<to::placement_get_entity>);
     on("entity_apply_state_flags", 0x8002d4b0, 0x8002d6a4, plain<apply_state>);
     on("entity_delayed_state", 0x8002d66c, 0x8002d860, plain<count_down_state>);
-    on("entity_send_signal", 0x8002d6b4, 0x8002d8a8, [] { return send(s16(arg(0)), arg(1)); });
+    on("entity_send_signal", 0x8002d6b4, 0x8002d8a8, by_table<to::entity_send_signal>);
     on("entity_fire_links", 0x8002d814, 0x8002da08, plain<fire_links>);
     on("entity_fire_one_link", 0x8002d8b0, 0x8002daa4, [] { return fire_one_link(arg(0), s32(arg(1))); });
     on("entity_on_removed", 0x8002d940, 0x8002db34, plain<removed>);
     on("entity_owner_removed", 0x8002da0c, 0x8002dc00, [] { owner_removed(arg(0), arg(1)); return 0u; });
     on("clear_references_to_entity", 0x8002dab4, 0x8002dca8, plain<clear_references>);
     on("trigger_update", 0x8002db70, 0x8002dd64, plain<update_trigger>);
-    on("trigger_find_object", 0x8002e37c, 0x8002e590, [] { return kept(find_object(load_vector(arg(0)), s32(arg(1)), arg(3)), arg(2)); });
+    on("trigger_find_object", 0x8002e37c, 0x8002e590, by_table<to::trigger_find_object>);
     on("trigger_find_character", 0x8002e4c4, 0x8002e6d8, [] { return kept(find_character(load_vector(arg(0)), s32(arg(1))), arg(2)); });
     on("trigger_camera_near", 0x8002e5c4, 0x8002e7d8, [] { const bool is = camera_near(load_vector(arg(0)), s32(arg(1))); if (is) w32(arg(2), r32(Player)); return u32(is); });
     on("trigger_player_near", 0x8002e6a4, 0x8002e8b8, [] { const bool is = player_near(load_vector(arg(0)), s32(arg(1)), s32(arg(2))); if (is) w32(arg(3), r32(Player)); return u32(is); });
     on("player_action_matches", 0x8002e7b8, 0x8002e9cc, [] { return u32(player_does(arg(0), s32(arg(1)))); });
     on("static_entities_despawn_check", 0x8002e89c, 0x8002eab0, plain<check_suspended>);
     on("entity_despawn_check", 0x8002e97c, 0x8002eb90, plain<check>);
-    on("entity_despawn_store", 0x8002ea80, 0x8002ec94, [] { despawn(arg(0), arg(1), arg(2)); return 0u; });
+    on("entity_despawn_store", 0x8002ea80, 0x8002ec94, by_table<to::entity_despawn_store>);
     on("entity_despawn_if_far", 0x8002eba8, 0x8002edbc, plain<despawn_if_far>);
-    on("entities_spawn_near_now", 0x8002f15c, 0x8002f370, [] { spawn_near(true, false, false, 0); return 0u; });
+    on("entities_spawn_near_now", 0x8002f15c, 0x8002f370, by_table<to::entities_spawn_near_now>);
     on("entities_store_all", 0x8002f188, 0x8002f39c, plain<store_all>);
     on("entity_lists_clear", 0x8003e220, 0x8003e468, plain<clear_lists>);
     on("entity_lists_relink", 0x8003e240, 0x8003e488, plain<relink>);
@@ -736,23 +733,70 @@ void add_entities() {
     on("carry_riders", 0x8003ec98, 0x8003ee58, plain<carry_riders>);
     on("entity_apply_motion", 0x8003ecf4, 0x8003eeb4, plain<apply_motion>);
     on("delete_finished_entities", 0x8003ef3c, 0x8003f0fc, plain<remove_finished>);
-    on("spawn_entity_units", 0x8003fad8, 0x8003fc98, [] { return create(fine_args(), arg(3) & 0xff, stacked(4) & 0xff, 0, -1); });
-    on("spawn_entity_wrap", 0x8003fb18, 0x8003fcd8, [] { return create(place_args(), arg(3) & 0xff, stacked(4) & 0xff, 0, -1); });
-    on("spawn_entity_like", 0x8003fb4c, 0x8003fd0c, h_spawn_like);
-    on("spawn_entity_above", 0x8003fbb8, 0x8003fd78, h_spawn_above);
-    on("spawn_entity_wrap2", 0x8003fc08, 0x8003fdc8, [] { return create(place_args(), arg(3) & 0xff, stacked(4) & 0xff, 0, s32(stacked(5))); });
-    on("spawn_owned_units", 0x8003fc3c, 0x8003fdfc, [] { return create_owned(fine_args(), arg(3) & 0xff, stacked(4) & 0xff, stacked(5)); });
-    on("spawn_owned_like", 0x8003fc78, 0x8003fe38, h_owned_like);
-    on("spawn_owned_at_joint", 0x8003fcdc, 0x8003fe9c, [] { return create_owned(fine_vector(arg(0)), arg(1) & 0xff, arg(2) & 0xff, arg(3)); });
-    on("spawn_owned_entity", 0x8003fd20, 0x8003fee0, [] { return create_owned(place_args(), arg(3) & 0xff, stacked(4) & 0xff, stacked(5)); });
+    on("spawn_entity_units", 0x8003fad8, 0x8003fc98, by_table<to::spawn_entity_units>);
+    on("spawn_entity_wrap", 0x8003fb18, 0x8003fcd8, by_table<to::spawn_entity_wrap>);
+    on("spawn_entity_like", 0x8003fb4c, 0x8003fd0c, by_table<to::spawn_entity_like>);
+    on("spawn_entity_above", 0x8003fbb8, 0x8003fd78, by_table<to::spawn_entity_above>);
+    on("spawn_entity_wrap2", 0x8003fc08, 0x8003fdc8, by_table<to::spawn_entity_wrap2>);
+    on("spawn_owned_units", 0x8003fc3c, 0x8003fdfc, by_table<to::spawn_owned_units>);
+    on("spawn_owned_like", 0x8003fc78, 0x8003fe38, by_table<to::spawn_owned_like>);
+    on("spawn_owned_at_joint", 0x8003fcdc, 0x8003fe9c, by_table<to::spawn_owned_at_joint>);
+    on("spawn_owned_entity", 0x8003fd20, 0x8003fee0, by_table<to::spawn_owned_entity>);
     on("create_entity", 0x8003fd94, 0x8003ff54, h_create);
     on("entity_default_lists", 0x8003fffc, 0x800401bc, plain<default_lists>);
     on("entity_init_brain", 0x80040040, 0x80040200, [] { init_brain(arg(0), arg(1)); return 0u; });
-    on("entities_drop_draw_data", 0x80040208, 0x800403c8, [] { guest(objects_free_models, 0); return 0u; });
+    on("entities_drop_draw_data", 0x80040208, 0x800403c8, by_table<to::entities_drop_draw_data>);
     on("entity_alloc", 0x80040228, 0x800403e8, [] { return alloc(); });
     on("entity_free_parts", 0x800402a8, 0x80040468, plain<free_parts>);
     on("entity_delete", 0x80040318, 0x800404d8, plain<remove>);
-    on("entity_alloc_parts", 0x80040388, 0x80040548, [] { return u32(alloc_parts(arg(0))); });
+    on("entity_alloc_parts", 0x80040388, 0x80040548, by_table<to::entity_alloc_parts>);
     on("delete_owned_entities", 0x80040470, 0x80040630, plain<remove_owned>);
 }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace entities;
+void entity_lists_relink(u32 a0) { relink(a0); }
+u32 spawn_entity_units(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { return create(Vector{fine(s32(a0)), fine(s32(a1)), fine(s32(a2))}, a3 & 0xff, a4 & 0xff, 0, -1); }
+u32 spawn_owned_units(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5) { return create_owned(Vector{fine(s32(a0)), fine(s32(a1)), fine(s32(a2))}, a3 & 0xff, a4 & 0xff, a5); }
+u32 entities_spawn_near_now() { spawn_near(true, false, false, 0); return 0u; }
+u32 spawn_owned_entity(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5) { return create_owned(Vector{s32(a0), s32(a1), s32(a2)}, a3 & 0xff, a4 & 0xff, a5); }
+u32 spawn_owned_at_joint(u32 a0, u32 a1, u32 a2, u32 a3) { return create_owned(fine_vector(a0), a1 & 0xff, a2 & 0xff, a3); }
+void entity_fire_links(u32 a0) { fire_links(a0); }
+u32 spawn_entity_like(u32 a0, u32 a1, u32 a2) { const u32 body = a0; return lit_like(create(load_vector(body), a1 & 0xff, a2 & 0xff, 0, -1), body); }
+u32 placement_get_entity(u32 a0) { return entity_of(s32(a0)); }
+void entity_delete(u32 a0) { remove(a0); }
+void static_entities_despawn_check() { check_suspended(); }
+void entity_apply_state_flags(u32 a0) { apply_state(a0); }
+u32 spawn_entity_wrap(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { return create(Vector{s32(a0), s32(a1), s32(a2)}, a3 & 0xff, a4 & 0xff, 0, -1); }
+u32 entity_despawn_store(u32 a0, u32 a1, u32 a2) { despawn(a0, a1, a2); return 0u; }
+u32 entity_alloc_parts(u32 a0) { return u32(alloc_parts(a0)); }
+u32 trigger_find_object(u32 a0, u32 a1, u32 a2, u32 a3) { return kept(find_object(load_vector(a0), s32(a1), a3), a2); }
+u32 spawn_owned_like(u32 a0, u32 a1, u32 a2, u32 a3) { const u32 body = a0; return lit_like(create_owned(load_vector(body), a1 & 0xff, a2 & 0xff, a3), body); }
+void destroy_entities_using_pack(u32 a0) { remove_users_of_pack(a0); }
+u32 entity_setup_from_definition(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { Vector place{}; if (a2) place = load_vector(a2); return u32(setup(a0, a1, a2 ? &place : nullptr, a3 != 0, s32(a4))); }
+void delete_owned_entities(u32 a0) { remove_owned(a0); }
+void entity_default_lists(u32 a0) { default_lists(a0); }
+void entity_update(u32 a0) { update(a0); }
+u32 entity_send_signal(u32 a0, u32 a1) { return send(s16(a0), a1); }
+u32 placement_respawn(u32 a0) { return respawn(s32(a0)); }
+u32 spawn_entity_wrap2(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4, u32 a5) { return create(Vector{s32(a0), s32(a1), s32(a2)}, a3 & 0xff, a4 & 0xff, 0, s32(a5)); }
+u32 spawn_entity_above(u32 a0, u32 a1, u32 a2, u32 a3) { const u32 body = a0; Vector v = load_vector(body); v.z = s32(plus(u32(v.z), u32(fine(s32(a1))))); return create(v, a2 & 0xff, a3 & 0xff, 0, half(body + SECTION)); }
+u32 placement_unpack(u32 a0, u32 a1, u32 a2, u32 a3) { unpack(a0, a1, a3); return 0u; }
+u32 placement_get_class(u32 a0) { return class_of(a0); }
+u32 placement_get_type(u32 a0) { return kind_of(a0); }
+u32 placement_write_back(u32 a0, u32 a1, u32 a2) { write_back(a0, a1, a2); return 0u; }
+u32 entities_spawn_near(u32 a0, u32 a1, u32 a2, u32 a3) { spawn_near(a0, a1, a2, s32(a3)); return 0u; }
+void level_entities_reset() { reset_level(); }
+void entities_store_all() { store_all(); }
+void delete_finished_entities() { remove_finished(); }
+void update_platforms_first() { update_platforms(); }
+void carry_riders() { entities::carry_riders(); }
+void update_active_entities() { update_active(); }
+void update_misc_entities() { update_extras(); }
+void update_triggers() { entities::update_triggers(); }
+u32 entities_drop_draw_data() { to::objects_free_models(0); return 0u; }
+void level_entities_init(u32 a0) { init_level(a0); }
+void entity_lists_clear() { clear_lists(); }
 }

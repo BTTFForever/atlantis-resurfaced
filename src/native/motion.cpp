@@ -3,6 +3,7 @@
 //   ATLANTIS_FRAME_RATE=60     instead of the "frame_rate" line in settings.ini: original, screen, or pictures a second
 //   ATLANTIS_MOTION_LOG=FILE   tests: a line for each picture: time, refreshes, steps, how far the camera and the objects moved, cuts, things whose turning started again (last)
 #include "camera.h"
+#include "calls.h"
 #include "motion.h"
 #include "menu.h"
 #include <algorithm>
@@ -63,18 +64,6 @@ bool stays_near(const Camera& a, const Camera& b, const Known& k, Known& next) {
     if (a.t[2] < 1 || b.t[2] < 1) return true;
     next.dx = b.t[0] * b.h / b.t[2] + b.ox - a.t[0] * a.h / a.t[2] - a.ox; next.dy = b.t[1] * b.h / b.t[2] + b.oy - a.t[1] * a.h / a.t[2] - a.oy; next.twice = true;
     return std::hypot(next.dx, next.dy) <= (gliding ? 200 : !k.twice ? 48 : next.dx * k.dx + next.dy * k.dy > 0 ? 3 * std::hypot(k.dx, k.dy) + 40 : 40);
-}
-u32 view() {
-    camera::build_view(); const u32 v = 0; if (!motion_wanted() && !file) return v;
-    was = now; now.picture = picture; rough = from_game(Rotation); mend = mending(rough, camera::exact.view); mend_sky = mending(from_game(SkyRotation), camera::exact.sky); now.turned = times(mend, rough);
-    for (int i = 0; i < 3; ++i) now.at[i] = s32(r32(CameraFine + i * 4)) / 1024.0;
-    now.back = inverse(now.turned); over = times(was.turned, now.back); float d[3]; for (int i = 0; i < 3; ++i) d[i] = float(now.at[i] - was.at[i]); turn(was.turned, d, shift);
-    // After a cut the camera may well go on fast: then the next step is no cut again.
-    // A cut: much further, or much more turned, than the step before. A normal run stays far below: 60 units and 5 degrees; vehicles 240 and 22.
-    float dot = 0, a = 0, b = 0; for (int k = 0; k < 3; ++k) { const float p = now.turned.m[2][k], q = was.turned.m[2][k]; dot += p * q; a += p * p; b += q * q; }
-    const float far = length(d), turned = a * b > 0 ? std::acos(std::clamp(dot / std::sqrt(a * b), -1.0f, 1.0f)) * 57.29578f : 180; const u32 step = r32(Steps);
-    cut = picture - was.picture > 2 || step - steps > 6 || far > 3 * way + 150 || turned > 3 * angle + 8; way = cut ? std::min(far, 100.0f) : far; angle = cut ? std::min(turned, 8.0f) : turned; steps = step;
-    world = seen = true; if (file) std::fprintf(file, "%s", cut ? "cut " : ""); return v;
 }
 template <u32 Bit> u32 jump() { jumps |= Bit; return wrapped(); }
 u32 shadow() { const u32 o = motion_object(arg(0) | 1); const u32 v = wrapped(); motion_object(o); return v; }
@@ -239,12 +228,28 @@ void motion_shown() {
 }
 void add_motion() {
     if (const char* e = std::getenv("ATLANTIS_MOTION_LOG")) file = std::fopen(e, "w");
-    add("motion", "build_view_matrices", at(0x80041278, 0x80041438), view);
+    add("motion", "build_view_matrices", at(0x80041278, 0x80041438), by_table<to::build_view_matrices>);
     add("motion", "draw_actor_shadow", at(0x8005ed24, 0x8005efd4), shadow);
     add("motion", "run_mesh_animators", at(0x80048a78, 0x80048c38), animate);
     if (file) {
         add("motion", "camera_jump_to", at(0x8002b554, 0x8002b748), jump<1>); add("motion", "camera_snap_current", at(0x800530e0, 0x800532d8), jump<2>);
         add("motion", "camera_set_mode", at(0x80055ad0, 0x80055cc8), jump<4>); add("motion", "cutscene_camera_end", at(0x80055e34, 0x8005602c), jump<8>);
     }
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 build_view_matrices() {
+    camera::build_view(); const u32 v = 0; if (!motion_wanted() && !file) return v;
+    was = now; now.picture = picture; rough = from_game(Rotation); mend = mending(rough, camera::exact.view); mend_sky = mending(from_game(SkyRotation), camera::exact.sky); now.turned = times(mend, rough);
+    for (int i = 0; i < 3; ++i) now.at[i] = s32(r32(CameraFine + i * 4)) / 1024.0;
+    now.back = inverse(now.turned); over = times(was.turned, now.back); float d[3]; for (int i = 0; i < 3; ++i) d[i] = float(now.at[i] - was.at[i]); turn(was.turned, d, shift);
+    // After a cut the camera may well go on fast: then the next step is no cut again.
+    // A cut: much further, or much more turned, than the step before. A normal run stays far below: 60 units and 5 degrees; vehicles 240 and 22.
+    float dot = 0, a = 0, b = 0; for (int k = 0; k < 3; ++k) { const float p = now.turned.m[2][k], q = was.turned.m[2][k]; dot += p * q; a += p * p; b += q * q; }
+    const float far = length(d), turned = a * b > 0 ? std::acos(std::clamp(dot / std::sqrt(a * b), -1.0f, 1.0f)) * 57.29578f : 180; const u32 step = r32(Steps);
+    cut = picture - was.picture > 2 || step - steps > 6 || far > 3 * way + 150 || turned > 3 * angle + 8; way = cut ? std::min(far, 100.0f) : far; angle = cut ? std::min(turned, 8.0f) : turned; steps = step;
+    world = seen = true; if (file) std::fprintf(file, "%s", cut ? "cut " : ""); return v;
 }
 }

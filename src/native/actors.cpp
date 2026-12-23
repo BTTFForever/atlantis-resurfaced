@@ -1,6 +1,7 @@
 // Drawing of characters and objects, and light. See actors.h.
 //   draw_all -> draw_entity (in view?) -> draw_bones, or draw_mesh for a thing without bones -> the strips (models.cpp)
 #include "actors.h"
+#include "calls.h"
 #include "animation.h"
 #include "collision.h"
 #include "motion.h"
@@ -28,9 +29,8 @@ constexpr u32 FadeColours = at(0x80095fa0, 0x8009630c), WholeScreen = at(0x80095
 
 // Code of other parts. The first six are called by address even where they are in this file: a wide-screen, distance or motion version may stand in front.
 constexpr u32 entity_draw = at(0x8004bfbc, 0x8004c17c), bones_draw = at(0x8004b6e8, 0x8004b8a8), distance_widen = at(0x8004a384, 0x8004a544), zone_of = at(0x80049878, 0x80049a38), draw_strips = at(0x8004b0b4, 0x8004b274), draw_shared_strips = at(0x8004b304, 0x8004b4c4),
-              draw_facing = at(0x8004e914, 0x8004ead4), draw_level_mesh = at(0x80045c64, 0x80045e24), resolve_section = at(0x80049790, 0x80049950), texture_index = at(0x800444d8, 0x80044698), skin_record = at(0x80044b34, 0x80044cf4),
-              animation_index = at(0x800445c0, 0x80044780), find_animation = at(0x80044a00, 0x80044bc0), frame_of = at(0x80044af4, 0x80044cb4), apply_frame = at(0x8004d4b4, 0x8004d674), allocate = at(0x80069aac, 0x80069da8), free_later = at(0x8006a1a0, 0x8006a49c),
-              item_alloc = at(0x8003f500, 0x8003f6c0), item_free = at(0x8003f55c, 0x8003f71c), draw_sync = at(0x8006be28, 0x8006c124), for_blocks = at(0x80069dc8, 0x8006a0c4), file_block_freed = at(0x80042d48, 0x80042f08), bone_lamps = at(0x8004e7b0, 0x8004e970);
+              draw_level_mesh = at(0x80045c64, 0x80045e24), resolve_section = at(0x80049790, 0x80049950), texture_index = at(0x800444d8, 0x80044698), skin_record = at(0x80044b34, 0x80044cf4),
+              file_block_freed = at(0x80042d48, 0x80042f08), bone_lamps = at(0x8004e7b0, 0x8004e970);
 
 s32 word(u32 a) { return s32(r32(a)); }
 s8 signed8(u32 a) { return s8(r8(a)); }
@@ -223,7 +223,7 @@ struct Groups {                                         // triangles that share 
     u32 a; u32 list(u32 i) const { return linked(a + 4 + i * 8); } u32 count(u32 i) const { return r16(a + 8 + i * 8); }
     s32 find(u32 texture) const { for (u32 i = 0; i < r32(a); ++i) if (r16(a + 10 + i * 8) == texture) return s32(i); return -1; }
 };
-u32 picture_of(u32 file, const Textures& t, u32 texture) { return t.now(guest(texture_index, file, texture | 0x5000000) + 1); }
+u32 picture_of(u32 file, const Textures& t, u32 texture) { return t.now(to::texture_index(file, texture | 0x5000000) + 1); }
 void put_other_textures(u32 mesh, u32 triangles) {      // the ones this body wears
     const u32 wish = r32(NOW_TEXTURES); if (!wish) return;
     const Groups g{linked(mesh + TEXTURE_GROUPS)}; const Textures t(r32(NOW_DATA)); if (!r16(wish)) return;
@@ -267,7 +267,7 @@ u32 picture_now(u32 mesh, s32 from) {                   // of a mesh that is a f
 }
 u32 room_for_triangles(u32 model, u32 keep) {
     const u32 mesh = r32(model + MODEL_MESH); if (!mesh) return 0;
-    const u32 count = r16(mesh + TRIANGLES), ready = guest(allocate, keep, count * 2 * Triangle::BYTES + READY_BYTES, 1, 1); if (!ready) { w8(NoMemory, 1); return 0; }
+    const u32 count = r16(mesh + TRIANGLES), ready = to::allocate_memory(keep, count * 2 * Triangle::BYTES + READY_BYTES, 1, 1); if (!ready) { w8(NoMemory, 1); return 0; }
     w16(ready, 4); w16(ready + READY_COUNT, count); w32(ready + READY_TINT, 0xffffffff); w32(ready + READY_TINT + 4, 0xffffffff); return ready;
 }
 
@@ -399,8 +399,8 @@ void draw_all() {
 template <class Free> void each_bone_triangles(u32 bones, Free free) { for (u32 i = 0; i < r16(bones); ++i) if (const u32 t = r32(bones + BONES + i * BONE_BYTES + BONE_TRIANGLES)) free(t); }
 void let_go(u32 entity, void (*of_bones)(u32)) {
     const u32 body = r32(entity + BODY); if (!body) return;
-    if (const u32 t = r32(body + SKELETON)) { if (r32(entity + SCRIPT)) of_bones(body); else guest(free_later, t); }
-    if (const u32 t = r32(body + SHADOW)) guest(free_later, t);
+    if (const u32 t = r32(body + SKELETON)) { if (r32(entity + SCRIPT)) of_bones(body); else to::free_memory_later(t); }
+    if (const u32 t = r32(body + SHADOW)) to::free_memory_later(t);
 }
 void rest_pose(u32 bones, u32 from) {                   // from the model file: 12 bytes a bone
     const u32 count = r16(bones); u32 b = bones + BONES;
@@ -410,7 +410,7 @@ void rest_pose(u32 bones, u32 from) {                   // from the model file: 
 }
 u32 blank_skeleton(u32 body, s32 bones, s32 more, u32 bytes, u32 script) {  // returns the extra bytes behind it
     const s32 all = bones + more; if (!all) return 0;
-    const u32 s = guest(item_alloc, u32(all) * BONE_BYTES + bytes + BONES, 0, 1); w32(body + SKELETON, s); if (!s) return 0;
+    const u32 s = to::item_heap_alloc(u32(all) * BONE_BYTES + bytes + BONES, 0, 1); w32(body + SKELETON, s); if (!s) return 0;
     w16(s, u32(bones)); w32(s + 4, script);
     for (s32 i = 0; i < all; ++i) { const u32 b = s + BONES + u32(i) * BONE_BYTES; for (u32 k = 0; k < 6; k += 2) w16(b + TURNED + k, 0); w16(b + BONE_FLAGS, anim::NoModel); w16(b + BONE_MODEL, NO_MODEL); w16(b + GROWN, 0x400); w32(b + BONE_TRIANGLES, 0); w32(b + GROW_STEPS, 0xff000000); }
     w16(s + BONES + u32(bones - 1) * BONE_BYTES + BONE_FLAGS, anim::NoModel | anim::LastChild); return s + BONES + u32(all) * BONE_BYTES;
@@ -427,7 +427,7 @@ void ambient_on_bank(u32 data, u32 bank) {              // the sections of a ban
     const u32 map = linked(data + 0x34), zones = linked(map + 8);
     for (u32 i = 0; i < r16(map); ++i) {
         const u32 record = map + 0x2c + i * 0x1c; if (r8(record + 14) != bank) continue;
-        const u32 ambient = r16(zones + r16(record + 12) * 0x20 + 10), section = guest(resolve_section, data, i); if (!section) continue;
+        const u32 ambient = r16(zones + r16(record + 12) * 0x20 + 10), section = to::resolve_section(data, i); if (!section) continue;
         u32 meshes = linked(section + 0x18); for (u32 k = 0; k < r16(section + 0x2c); ++k, meshes += 4) if (r32(linked(meshes)) & HasAmbient) ambient_light(linked(meshes), ambient);
     }
 }
@@ -456,9 +456,9 @@ bool draw_mesh(u32 model, u32 keep, s32 number, s32 picture) {
     const u32 mesh = r32(model + MODEL_MESH), kind = r32(model + MODEL_KIND); if (!mesh) return true;
     if (kind & LevelMesh) { guest(draw_level_mesh, model, keep); return true; }
     if (kind & NotDrawn) return false;
-    if (kind & Facing) { w32(Next, guest(draw_facing, mesh, r32(Next))); return true; }
+    if (kind & Facing) { w32(Next, to::mesh_draw_sprites(mesh, r32(Next))); return true; }
     if (!r16(mesh + TRIANGLES)) return true;
-    u32 ready = r32(keep); if (ready && word(ready + READY_MODEL) != number) { guest(free_later, ready); ready = 0; }
+    u32 ready = r32(keep); if (ready && word(ready + READY_MODEL) != number) { to::free_memory_later(ready); ready = 0; }
     if (!ready) { ready = room_for_triangles(model, keep); if (!ready) return false; w32(ready + READY_MODEL, u32(number)); }
     const u32 half = u32(s32(signed8(Half))), tint = r32(NOW_TINT), made_for = ready + READY_TINT + half * 4, triangles = ready + READY_BYTES + (half ? r16(ready + READY_COUNT) * Triangle::BYTES : 0);
     if (r32(made_for) != tint) {
@@ -478,23 +478,23 @@ void draw_state_defaults() {
 }
 s32 draw_standalone(u32 file, u32 animation, u32 matrix, s32 frame) {
     if (!file || word(file + 4) >= 0) return -1;
-    if ((animation & 0xff000000) == 0x3000000) animation = guest(animation_index, file, animation);
-    const u32 a = guest(find_animation, file, animation, 0, 0); if (!a) return -1;
+    if ((animation & 0xff000000) == 0x3000000) animation = to::skin_anim_index(file, animation);
+    const u32 a = to::find_anim_lod(file, animation, 0, 0); if (!a) return -1;
     const coll::Frame body(0xc0); w32(body.a + FILE_, file); if (!new_skeleton(body.a, r8(a + 6))) return -1;       // a body for the time of this call
     if (frame < 0) { const u32 count = r16(a + 4), at = r32(Clock) * r16(a + 16) >> 8; frame = s32(count ? at % count : at); }
-    const u32 bones = r32(body.a + SKELETON); guest(apply_frame, body.a, bones, guest(frame_of, a, u32(frame)));
+    const u32 bones = r32(body.a + SKELETON); to::anim_apply_frame(body.a, bones, to::anim_frame(a, u32(frame)));
     for (u32 i = 0; i < 6; i += 2) w16(NOW_SCALE + i, 0x1000);
     w32(NOW_BONES, bones + BONES); move(Nodes, matrix, NODE_BYTES); guest(bones_draw, 0); free_skeleton(body.a); return frame;
 }
 
 // ---- Memory of models
 bool new_skeleton(u32 body, u32 skin) {
-    const u32 record = guest(skin_record, r32(body + FILE_), skin), count = r8(record + 4), pose = record + 8 + r32(record + 8); if (!count) return false;
-    const u32 s = guest(item_alloc, count * BONE_BYTES | BONES, 0, 1); w32(body + SKELETON, s); if (!s) return false;
+    const u32 record = to::skin_record(r32(body + FILE_), skin), count = r8(record + 4), pose = record + 8 + r32(record + 8); if (!count) return false;
+    const u32 s = to::item_heap_alloc(count * BONE_BYTES | BONES, 0, 1); w32(body + SKELETON, s); if (!s) return false;
     w16(s, count); w32(s + 4, skin); rest_pose(s, pose); return true;
 }
-void free_triangles(u32 body) { if (const u32 s = r32(body + SKELETON)) each_bone_triangles(s, [](u32 t) { guest(free_later, t); }); }
-void free_skeleton(u32 body) { if (const u32 s = r32(body + SKELETON)) { free_triangles(body); guest(item_free, s); w32(body + SKELETON, 0); } }
+void free_triangles(u32 body) { if (const u32 s = r32(body + SKELETON)) each_bone_triangles(s, [](u32 t) { to::free_memory_later(t); }); }
+void free_skeleton(u32 body) { if (const u32 s = r32(body + SKELETON)) { free_triangles(body); to::item_heap_free(s); w32(body + SKELETON, 0); } }
 void free_model(u32 entity) { let_go(entity, free_skeleton); }
 void free_model_triangles(u32 entity) { let_go(entity, free_triangles); }
 void free_models(u32 file) { for (u32 e = r32(Active); e; e = r32(e + NEXT_ANIMATED)) if (!file) free_model(e); else if (r32(r32(e + BODY) + FILE_) == file) free_model_triangles(e); }
@@ -596,19 +596,19 @@ void on(const char* name, u32 usa, u32 eu, Fn fn) { add("actors", name, at(usa, 
 }
 void add_all() {
     on("light_random_flicker", 0x8001d9f8, 0x8001dab8, [] { w16(arg(0) + 2, random(visual) & 255); return 0u; });
-    on("box_touches_lights", 0x80044d5c, 0x80044f1c, [] { return lamps_reach(arg(0), arg(1), arg(2)) ? u32(LitByLamps) : 0; });
+    on("box_touches_lights", 0x80044d5c, 0x80044f1c, by_table<to::box_touches_lights>);
     on("light_model", 0x80045974, 0x80045b34, run<light_model>);
     on("animate_vertex_colours", 0x80048bbc, 0x80048d7c, [] { paint_by_table(arg(0), arg(1), arg(2), s32(arg(3))); return 0u; });
     on("ripple_vertex_colours", 0x80048d24, 0x80048ee4, [] { paint_ripple(arg(0), arg(2), arg(1), s32(arg(3))); return 0u; });
-    on("light_section_meshes", 0x80048e74, 0x80049034, [] { return light_meshes(arg(0), arg(1), arg(2)); });
+    on("light_section_meshes", 0x80048e74, 0x80049034, by_table<to::light_section_meshes>);
     on("light_mesh_white", 0x80049138, 0x800492f8, [] { light_white(arg(0), arg(1), arg(2), arg(3) != 0); return 0u; });
     on("light_mesh_coloured", 0x800493a4, 0x80049564, [] { light_coloured(arg(0), arg(1), arg(2), arg(3) != 0); return 0u; });
     on("light_mesh_ambient", 0x800494bc, 0x8004967c, run<ambient_light>);
-    on("set_nearest_colour_effect", 0x800498bc, 0x80049a7c, [] { return nearest_effect(load_vector(arg(0)), arg(1), arg(2)); });
+    on("set_nearest_colour_effect", 0x800498bc, 0x80049a7c, by_table<to::set_nearest_colour_effect>);
     on("run_colour_effects", 0x800499a8, 0x80049b68, run<run_effects>);
     on("lights_clear", 0x80049a20, 0x80049be0, run<clear_lamps>);
     on("bank_apply_ambient", 0x80049a5c, 0x80049c1c, run<ambient_on_bank>);
-    on("light_add", 0x80049b98, 0x80049d58, [] { return u32(add_lamp(arg(0), load_vector(arg(1)), arg(2), arg(3))); });
+    on("light_add", 0x80049b98, 0x80049d58, by_table<to::light_add>);
     on("lights_expire", 0x80049d14, 0x80049ed4, run<age_lamps>);
     on("model_widen_draw_distance", 0x8004a384, 0x8004a544, run<widen_distance>);
     on("mesh_prims_make_transparent", 0x8004a4e4, 0x8004a6a4, run<make_see_through>);
@@ -621,31 +621,59 @@ void add_all() {
     on("mesh_alloc_prim_cache", 0x8004b034, 0x8004b1f4, [] { return room_for_triangles(arg(0), arg(1)); });
     on("skeleton_draw", 0x8004b6e8, 0x8004b8a8, run<draw_bones>);
     on("object_draw", 0x8004bfbc, 0x8004c17c, [] { return u32(draw_entity(arg(0), arg(1))); });
-    on("mesh_draw", 0x8004c848, 0x8004ca08, [] { return u32(draw_mesh(arg(0), arg(1), s32(arg(2)), s32(arg(3)))); });
+    on("mesh_draw", 0x8004c848, 0x8004ca08, by_table<to::mesh_draw>);
     on("objects_draw_all", 0x8004cb04, 0x8004ccc4, run<draw_all>);
     on("object_screen_y", 0x8004cd20, 0x8004cee0, [] { return u32(surface_on_screen({s32(cpu->gte_data[25]), s32(cpu->gte_data[26]), s32(cpu->gte_data[27])})); });
-    on("set_light_matrix", 0x8004cd6c, 0x8004cf2c, [] { shine_from(load_matrix(arg(0)), arg(1)); return 0u; });
+    on("set_light_matrix", 0x8004cd6c, 0x8004cf2c, by_table<to::set_light_matrix>);
     on("object_find_dynamic_lights", 0x8004ce8c, 0x8004d04c, [] { return lamps_near(arg(0), arg(1)); });
     on("mesh_flipbook_frame", 0x8004d0d4, 0x8004d294, [] { return picture_now(arg(0), s32(arg(1))); });
     on("set_light_matrix_from_current", 0x8004d11c, 0x8004d2dc, [] { shine_from(matrix_now(Turn), BoneReflection); return 0u; });
     on("object_free_model_memory", 0x8004d27c, 0x8004d43c, run<free_model>);
     on("object_free_prim_caches", 0x8004d2fc, 0x8004d4bc, run<free_model_triangles>);
-    on("all_objects_free_on_reset", 0x8004d37c, 0x8004d53c, [] { guest(draw_sync, 0); free_models(0); guest(for_blocks, 3, file_block_freed); return 0u; });
+    on("all_objects_free_on_reset", 0x8004d37c, 0x8004d53c, by_table<to::all_objects_free_on_reset>);
     on("objects_free_models", 0x8004d3b4, 0x8004d574, run<free_models>);
     on("skeleton_init_bones", 0x8004d430, 0x8004d5f0, run<rest_pose>);
-    on("skeleton_create", 0x8004e1e8, 0x8004e3a8, [] { return u32(new_skeleton(arg(0), arg(1))); });
-    on("skeleton_create_blank", 0x8004e280, 0x8004e440, [] { return blank_skeleton(arg(0), s32(arg(1)), s32(arg(2)), arg(3), on_stack(4)); });
+    on("skeleton_create", 0x8004e1e8, 0x8004e3a8, by_table<to::skeleton_create>);
+    on("skeleton_create_blank", 0x8004e280, 0x8004e440, by_table<to::skeleton_create_blank>);
     on("skeleton_free", 0x8004e360, 0x8004e520, run<free_skeleton>);
     on("skeleton_free_prim_caches", 0x8004e3f4, 0x8004e5b4, run<free_triangles>);
     on("mesh_swap_texture", 0x8004e470, 0x8004e630, [] { swap_in_mesh(arg(0), arg(1), arg(2), arg(3), on_stack(4) & 0xffff, on_stack(5) & 0xffff); return 0u; });
-    on("object_swap_texture", 0x8004e61c, 0x8004e7dc, [] { swap_texture(arg(0), arg(1), arg(2), arg(3), on_stack(4) != 0); return 0u; });
+    on("object_swap_texture", 0x8004e61c, 0x8004e7dc, by_table<to::object_swap_texture>);
     on("bone_add_lights_callback", 0x8004e7b0, 0x8004e970, [] { lamps_of_model(arg(0), arg(1)); return 0u; });
-    on("object_update_model_lights", 0x8004e8dc, 0x8004ea9c, [] { const u32 e = arg(0); w32(OneColour, arg(1)); coll::guest5(coll::for_each_bone_part, e, bone_lamps, r32(e + BODY), 0x4000, 0x80); return 0u; });
-    on("model_draw_animated_standalone", 0x8004ecf4, 0x8004eeb4, [] { return u32(draw_standalone(arg(0), arg(1), arg(2), s32(arg(3)))); });
+    on("object_update_model_lights", 0x8004e8dc, 0x8004ea9c, by_table<to::object_update_model_lights>);
+    on("model_draw_animated_standalone", 0x8004ecf4, 0x8004eeb4, by_table<to::model_draw_animated_standalone>);
     on("draw_state_defaults", 0x8004ee78, 0x8004f038, run<draw_state_defaults>);
     on("copy_actor_light", 0x8005d614, 0x8005d8c4, run<copy_light>);
-    on("update_actor_light", 0x8005d7e4, 0x8005da94, [] { update_light(arg(0), arg(1), arg(2) != 0); return 0u; });
+    on("update_actor_light", 0x8005d7e4, 0x8005da94, by_table<to::update_actor_light>);
     on("light_from_floor_colour", 0x8005d9a4, 0x8005dc54, run<light_from_floor>);
 }
 }
 namespace atl { void add_actors() { actors::add_all(); } }
+
+// For the other files: calls.h.
+namespace atl::to {
+using namespace actors;
+void skeleton_free(u32 a0) { free_skeleton(a0); }
+u32 skeleton_create(u32 a0, u32 a1) { return u32(new_skeleton(a0, a1)); }
+u32 skeleton_create_blank(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { return blank_skeleton(a0, s32(a1), s32(a2), a3, a4); }
+u32 object_swap_texture(u32 a0, u32 a1, u32 a2, u32 a3, u32 a4) { swap_texture(a0, a1, a2, a3, a4 != 0); return 0u; }
+void copy_actor_light(u32 a0, u32 a1) { copy_light(a0, a1); }
+void object_free_model_memory(u32 a0) { free_model(a0); }
+void objects_free_models(u32 a0) { free_models(a0); }
+u32 mesh_draw(u32 a0, u32 a1, u32 a2, u32 a3) { return u32(draw_mesh(a0, a1, s32(a2), s32(a3))); }
+u32 model_draw_animated_standalone(u32 a0, u32 a1, u32 a2, u32 a3) { return u32(draw_standalone(a0, a1, a2, s32(a3))); }
+void draw_state_defaults() { actors::draw_state_defaults(); }
+u32 set_light_matrix(u32 a0, u32 a1) { shine_from(load_matrix(a0), a1); return 0u; }
+u32 object_update_model_lights(u32 a0, u32 a1) { const u32 e = a0; w32(OneColour, a1); coll::guest5(coll::for_each_bone_part, e, bone_lamps, r32(e + BODY), 0x4000, 0x80); return 0u; }
+u32 light_add(u32 a0, u32 a1, u32 a2, u32 a3) { return u32(add_lamp(a0, load_vector(a1), a2, a3)); }
+u32 set_nearest_colour_effect(u32 a0, u32 a1, u32 a2) { return nearest_effect(load_vector(a0), a1, a2); }
+void light_from_floor_colour(u32 a0, u32 a1) { light_from_floor(a0, a1); }
+u32 update_actor_light(u32 a0, u32 a1, u32 a2) { update_light(a0, a1, a2 != 0); return 0u; }
+void bank_apply_ambient(u32 a0, u32 a1) { ambient_on_bank(a0, a1); }
+u32 all_objects_free_on_reset() { to::DrawSync(); free_models(0); to::for_blocks_with_tag(3, file_block_freed); return 0u; }
+void lights_clear() { clear_lamps(); }
+void run_colour_effects(u32 a0) { run_effects(a0); }
+u32 box_touches_lights(u32 a0, u32 a1, u32 a2) { return lamps_reach(a0, a1, a2) ? u32(LitByLamps) : 0; }
+u32 light_section_meshes(u32 a0, u32 a1, u32 a2) { return light_meshes(a0, a1, a2); }
+void light_model(u32 a0) { actors::light_model(a0); }
+}

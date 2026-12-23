@@ -1,6 +1,7 @@
 // Where the game's drawing meets our renderer: finished shapes go into our own depth lists (lists.h), and each finished list, texture change and
 // picture goes to the renderer as a frame record (src/render/record.h).
 #include "menu.h"
+#include "calls.h"
 #include "motion.h"
 #include "lists.h"
 #include <algorithm>
@@ -93,24 +94,9 @@ void send_packet(u32 a) {                                // one by itself
     const u32 n = r32(a) >> 24; if (!n) return;
     words = {a, n}; for (u32 i = 1; i <= n; ++i) words.push_back(r32(a + i * 4)); emit(rec::List, words.data(), words.size() * 4);
 }
-u32 draw_list() { draw_ours(arg(0)); return 0; }
 constexpr int StoreWide = 1024, StoreHigh = 512;
 u16& store(int x, int y) { return shell::pictures[(y & (StoreHigh - 1)) * StoreWide + (x & (StoreWide - 1))]; }
-u32 clear_list() {
-    const u32 table = arg(0), length = arg(1); lists::clear(table, length);
-    constexpr u32 End = at(0x8008c97c, 0x8008ccec); w32(End, at(0x0408c968, 0x0408ccd8)); if (!length) return 0;
-    w32(table, End & 0xffffff); for (u32 i = 1; i < length; ++i) w32(table + i * 4, (table + i * 4 - 4) & 0xffffff); return 0;       // each entry leads to the one before: drawn from the far end
-}
-u32 draw_sync() { return 0; }
-u32 draw_one() { send_packet(arg(0)); return 0; }
 u32 put_draw_env() { const u32 env = arg(0), v = wrapped(); send_packet(env + 0x1c); return v; }   // the one underneath fills in the packet
-u32 load_image() {
-    static std::vector<u8> b; const rec::Rect r = rect(arg(0)); if (r.w <= 0 || r.h <= 0) return 0;
-    b.resize(sizeof r + size_t(r.w) * r.h * 2); std::memcpy(b.data(), &r, sizeof r); copy_out(b.data() + sizeof r, arg(1), u32(b.size() - sizeof r));
-    emit(rec::Upload, b.data(), b.size());
-    const u8* from = b.data() + sizeof r; for (int y = 0; y < r.h; ++y) for (int x = 0; x < r.w; ++x, from += 2) std::memcpy(&store(r.x + x, r.y + y), from, 2);
-    return 0;
-}
 }
 void read_texture(int x, int y, int w, int h, u16* to) { for (int j = 0; j < h; ++j) for (int i = 0; i < w; ++i) *to++ = store(x + i, y + j); }
 void write_texture(int x, int y, int w, int h, const u16* from) {
@@ -118,15 +104,6 @@ void write_texture(int x, int y, int w, int h, const u16* from) {
     for (int j = 0; j < h; ++j) for (int i = 0; i < w; ++i) store(x + i, y + j) = *from++;
 }
 namespace {
-u32 move_image() { struct { rec::Rect r; s16 x, y; } m{rect(arg(0)), s16(arg(1)), s16(arg(2))}; emit(rec::Move, &m, sizeof m);
-    for (int y = 0; y < m.r.h; ++y) for (int x = 0; x < m.r.w; ++x) store(m.x + x, m.y + y) = store(m.r.x + x, m.r.y + y);
-    return 0;
-}
-u32 clear_image() { struct { rec::Rect r; u32 c; } m{rect(arg(0)), (arg(1) & 255) | (arg(2) & 255) << 8 | (arg(3) & 255) << 16}; emit(rec::Clear, &m, sizeof m);
-    const u16 c = u16((m.c >> 3 & 31) | (m.c >> 11 & 31) << 5 | (m.c >> 19 & 31) << 10); for (int y = 0; y < m.r.h; ++y) for (int x = 0; x < m.r.w; ++x) store(m.r.x + x, m.r.y + y) = c;
-    return 0;
-}
-u32 show() { const u32 on = arg(0); emit(rec::Show, &on, 4); return 0; }
 }
 bool sides_filled() { static int seen = -1; static bool filled = true; if (seen != settings_version) { seen = settings_version; filled = setting("menu_sides", "ATLANTIS_MENU_SIDES") != "black"; } return filled; }
 namespace {
@@ -139,7 +116,6 @@ u32 last_step = 0;
 u32 flip() {                                            // everything of the picture just made is on its way
     const u32 v = wrapped(), step = r32(at(0x800963d8, 0x8009675c)); const rec::Step_ s{smooth, step - last_step, at(30, 25)}; last_step = step; emit(rec::Step, &s, sizeof s); smooth = motion_wanted(); return v;
 }
-u32 put_display() { rec::Display_ d; copy_out(&d, arg(0), sizeof d); emit(rec::Display, &d, sizeof d); motion_shown(); ++picture; set_width(); return 0; }
 }
 
 static Was before(const rec::FaceCorner* c, u32 count, u32 kind, const Seen* was) {
@@ -175,18 +151,47 @@ int low_menu(int y) { return pin == rec::MenuLayer && y >= 200 ? pin | rec::PinB
 void pass_on(rec::Type t, const void* p, size_t n) { emit(t, p, n); }
 
 void add_draw() {
-    add("draw", "DrawOTag", at(0x8006c2bc, 0x8006c5b8), draw_list);
-    add("draw", "ClearOTagR", at(0x8006c1b4, 0x8006c4b0), clear_list);
-    add("draw", "DrawPrim", at(0x8006c260, 0x8006c55c), draw_one);
+    add("draw", "DrawOTag", at(0x8006c2bc, 0x8006c5b8), by_table<to::DrawOTag>);
+    add("draw", "ClearOTagR", at(0x8006c1b4, 0x8006c4b0), by_table<to::ClearOTagR>);
+    add("draw", "DrawPrim", at(0x8006c260, 0x8006c55c), by_table<to::DrawPrim>);
     add("draw", "PutDrawEnv", at(0x8006c32c, 0x8006c628), put_draw_env);
-    add("draw", "LoadImage", at(0x8006c03c, 0x8006c338), load_image);
-    add("draw", "MoveImage", at(0x8006c0fc, 0x8006c3f8), move_image);
-    add("draw", "ClearImage", at(0x8006bfac, 0x8006c2a8), clear_image);
-    add("draw", "DrawSync", at(0x8006be28, 0x8006c124), draw_sync);
-    add("draw", "SetDispMask", at(0x8006bd90, 0x8006c08c), show);
-    add("draw", "PutDispEnv", at(0x8006c3ec, 0x8006c6e8), put_display);
+    add("draw", "LoadImage", at(0x8006c03c, 0x8006c338), by_table<to::LoadImage>);
+    add("draw", "MoveImage", at(0x8006c0fc, 0x8006c3f8), by_table<to::MoveImage>);
+    add("draw", "ClearImage", at(0x8006bfac, 0x8006c2a8), by_table<to::ClearImage>);
+    add("draw", "DrawSync", at(0x8006be28, 0x8006c124), by_table<to::DrawSync>);
+    add("draw", "SetDispMask", at(0x8006bd90, 0x8006c08c), by_table<to::SetDispMask>);
+    add("draw", "PutDispEnv", at(0x8006c3ec, 0x8006c6e8), by_table<to::PutDispEnv>);
     add("draw", "flip_screen", at(0x80069604, 0x80069900), flip);
     add_level(); add_models(); add_effects(); add_text(); add_pause(); add_wide(); add_menu(); add_motion();
 }
 void state_loaded() { memory_changed = true; picture += 8; speech_forget(); audio_forget(); lists::forget(); }
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 DrawSync() { return 0; }
+u32 LoadImage(u32 a0, u32 a1) {
+    static std::vector<u8> b; const rec::Rect r = rect(a0); if (r.w <= 0 || r.h <= 0) return 0;
+    b.resize(sizeof r + size_t(r.w) * r.h * 2); std::memcpy(b.data(), &r, sizeof r); copy_out(b.data() + sizeof r, a1, u32(b.size() - sizeof r));
+    emit(rec::Upload, b.data(), b.size());
+    const u8* from = b.data() + sizeof r; for (int y = 0; y < r.h; ++y) for (int x = 0; x < r.w; ++x, from += 2) std::memcpy(&store(r.x + x, r.y + y), from, 2);
+    return 0;
+}
+void DrawPrim(u32 a0) { send_packet(a0); }
+u32 MoveImage(u32 a0, u32 a1, u32 a2) { struct { rec::Rect r; s16 x, y; } m{rect(a0), s16(a1), s16(a2)}; emit(rec::Move, &m, sizeof m);
+    for (int y = 0; y < m.r.h; ++y) for (int x = 0; x < m.r.w; ++x) store(m.x + x, m.y + y) = store(m.r.x + x, m.r.y + y);
+    return 0;
+}
+void SetDispMask(u32 a0) { const u32 on = a0; emit(rec::Show, &on, 4); }
+void PutDispEnv(u32 a0) { rec::Display_ d; copy_out(&d, a0, sizeof d); emit(rec::Display, &d, sizeof d); motion_shown(); ++picture; set_width(); }
+u32 ClearOTagR(u32 a0, u32 a1) {
+    const u32 table = a0, length = a1; lists::clear(table, length);
+    constexpr u32 End = at(0x8008c97c, 0x8008ccec); w32(End, at(0x0408c968, 0x0408ccd8)); if (!length) return 0;
+    w32(table, End & 0xffffff); for (u32 i = 1; i < length; ++i) w32(table + i * 4, (table + i * 4 - 4) & 0xffffff); return 0;       // each entry leads to the one before: drawn from the far end
+}
+void DrawOTag(u32 a0) { draw_ours(a0); }
+u32 ClearImage(u32 a0, u32 a1, u32 a2, u32 a3) { struct { rec::Rect r; u32 c; } m{rect(a0), (a1 & 255) | (a2 & 255) << 8 | (a3 & 255) << 16}; emit(rec::Clear, &m, sizeof m);
+    const u16 c = u16((m.c >> 3 & 31) | (m.c >> 11 & 31) << 5 | (m.c >> 19 & 31) << 10); for (int y = 0; y < m.r.h; ++y) for (int x = 0; x < m.r.w; ++x) store(m.r.x + x, m.r.y + y) = c;
+    return 0;
+}
 }

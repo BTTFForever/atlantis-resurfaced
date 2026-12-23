@@ -4,6 +4,7 @@
 // The particle list writes to address 4 as well when it changes at its end, which spoils the timer of the wash game: its "out of time" never ends.
 // An object that could not be made, because its models are not loaded (NeededFiles), has its words down there too.
 #include "lv_mini.h"
+#include "calls.h"
 #include "entities.h"
 #include "maths.h"
 #include "particles.h"
@@ -14,9 +15,8 @@ namespace atl {
 namespace mini {
 namespace {
 using namespace entities;
-constexpr u32 find_file = at(0x80043660, 0x80043820), texture_index = at(0x800444d8, 0x80044698), model_index = at(0x80044558, 0x80044718), spawn_owned = at(0x8003fd20, 0x8003fee0), particles_burst = at(0x80036ec4, 0x80037104),
-              text_print = at(0x80051a94, 0x80051c64), hud_show_items = at(0x800596bc, 0x800598b4), draw_sprite = at(0x80050300, 0x800504c0), wait_for_screen = at(0x8006fd98, 0x80070094),
-              request_animation = at(0x80039e00, 0x8003a048), set_animation = at(0x80039e24, 0x8003a06c);
+constexpr u32 find_file = at(0x80043660, 0x80043820), texture_index = at(0x800444d8, 0x80044698), model_index = at(0x80044558, 0x80044718), hud_show_items = at(0x800596bc, 0x800598b4), draw_sprite = at(0x80050300, 0x800504c0), wait_for_screen = at(0x8006fd98, 0x80070094),
+              request_animation = at(0x80039e00, 0x8003a048);
 constexpr u32 Sticks = at(0x80096f18, 0x80097298), Held = Sticks + 0x10, Pressed = Sticks + 0x14, Models = at(0x800948b4, 0x80094c24), FrontView = at(0x8008a2f4, 0x8008a664);
 // Two of the numbers the HUD shows, and what it shows of them now
 constexpr u32 Numbers = at(0x80096760, 0x80096ae0), Points = Numbers + 0x10, Seconds = Numbers + 0x12, PointsShown = Numbers + 0x26, SecondsShown = Numbers + 0x28;
@@ -36,10 +36,10 @@ u32 call(u32 fn, std::initializer_list<u32> args) {     // those after the fourt
     u32 first[4] = {}, i = 0; for (u32 a : args) { if (i < 4) first[i] = a; else w32(cpu->gpr[29] - 0x20 + i * 4, a); ++i; }
     return guest(fn, first[0], first[1], first[2], first[3]);
 }
-void print(s32 y, u32 letters, u32 x = 0xffffffff) { guest(text_print, x, u32(y), letters); }      // x -1: in the middle
-u32 spawn(s32 x, s32 y, s32 z, u32 kind, u32 owner) { return call(spawn_owned, {u32(x), u32(y), u32(z), Object, kind, owner}); }
+void print(s32 y, u32 letters, u32 x = 0xffffffff) { to::text_print_default(x, u32(y), letters); }      // x -1: in the middle
+u32 spawn(s32 x, s32 y, s32 z, u32 kind, u32 owner) { return to::spawn_owned_entity(u32(x), u32(y), u32(z), Object, kind, owner); }
 u32 model_of(u32 kind, u32 which = Object) { return r32(r32(Models + which * 4) + kind * 12 + 4); }
-void show_model(u32 body, u32 model) { w16(body + MODEL, guest(model_index, r32(body + FILE_), model)); }
+void show_model(u32 body, u32 model) { w16(body + MODEL, to::model_index(r32(body + FILE_), model)); }
 bool just_made(u32 e) { return r32(e) & JustMade; }
 s32 towards_zero(s32 v, s32 step) { return v > 0 ? std::max(v - step, 0) : v < 0 ? std::min(v + step, 0) : 0; }
 s32 between(s32 v, s32 most) { return std::clamp(v, -most, most); }
@@ -79,7 +79,7 @@ void spray_update(u32 p) {
     const bool hits = r32(p + OWN_B) == 3; add_half(p + particles::OPACITY, hits ? -8 : -4); add_word(p + particles::SPEED + 8, -204); w32(p + particles::SPEED, u32(hits ? aside / 32 : -aside / 64));
     if (number(p + particles::PLACE + 8) < 25 * Unit) w32(p + particles::PLACE + 8, u32(25 * Unit));
     if (r16(p + particles::OPACITY) < 10) w16(p + particles::OPACITY, 3);
-    if (half(p + LIFE) == 3) { const u32 file = guest(find_file, 0x1000008); w32(p + particles::FILE_, file); w16(p + TEXTURE, guest(texture_index, file, 0x5000026)); }
+    if (half(p + LIFE) == 3) { const u32 file = to::find_file(0x1000008); w32(p + particles::FILE_, file); w16(p + TEXTURE, to::texture_index(file, 0x5000026)); }
 }
 
 void place_update(u32 e, u32 body) {
@@ -114,7 +114,7 @@ void place_update(u32 e, u32 body) {
     if (r32(player + PLACE) == r32(s) && r32(s + STATE_) == Hidden) { come(Dirt); w32(body + 8, u32(DirtOut)); }
 }
 
-void drops(u32 body, u32 kind) { call(particles_burst, {Drops, body, 0, kind, 0}); }
+void drops(u32 body, u32 kind) { to::particles_spawn_burst(Drops, body, 0, kind, 0); }
 void play(u32 e) {
     const u32 body = r32(e + BODY), s = r32(e + SCRATCH);
     if (const s32 left = number(Time)) { w32(Time, u32(left - 1)); if (left == 1) { w8(State, OutOfTimeToo); w32(s + TIMER, 30); } }
@@ -194,7 +194,7 @@ void update(u32 e) {
     }
     }
     if (number(Time) > 0) w16(Seconds, u32(number(Time) / Second));
-    w16(Points, r16(Washed)); guest(hud_show_items, 0, 3);
+    w16(Points, r16(Washed)); to::hud_show_items(0, 3);
 }
 }
 }
@@ -312,7 +312,7 @@ void find_next() {
     if (half(NextAt) - half(FirstSeen) >= Seen) { w8(NextSquare, NoneInSight); w16(NextAt, 0); }
 }
 void play(u32 e) {
-    const u32 s = r32(e + SCRATCH); guest(find_file, Pictures); add_word(Distance, half(Level));
+    const u32 s = r32(e + SCRATCH); to::find_file(Pictures); add_word(Distance, half(Level));
     if (r8(Square) == End) { w32(s + TIMER, 50); w8(State, Won); return; }
     if (byte(Pose) == Running) w16(NextAt, 0);
     find_next();
@@ -330,7 +330,7 @@ void play(u32 e) {
 }
 void sprite(s32 x, s32 y, u32 file, u32 picture) { call(draw_sprite, {FrontView, u32(x), u32(y), 2, file, picture, 0, 0x100, 0x100, 0xff808080}); }
 void update(u32 e) {
-    const u32 body = r32(e + BODY), s = r32(e + SCRATCH), file = guest(find_file, Pictures);
+    const u32 body = r32(e + BODY), s = r32(e + SCRATCH), file = to::find_file(Pictures);
     if (just_made(e)) { w16(Unused, 0); w16(body + HEADING, 0xfc00); w32(s + TIMER, 30); w16(Level, u32(EasyLevel)); w32(s, 0); w8(State, Waits); }
     const s32 distance = number(Distance), first = s16(distance / SquareWide), here = (half(RunnerX) + distance - 51) / SquareWide;
     w16(FirstSeen, u32(first)); w16(Shift, u32(first * SquareWide - distance)); if (const u32 squares = row()) w8(Square, r8(squares + u32(s32(s16(here))))); w16(Here, u32(here));
@@ -426,10 +426,10 @@ void walk(u32 e) {
     if (!r32(s + MOVES)) {
         if (number(s + STEPS) < 0) turn_back();
         if (x || y) { w16(KeptX, u32(x)); w16(KeptY, u32(y)); w32(s + STEPS, 100); }
-        else { y = half(KeptY); x = half(KeptX); if (!x && !y && r32(script + NOW) != RunToo && r32(script + NOW) != TurnsCard) { w32(script + WANTED, StopRunning); guest(request_animation, e, 1); } }
+        else { y = half(KeptY); x = half(KeptX); if (!x && !y && r32(script + NOW) != RunToo && r32(script + NOW) != TurnsCard) { w32(script + WANTED, StopRunning); to::request_animation(e, 1); } }
         if (x || y) {
             const s32 turn = between(wrapped(math::angle_of(x, y) + 0x800 - half(body + HEADING)), TurnSpeed); w16(body + TURN, u32(turn));
-            if (!turn) { w32(s + MOVES, 1); w32(s + STEPS, x && y ? 17 : 12); if (r32(script + WANTED) != Run) { w32(script + WANTED, Run); guest(set_animation, e, 1, 1, 4); } }
+            if (!turn) { w32(s + MOVES, 1); w32(s + STEPS, x && y ? 17 : 12); if (r32(script + WANTED) != Run) { w32(script + WANTED, Run); to::set_animation_script(e, 1, 1, 4); } }
         }
     }
     if (r32(s + MOVES) == 1) {
@@ -440,7 +440,7 @@ void walk(u32 e) {
                 static constexpr s32 xs[] = {-0x5d800, -0x20000, 0x20000, 0x5d800}, ys[] = {0x54400, 0x13400, -0x2a800, -0x69000};
                 if (const s32 c = s16(column); c >= 0 && c < 4) w32(body, u32(xs[c]));
                 if (const s32 r = s16(row); r >= 0 && r < 4) w32(body + 4, u32(ys[r]));
-                w32(script + WANTED, StopRunning); guest(request_animation, e, 1);
+                w32(script + WANTED, StopRunning); to::request_animation(e, 1);
             }
         }
     }
@@ -481,7 +481,7 @@ void update(u32 e) {
         break;
     }
     }
-    w16(SecondsShown, u32(half(Time) / Second)); guest(hud_show_items, 0, 1);
+    w16(SecondsShown, u32(half(Time) / Second)); to::hud_show_items(0, 1);
 }
 }
 }
@@ -607,7 +607,7 @@ void play(u32 e) {
     }
 }
 void update(u32 e) {
-    const u32 body = r32(e + BODY), s = r32(e + SCRATCH); guest(find_file, GearsModels);
+    const u32 body = r32(e + BODY), s = r32(e + SCRATCH); to::find_file(GearsModels);
     auto to_board = [&] { w32(body, r32(Home) + u32(50 * Unit)); w32(body + 4, r32(Home + 4) - 120 * Unit); w32(body + 8, r32(Home + 8) + 160 * Unit); };
     if (just_made(e)) { w32(OffsetX, 0); w32(OffsetY, 0); w32(OffsetZ, 0); w16(State, Prepares); for (u32 i = 0; i < 12; i += 4) w32(Home + i, r32(body + i)); to_board(); hand(body, EmptyHand); link(); }
     // The hand comes forward over the engine and goes back over the piles
@@ -623,7 +623,7 @@ void update(u32 e) {
     case ClearsAll: w16(Clears, 1); add_word(s + TIMER, -1); if (number(s + TIMER) >= -1) break; for (s32 i = 1; i < PegCount; ++i) w8(peg(i) + ON_IT, 0); w16(Clears, 0); w8(AllTurn, 0); w16(State, Prepares); break;
     case Turns: print(80, DoneAudrey); print(90, Works); turn_all(); slow_down(0x1040); turning(); break;
     }
-    w16(Seconds, u32(seconds())); guest(hud_show_items, 0, 1);
+    w16(Seconds, u32(seconds())); to::hud_show_items(0, 1);
 }
 }
 }

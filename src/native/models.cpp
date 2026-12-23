@@ -1,5 +1,6 @@
 // Draws characters and objects. Each mesh keeps its triangles ready as packets (colours, texture); only corners and depth change per picture.
 #include "motion.h"
+#include "calls.h"
 #include "actors.h"
 #include <algorithm>
 #include <cmath>
@@ -71,16 +72,20 @@ u32 facing(u32 mesh, u32 packet) {
 template <bool Jointed> u32 mesh_strips() {
     const u32 mesh = arg(0), packet = arg(1); const s32 frame = s32(arg(2)); strips(mesh, packet, frame, Jointed); return 0;
 }
-u32 mesh_facing() {
-    const u32 mesh = arg(0), packet = arg(1); if (!packet) return 0;
-    if (r16(mesh + 6)) { actors::draw_picture(mesh); return r32(Next); }               // a picture made of upright squares
-    return facing(mesh, packet);
-}
 }
 
 void add_models() {
     add("models", "mesh_draw_strips", at(0x8004b0b4, 0x8004b274), mesh_strips<false>);
     add("models", "mesh_draw_strips_skinned", at(0x8004b304, 0x8004b4c4), mesh_strips<true>);
-    add("models", "mesh_draw_sprites", at(0x8004e914, 0x8004ead4), mesh_facing);
+    add("models", "mesh_draw_sprites", at(0x8004e914, 0x8004ead4), by_table<to::mesh_draw_sprites>);
+}
+}
+
+// For the other files: calls.h.
+namespace atl::to {
+u32 mesh_draw_sprites(u32 a0, u32 a1) {
+    const u32 mesh = a0, packet = a1; if (!packet) return 0;
+    if (r16(mesh + 6)) { actors::draw_picture(mesh); return r32(Next); }               // a picture made of upright squares
+    return facing(mesh, packet);
 }
 }
