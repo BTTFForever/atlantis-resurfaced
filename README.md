@@ -71,6 +71,7 @@ one PC (Windows 11, NVIDIA). Please report problems with `log.txt`, and after a 
 | [docs/OPTIONS.md](docs/OPTIONS.md), [CONTROLS.md](docs/CONTROLS.md), [JOURNAL.md](docs/JOURNAL.md) | the options pages, controls, Extras |
 | [docs/RENDERER_PLAN.md](docs/RENDERER_PLAN.md), [DEPTH.md](docs/DEPTH.md), [SMOOTH_MOTION.md](docs/SMOOTH_MOTION.md) | the picture |
 | [docs/SOUND.md](docs/SOUND.md), [MENUS.md](docs/MENUS.md), [FUNCTIONS.md](docs/FUNCTIONS.md) | how the original does it, and what replaced it |
+| [docs/PORTING_GUIDE.md](docs/PORTING_GUIDE.md) | how to port another PlayStation game: steps, tools, tests, mistakes to avoid |
 
 ## Licence
 
