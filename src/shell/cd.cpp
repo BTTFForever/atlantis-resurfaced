@@ -2,6 +2,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <mutex>
+#include <set>
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -77,5 +80,27 @@ bool copy(const Drive& from, const std::wstring& name, std::vector<uint32_t>& mi
         if (good && !p.stop && d.read(s, 1, b.data()) && intact(b.data())) { good = put(s, b.data(), 1); --p.left; } else bad.push_back(s);
     }
     d.speed(0xffff); missing = bad; CloseHandle(f); return good;
+}
+namespace {
+struct Player : Reader {
+    std::mutex lock; Open d; std::vector<uint8_t> b = std::vector<uint8_t>(size_t(Most) * Raw); uint32_t from = 0, have = 0, last = 0, alone = 0; std::set<uint32_t> scratched; const uint32_t sectors;     // b: "have" sectors from "from" on; alone: up to here one by one
+    explicit Player(wchar_t letter) : d(letter), sectors(d ? d.data_track() : 0) {}
+    bool read(uint32_t s, uint8_t* to) override {
+        std::lock_guard l(lock); const bool on = s == last + 1; last = s; if (s >= sectors) return false;
+        if (s < from || s >= from + have) {
+            // Films and the game's files lie in one piece: read ahead. Spoken lines have a sector here and there.
+            const uint32_t n = on && s >= alone ? std::min(Most, sectors - s) : 1; from = s; have = 0; if (scratched.count(s)) { std::memset(to, 0, Raw); return true; }
+            if (d.read(s, n, b.data())) have = n; else if (GetLastError() == ERROR_NOT_READY || GetLastError() == ERROR_NO_MEDIA_IN_DRIVE || GetLastError() == ERROR_MEDIA_CHANGED) return false;
+            else if (n > 1) { alone = s + n; if (d.read(s, 1, b.data())) have = 1; }
+            if (!have) { scratched.insert(s); std::fprintf(stderr, "[disc] sector %u is scratched\n", s); std::memset(to, 0, Raw); return true; }
+        }
+        const uint8_t* const p = &b[size_t(s - from) * Raw]; std::memcpy(to, p, Raw); return true;
+    }
+};
+}
+std::shared_ptr<Reader> reader(const std::string& name) {
+    if (name.size() < 2 || name.size() > 3 || name[1] != ':' || (name.size() == 3 && name[2] != '\\' && name[2] != '/')) return {};
+    static std::mutex lock; static std::map<char, std::shared_ptr<Player>> all; std::lock_guard l(lock); const char letter = char(name[0] & ~32); const wchar_t root[] = {wchar_t(letter), ':', '\\', 0}; auto& p = all[letter];
+    if (letter < 'A' || letter > 'Z' || GetDriveTypeW(root) != DRIVE_CDROM) return {}; if (!p || !p->sectors) p = std::make_shared<Player>(wchar_t(letter)); return p->sectors ? p : nullptr;
 }
 }

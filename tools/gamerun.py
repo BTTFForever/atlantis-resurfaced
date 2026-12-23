@@ -83,7 +83,7 @@ def main():
     if not os.path.isdir(discs): discs = "../port/" + discs     # a second working copy beside the first
     out = os.path.abspath(o.out); os.makedirs(os.path.join(out, "cards"), exist_ok=True)
     for q in glob.glob(os.path.join(o.state, "cards", "*.atst")) if o.state else []: shutil.copy(q, os.path.join(out, "cards"))
-    disc = os.path.abspath(o.disc) if o.disc else next(os.path.abspath(os.path.join(discs, f)) for f in os.listdir(discs) if f.endswith(".cue"))
+    disc = (o.disc if o.disc[1:] == ":" else os.path.abspath(o.disc)) if o.disc else next(os.path.abspath(os.path.join(discs, f)) for f in os.listdir(discs) if f.endswith(".cue"))
     exe = os.path.abspath(os.path.join(o.build, o.exe)); t0 = time.time()
     with open(os.path.join(out, "log.txt"), "wb") as log:
         p = subprocess.Popen([exe, "--hidden-window", "--control-port", str(o.port), "--memcard-dir",

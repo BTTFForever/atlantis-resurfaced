@@ -1,7 +1,10 @@
 // Disc files: reads come straight from the disc image, so nothing waits for a drive and speech and music are not
 // interrupted by loading. Movies and speech have their own readers (movie.cpp, speech.cpp).
 #include "native.h"
+#include <algorithm>
 #include <cstdio>
+#include <mutex>
+#include <thread>
 #include <vector>
 namespace atl {
 namespace {
@@ -15,12 +18,28 @@ constexpr u32 stop_stream = at(0x80066044, 0x8006631c), run_stream = at(0x800661
 constexpr u32 DONE = 0x4e415456, QUEUE_LENGTH = 32, QUEUE_ENTRY = 12;       // "NATV": this read was done by read_sectors
 enum { IDLE = 0, BUSY = 1 };
 
+// From a drive: only what is needed now, 64 sectors at a time, and the rest meanwhile by a thread, so that later the drive is there for speech and movies alone.
+const u8* pieces_of(ptrdiff_t file, u32 lba, u32 bytes, u32 first, u32 count) {
+    constexpr u32 Piece = 64; struct Held { std::mutex lock; std::vector<u8> data, there; }; static Held held[2]; Held& h = held[file];
+    const auto fetch = [&h, lba](shell::Disc& d, u32 piece) {
+        { std::lock_guard l(h.lock); if (h.there[piece]) return true; } const u32 at = piece * Piece, n = std::min(u32(Piece), u32(h.data.size() / 2048) - at); std::vector<u8> b(n * 2048); if (!d.data(lba + at, n, b.data())) return false;
+        std::lock_guard l(h.lock); if (!h.there[piece]) { std::memcpy(&h.data[at * 2048], b.data(), b.size()); h.there[piece] = 1; } return true;
+    };
+    if (h.data.empty()) {
+        h.data.resize((bytes + 2047) / 2048 * 2048); h.there.resize(h.data.size() / 2048 / Piece + 1);
+        std::thread([&h, fetch] { shell::Disc d; if (!shell::open_again(d)) return; for (u32 i = 0; i * Piece < h.data.size() / 2048; ++i) { d.let_others(); if (!fetch(d, i)) return; } std::fprintf(stderr, "[disc] %u KB of the game are in memory now\n", u32(h.data.size() >> 10)); }).detach();
+    }
+    for (u32 p = first / Piece; p <= (first + count - 1) / Piece; ++p) if (!fetch(shell::disc(), p)) return nullptr;
+    return &h.data[first * 2048];
+}
+
 struct DiscFile { const char* path; u32 lba = 0, bytes = 0; std::vector<u8> data; };
 const u8* sectors_of(u32 lba, u32 count) {
     static DiscFile files[] = {{"GFXFILE.BIN"}, {"OVERLAY.BIN"}};           // whole files are kept: 33 MB, read once
     for (DiscFile& f : files) {
         if (!f.bytes && !shell::disc().find(f.path, f.lba, f.bytes)) continue;
         if (lba < f.lba || (lba - f.lba + count) * 2048ull > (f.bytes + 2047) / 2048 * 2048ull) continue;
+        if (shell::disc().in_drive()) return pieces_of(&f - files, f.lba, f.bytes, lba - f.lba, count);
         if (f.data.empty()) {
             f.data.resize((f.bytes + 2047) / 2048 * 2048);
             if (!shell::disc().data(f.lba, u32(f.data.size() / 2048), f.data.data())) { f.data.clear(); return nullptr; }

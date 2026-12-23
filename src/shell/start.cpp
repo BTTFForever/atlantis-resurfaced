@@ -1,6 +1,7 @@
 // Atlantis: ReSurfaced. Starts the game from the player's own disc, USA or Europe: the code of both is in this one program (CMakeLists.txt builds it twice).
 // First run: copies the player's CD (cd.cpp) to %APPDATA%\Atlantis\disc, or asks for a disc image (.cue, .chd, .bin, .img, .iso). It is recognised by the game program on it, not by the whole
 // image, so a copy from a worn disc still counts if its program is intact.
+// Or it plays from the disc in the drive; the choice is then the drive, D:\ for example.
 // The choice is kept in %APPDATA%\Atlantis\disc.txt, messages go to log.txt beside it, the time before that to log-before.txt.
 // Saves are in %APPDATA%\Atlantis\saves. Cards in a "saves" folder beside this program are copied there once, if there are none yet.
 // The window's icon is made from the disc once, icon.ico beside the choice: it is the game's art, so our program comes without it.
@@ -121,13 +122,16 @@ static const Release *in_drive(const cd::Drive &d, std::wstring &why) {
     }
     why = std::wstring(L"The disc in drive ") + d.letter + L": isn't Atlantis: The Lost Empire for PlayStation."; return nullptr;
 }
-static fs::path copy_disc(const fs::path &folder) {           // empty: not done
-    std::wstring why; const Release *r = nullptr; cd::Drive drive{};
-    while (!r) {
-        why = L"There is no disc in any drive. Put the game disc in, wait until the drive is quiet, and try again.";
-        for (const cd::Drive &d : cd::drives()) if ((r = in_drive(d, why))) { drive = d; break; }
-        if (!r && MessageBoxW(nullptr, why.c_str(), TITLE, MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return {};
+static const Release *find_disc(cd::Drive &drive) {         // asks for it until it is there; nothing: given up
+    for (;;) {
+        std::wstring why = L"The game disc isn't in any drive. Put it in, wait until the drive is quiet, and try again.";
+        for (const cd::Drive &d : cd::drives()) if (const Release *r = in_drive(d, why)) { drive = d; return r; }
+        if (program::options.hidden || MessageBoxW(nullptr, why.c_str(), TITLE, MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return nullptr;
     }
+}
+static bool is_drive(const fs::path &p) { return !p.empty() && p == p.root_path(); }
+static fs::path copy_disc(const fs::path &folder) {           // empty: not done
+    std::wstring why; cd::Drive drive{}; const Release *const r = find_disc(drive); if (!r) return {};
     std::error_code e; const fs::path dir = folder / L"disc", to = dir / (std::wstring(L"Atlantis-") + r->name + L".bin"); fs::path part = to; part += L"~"; fs::create_directories(dir, e);
     for (std::vector<uint32_t> missing;;) {
         Copying c; c.drive = drive;
@@ -150,8 +154,10 @@ static fs::path ask_for_disc(const fs::path &folder, bool &quit) {
         std::wstring why, there; for (const cd::Drive &d : cd::drives()) if (const Release *r = in_drive(d, why)) { there = std::wstring(L"\nThe ") + r->name + L" disc is in drive " + d.letter + L":. Takes a few minutes and 330 MB; after that the disc isn't needed"; break; }
         if (there.empty()) there = L"\nPut it in a CD or DVD drive. Takes a few minutes and 330 MB; after that the disc isn't needed"; there = L"Copy my game disc" + there;
         const int got = ask(L"Your copy of the game", L"Atlantis: ReSurfaced plays from your own PlayStation disc of Atlantis: The Lost Empire, USA or Europe. This is asked only once.",
-                            {{101, there.c_str()}, {102, L"Choose a disc image\n.cue, .chd, .bin, .img or .iso"}}, 101);
+                            {{101, there.c_str()}, {103, L"Play from the disc\nNothing is copied, but the disc has to be in the drive every time. Loading takes longer, and at a scratch speech and films can stop for some seconds"},
+                             {102, L"Choose a disc image\n.cue, .chd, .bin, .img or .iso"}}, 101);
         if (got == 101) { const fs::path p = copy_disc(folder); if (!p.empty()) return p; continue; }
+        if (got == 103) { cd::Drive d{}; if (find_disc(d)) return std::wstring(1, d.letter) + L":\\"; continue; }
         if (got != 102) { quit = true; return {}; }
         const fs::path p = choose(); if (p.empty()) continue;
         if (sound_is_cut(p)) MessageBoxW(nullptr, L"An .iso file has no room for all of the sound. The movies play, but speech and film sound can be rougher or missing. For everything as it should be, copy the disc itself or use a .chd or a .cue with its .bin.", TITLE, MB_ICONINFORMATION);
@@ -209,6 +215,11 @@ int main(int, char **) {
     if (!given.empty()) {                                   // a disc image alone, as a game launcher may give it
         disc = fs::absolute(given, e); if (const Release *r = recognise(disc, why)) { remember(); return start(*r, disc, here, folder); }
         tell(MB_OK); disc.clear();
+    }
+    if (is_drive(disc)) {                                   // plays from the disc, whichever drive it is in today
+        if (const Release *r = recognise(disc, why)) return start(*r, disc, here, folder);
+        cd::Drive d{}; if (const Release *r = find_disc(d)) return start(*r, std::wstring(1, d.letter) + L":\\", here, folder);
+        disc.clear();
     }
     if (!disc.empty() && fs::exists(disc, e)) if (const Release *r = recognise(disc, why)) return start(*r, disc, here, folder);
     if (o.hidden) return 2;                                 // nobody to ask
