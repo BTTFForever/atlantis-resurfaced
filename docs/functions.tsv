@@ -1,0 +1,1750 @@
+image	usa	europe	bytes	part	sure	name	what
+main	80010000	80010000	8	SYS	M	empty_stub	empty function; called once by main 80064020
+main	80010008	80010008	188	SYS	H	program_entry	entry point: clears BSS, sets up heap, calls main 80064020
+main	800100c4	800100c4	80	AI	M	player_is_dying	true if player's no-control flag or animation class 14 is set
+main	80010114	80010114	48	AI	H	monster_clear_trail	empties the five-point position trail and its counters
+main	80010144	80010144	252	AI	H	monster_record_trail	adds current position to five-point trail every 31 frames
+main	80010240	80010240	96	AI	H	monster_check_leash	true when the target moved over 100 units from where the monster got stuck; it then chases again
+main	800102a0	800102a0	200	AI	H	monster_retrace_trail	walks back along recorded trail, then chases again
+main	80010368	80010368	304	AI	H	monster_check_stuck	tests whether wanted heading or speed differs from actual movement
+main	80010498	80010498	860	AI	H	monster_chase_update	chase state: records trail, detects being stuck, picks walk or run animation
+main	800107f4	800107f4	1956	AI	H	monster_run_script	interprets monster behaviour script commands: sets values, jumps, random branches, states
+main	80010f98	80010f98	2252	AI	H	monster_update	main per-frame update for monsters: steering, state, speed and attacks
+main	80011864	80011864	476	AI	H	monster_try_attack	random chance to attack, dispatches by attack type table
+main	80011a40	80011a40	492	AI	H	monster_movement_style	applies one of 12 steering styles, slows when turning sharply
+main	80011c2c	80011c2c	864	AI	H	monster_set_target_for_state	sets the new target point for the current state through a jump table
+main	80011f8c	80011f8c	220	AI	H	monster_blend_target	sets the steering target; its blending is overwritten, so it jumps to the new point
+main	80012068	80012068	444	AI	H	monster_accelerate_3d	halves velocity then adds acceleration rotated by yaw and pitch
+main	80012224	80012224	228	AI	H	monster_accelerate_flat	halves velocity then adds acceleration rotated by yaw only
+main	80012308	80012308	120	AI	H	turn_yaw_towards	sets yaw turn rate towards a point, returns angle error
+main	80012380	80012380	296	AI	H	turn_yaw_pitch_towards	sets yaw and pitch turn rates towards a point
+main	800124a8	800124a8	396	OBJ	H	missile_home_towards	turns missile to a point in yaw and pitch, stronger when close
+main	80012634	80012634	72	MATH	H	distance_to_player_or_zero	distance to player object, 0 if there is no player
+main	8001267c	8001267c	16	AI	H	monster_set_script	points monster at a new behaviour script and resets its timer
+main	8001268c	8001268c	292	AI	H	find_nearest_in_list_ahead	nearest object of a list within angle and minimum distance; overlays only
+main	800127b0	800127b0	352	OBJ	H	find_missile_target	nearest live monster within angle and distance range
+main	80012910	80012910	208	AI	H	monster_path_check_player_near	path walker: starts chase if player within sight distance, else rejoins path
+main	800129e0	800129e0	444	AI	H	monster_path_check_line_of_sight	path walker: looks at the player ahead, but always returns 0
+main	80012b9c	80012b9c	816	AI	H	monster_path_track_player	moves along path nodes towards node nearest the player
+main	80012ecc	80012ecc	1104	AI	H	monster_path_patrol	follows path nodes, looping or back and forth, and checks for player
+main	8001331c	8001331c	500	AI	H	launch_lob_at_player	sets ballistic velocity to land near player, with scatter; the fifth argument is unused
+main	80013510	80013510	392	AI	H	can_see_player_in_range	tests distance band, facing and clear line to player; overlays only
+main	80013698	80013698	224	AI	H	monster_can_shoot_player	tests facing and clear line of sight to player
+main	80013778	80013778	308	AI	H	monster_choose_attack_script	picks near or ranged behaviour script from player distance
+main	800138ac	800138ac	240	AI	H	monster_ranged_attack	starts throwing animation if in range and target is in sight
+main	8001399c	8001399c	32	MATH	H	staggered_frame_modulo	frame counter plus object offset modulo N, to spread work over frames
+main	800139bc	800139bc	184	AI	H	swimmer_limit_at_surface	keeps water monsters under the surface height
+main	80013a74	80013a74	216	COLL	H	rejoin_nearest_path_point	sets monster target to closest point and node on its path
+main	80013b4c	80013b4c	24	SYS	H	debug_message_stub	emptied developer error printer; callers then hang
+main	80013b64	80013b64	52	MILO	H	damage_player_default_a	damage wrapper, passes 1 as fifth argument
+main	80013b98	80013b98	60	MILO	H	damage_player_default_b	damage wrapper, passes 1 as sixth argument
+main	80013bd4	80013bd4	860	MILO	H	damage_player	takes health, plays pain voice, rumbles, starts death; honours no-damage switches
+main	80013f30	80013f30	100	HUD	M	update_poison_tint	sets display colour green or normal from poisoned flag
+main	80013f94	80013f94	476	MILO	H	kill_player	starts death: freezes player, picks death animation, updates camera, stops music
+main	80014170	80014170	52	OBJ	M	object_reset_part_flags	Sets two part counters to 12 on the first frame
+main	800141a4	800141a4	264	FX	M	attached_player_hit_effect	spawns two particle kinds at player's body until hit animation ends
+main	800142ac	800142ac	472	MILO	H	place_player_at_checkpoint	puts player in front of a start object and the camera behind
+main	80014484	80014484	356	OBJ	H	radio_stand_update	Radio stand, which is also the checkpoint: when the player is near, stores it and opens the dial
+main	800145e8	800145e8	44	SYS	M	request_mode_15	Asks for game mode 15
+main	80014614	80014614	56	SYS	M	leave_level_with_state_saved	saves level state, sets return flag, fades out; hidden character-swap handler follows
+main	8001464c	8001464c	2780	OBJ	H	radio_dial_update	The radio dial that changes the played character: turns, refuses, picks, then hero_rebuild; the sixth position opens the save prompt
+main	80015128	80015164	648	OBJ	M	burning_fuse	moves sparks along fuse points, explodes after 60 frames
+main	800153b0	800153ec	2292	OBJ	H	pickup_update	item pick-up: bobs, spins, sparkles, collected into backpack, extra lives, sounds
+main	80015ca4	80015cec	1312	HUD	H	update_compass	turns compass needle to nearest hidden item, counts down special compass time
+main	800161c4	8001620c	288	OBJ	H	missile_auto_aim	on first frame turns missile towards nearest monster ahead
+main	800162e4	8001632c	168	OBJ	H	missile_delete_outside_level	deletes object when its position is outside the level map
+main	8001638c	800163d4	88	OBJ	M	scale_radius_from_speed	radius from the speed
+main	800163e4	8001642c	180	FX	H	draw_lightning_segment_from_object	draws lightning bolt from object to given point
+main	80016498	800164e0	324	MILO	H	use_up_ammo	updates ammo of current weapon, falls back to default weapon when empty
+main	800165dc	80016624	380	OBJ	H	lightning_hit_monsters	damages every monster touching a line segment
+main	80016758	800167a0	1436	OBJ	H	missile_lightning_storm	missile: the lightning storm
+main	80016cf4	80016d3c	1912	OBJ	H	missile_boomerang	normal, long range and high power boomerangs: fly, home, return
+main	8001746c	800174bc	272	FX	H	boomerang_ghost_trail	fading copy left behind boomerang
+main	8001757c	800175cc	48	OBJ	H	effect_follow_owner	Keeps an object at its owner's position
+main	800175ac	800175fc	200	FX	H	boomerang_glow_overlay	glowing copy that follows its boomerang
+main	80017674	800176c4	1624	OBJ	H	missile_flare	flare gun shot: flies, trails smoke, sticks and burns, lights area
+main	80017ccc	80017d24	736	OBJ	M	missile_enemy_flare	flare-like shot without weapon checks: flies, trails, explodes
+main	80017fac	8001800c	1012	OBJ	H	missile_grenade	bouncing thrown explosive with timer and rumble
+main	800183a0	80018400	756	OBJ	H	missile_rock	thrown handful of rocks, random scale and arc, breaks on contact
+main	80018694	800186f4	252	FX	H	draw_lightning_random_end	lightning bolt from point to random nearby point
+main	80018790	800187f0	716	OBJ	H	missile_bolt_staff	Atlantean Bolt Staff shot
+main	80018a5c	80018abc	1080	OBJ	H	missile_homing_staff	Homing Staff shot, turns towards nearest monster
+main	80018e94	80018efc	1076	OBJ	H	missile_power_staff	Power Staff shot, stronger homing
+main	800192c8	80019338	1812	OBJ	H	missile_firestorm_staff	Firestorm Staff shot with twin lightning to nearest monster
+main	800199dc	80019a5c	124	CARD	H	store_backpack	copies backpack items and current weapon to the saved-game record
+main	80019a58	80019ad8	188	CARD	H	restore_backpack	rebuilds backpack items and weapon from the saved-game record
+main	80019b14	80019b94	104	HUD	H	backpack_item_colour	item tint by weapon or crystal group plus alpha
+main	80019b7c	80019bfc	212	HUD	H	find_item_combination	looks up two items in 34-entry combine table
+main	80019c50	80019cd0	940	HUD	H	combine_items	removes two items, adds the combined one and equips it
+main	80019ffc	8001a07c	460	HUD	H	backpack_add_item	adds item sorted by order, limited to maximum; false when full
+main	8001a1c8	8001a248	376	HUD	H	backpack_init	clears 20 item slots and sets up menu arrow and combine sprites
+main	8001a340	8001a3c0	116	HUD	H	backpack_give_start_items	new game: empties backpack and gives seven starting items
+main	8001a3b4	8001a434	316	OBJ	H	find_use_item_trigger	finds nearby trigger that accepts the given item
+main	8001a4f0	8001a570	472	HUD	H	backpack_remove_slot_item	takes a number of items from a slot, closes the gap when empty
+main	8001a6c8	8001a748	96	HUD	H	backpack_remove_item	finds an item's slot and removes a number of it
+main	8001a728	8001a7a8	252	HUD	H	backpack_find_item_layer	gives backpack layer and position of an item
+main	8001a824	8001a8a4	252	HUD	H	backpack_count_layer	counts items in a layer and finds its first slot
+main	8001a920	8001a9a0	60	HUD	H	backpack_find_slot	Slot of an item, or -1
+main	8001a95c	8001a9dc	368	HUD	H	backpack_build_ring	prepares sprites and angles for the current layer's item ring
+main	8001aacc	8001ab4c	444	HUD	H	backpack_combine_success_anim	combine animation: fades items, makes new one, closes backpack
+main	8001ac88	8001ad08	212	HUD	H	backpack_combine_slide_anim	slides the two chosen items together, then success or reset
+main	8001ad5c	8001addc	160	HUD	H	backpack_top_layer	highest layer that holds an item, -1 if none
+main	8001adfc	8001ae7c	1024	HUD	H	backpack_item_menu	draws and fades item action menu lines, returns number of choices
+main	8001b1fc	8001b2bc	336	HUD	H	backpack_use_item	uses item on nearby trigger or directly, swaps in returned item
+main	8001b34c	8001b40c	628	HUD	H	choose_default_weapon	selects default weapon item for the current character
+main	8001b5c0	8001b680	96	HUD	H	check_weapon_allowed	reselects weapon if current character can't use it
+main	8001b620	8001b6e0	100	HUD	H	backpack_get_count	returns how many of an item are carried
+main	8001b684	8001b744	92	HUD	H	backpack_set_count	sets the count of an item
+main	8001b6e0	8001b7a0	580	HUD	H	apply_item_effect	equips weapon, heals, cures poison or refuses with message
+main	8001b924	8001b9e4	880	HUD	H	set_weapon_icon_and_ammo	chooses HUD weapon icon, tint, weapon number and ammo by item
+main	8001bc94	8001bd54	212	MILO	H	select_weapon	maps item to weapon number and loads its ammo and icon
+main	8001bd68	8001be28	4760	HUD	H	backpack_screen_update	whole backpack screen: input, rotating rings, texts, combining, sounds
+main	8001d000	8001d0c0	56	HUD	H	backpack_open	resets backpack screen state and builds first layer
+main	8001d038	8001d0f8	76	HUD	H	backpack_close	closes backpack, clears pad presses, resumes sound
+main	8001d084	8001d144	24	SYS	H	debug_message_stub_backpack	emptied developer error printer
+main	8001d09c	8001d15c	256	OBJ	H	search_find_linked_action	finds linked trigger the current character may activate
+main	8001d19c	8001d25c	56	OBJ	H	search_reset_timer	sets search time according to whether character is suitable
+main	8001d1d4	8001d294	248	OBJ	H	search_reset_all	resets all search spots when character changes
+main	8001d2cc	8001d38c	160	OBJ	H	search_spot_update	search spot object: initialises then runs search progress
+main	8001d36c	8001d42c	1244	OBJ	H	search_progress	player searches or repairs near spot: timer, meter, speech, fires trigger
+main	8001d848	8001d908	432	OBJ	H	message_and_search_update	plays trigger message when player is near, then search
+main	8001d9f8	8001dab8	44	GFX	H	light_random_flicker	callback giving a light random brightness
+main	8001da24	8001dae4	64	OBJ	H	size_pulse_wave	Object size pulses with a sine wave
+main	8001da64	8001db24	28	OBJ	H	size_double_spin	Double size, spins with the frame counter
+main	8001da80	8001db40	8	OBJ	H	size_zero	Hides an object by size 0
+main	8001da88	8001db48	12	OBJ	H	size_normal	Normal object size
+main	8001da94	8001db54	300	OBJ	H	trigger_set_light_effect	trigger attaches flicker, pulse or off callback to nearest light
+main	8001dbc0	8001dc80	140	OBJ	M	setup_nearest_door_surface	init: links trigger to nearest map surface and sets its state
+main	8001dc4c	8001dd0c	412	OBJ	H	texture_anim_trigger	animates or scrolls a texture under trigger control
+main	8001dde8	8001dea8	24	SYS	H	debug_message_stub_search	emptied developer error printer
+main	8001de00	8001dec0	8	OBJ	H	empty_handler_a	Empty handler
+main	8001de08	8001dec8	376	FX	H	falling_particles_emitter	drops falling particles at random points in radius, on a timer
+main	8001df80	8001e044	8	OBJ	H	empty_handler_b	Empty handler
+main	8001df88	8001e04c	56	OBJ	H	timer_then_remove	Counts down, then marks the object for removal
+main	8001dfc0	8001e084	1352	OBJ	H	electric_arc_trap	timed electric arcs at three heights that hurt the player
+main	8001e508	8001e5cc	344	SND	M	sound_emitter_with_light	plays looping sound chosen by trigger, can flicker nearest light
+main	8001e660	8001e724	276	FX	H	smoke_puff_update	growing, rising puff that fades and deletes itself
+main	8001e774	8001e838	2576	OBJ	M	flame_jet_emitter	timed fire or steam jet: particles, light, sounds, swinging version
+main	8001f184	8001f258	8	OBJ	H	empty_handler_c	Empty handler
+main	8001f18c	8001f260	8	OBJ	H	empty_handler_d	Empty handler
+main	8001f194	8001f268	788	FX	H	build_lightning_bolt	fills trail segments with jagged random line between two points
+main	8001f4a8	8001f57c	412	OBJ	H	electric_arc_hit_player	if player crosses the arc: shock animation, knockback, 10 damage
+main	8001f644	8001f718	296	FX	M	spark_between_points	spawns rising particle at random point between two model points
+main	8001f76c	8001f848	460	OBJ	M	timed_shooter_pattern	fires object 0x7A from model point following a timed table
+main	8001f938	8001fa20	756	OBJ	M	path_rolling_hazard	object follows path, rolls by speed, random sounds, breaks at end
+main	8001fc2c	8001fd14	1584	MILO	M	slide_ride_update	player slides along path, steers sideways, speed from slope
+main	8002025c	80020344	24	SYS	H	debug_message_stub_objects	emptied developer error printer
+main	80020274	8002035c	1624	OBJ	H	lift_update	lift moves smoothly between linked heights, sounds, carries player and camera
+main	800208cc	800209b4	420	OBJ	H	timer_trigger_update	on countdown fires up to four linked triggers
+main	80020a70	80020b58	908	OBJ	H	path_platform_update	triggered platform goes along path both ways, swaying
+main	80020dfc	80020ee4	584	AI	M	path_creature_with_pauses	creature follows path, waits at nodes, loops or stops
+main	80021044	8002112c	2052	OBJ	H	pushable_path_object	player pushes or pulls rolling object along path; can fall off
+main	80021848	80021930	384	OBJ	H	health_pickup_update	spins, adds 5 health when touched and health is below 100
+main	800219c8	80021ab0	284	OBJ	H	show_when_player_near	switches object active state by distance and current character
+main	80021ae4	80021bcc	372	OBJ	H	checkpoint_update	when touched stores respawn position, shows Checkpoint activated
+main	80021c58	80021d40	88	HUD	H	movie_pieces_init	resets display state for the eight collectables
+main	80021cb0	80021d98	828	HUD	H	movie_pieces_draw	animates eight collectable icons, announces Movie activated when complete
+main	80021fec	800220ec	568	OBJ	H	movie_piece_pickup	movie collectable: spins, sets its level bit when taken
+main	80022224	80022324	988	FX	M	debris_piece_update	thrown piece tumbles, bounces lower each time, then fades
+main	80022600	80022700	508	FX	M	debris_spawner	spawns pieces two per frame by jump table, then ends
+main	800227fc	800228fc	232	AI	H	monster_types_1_2_9_13_setup	sets attack animation and variant from trigger
+main	800228e4	800229e4	348	AI	M	monster_thrown_bomb	lobbed shot, 8 damage and special timer when it hits player
+main	80022a40	80022b40	332	AI	M	monster_39_thrower	throwing monster chooses scripts, sometimes spawns object 0x84
+main	80022b8c	80022c8c	440	AI	M	monster_0_sea_biter	sea creature: bite takes player's air, makes bubbles
+main	80022d44	80022e5c	132	SND	H	speech_volume_by_distance	volume from distance, 255 near to 64 far
+main	80022dc8	80022ee0	860	AI	M	guard_caught_player_sequence	guard speaks, screen fades out, level resets, fades in
+main	80023124	8002323c	568	AI	M	monster_4_burrower	emerges on trigger, then hunts, killed or hidden by timer
+main	8002335c	80023474	196	AI	M	monster_5_swimmer	sea monster setup, releases bubbles from mouth under water
+main	80023420	80023540	104	AI	M	monster_21_react_to_player_action	switches script when player is in animation class 12
+main	80023488	800235a8	232	AI	H	monster_lobbed_shot_a	lobbed monster projectile, explodes on contact or timeout
+main	80023570	80023690	168	AI	H	monster_40_thrower	ranged monster choosing near or throw script
+main	80023618	80023738	12	AI	H	monster_set_damage_5	Monster handler: contact damage 5
+main	80023624	80023744	568	AI	M	monster_45_ambusher	hides, wakes within 2000 units, hides again when player leaves
+main	8002385c	8002397c	184	AI	H	monster_blocker_update	Monster that blocks attacks: contact damage 4 and contact test
+main	80023914	80023a34	364	AI	H	louis_setup	sets up "louis" monster in ground or high mode from trigger
+main	80023a80	80023ba0	8	AI	H	empty_monster_handler	Empty handler
+main	80023a88	80023ba8	856	AI	H	louis_update	louis: ground and high modes, climbs down when player distant
+main	80023de0	80023f00	164	AI	H	monster_7_12_thrower	ranged monster choosing near or throw script
+main	80023e84	80023fa4	296	AI	H	monster_lobbed_shot_b	lobbed projectile for monsters 7 and 12, two explosion models
+main	80023fac	800240cc	732	AI	H	monster_16_aimed_shot	straight shot aimed at stored player position, with trail
+main	80024288	800243b0	284	AI	H	monster_16_caster	ranged monster: stores player position, spawns two charge effects
+main	800243a4	800244d4	844	AI	H	fish_school_update	school of fish circling a point, animated frames
+main	800246f0	80024820	804	AI	H	guard_patrol_update	patrolling guard: chatter speech, notices player, ignores character 5
+main	80024a14	80024b44	24	SYS	H	debug_message_stub_monsters	emptied developer error printer
+main	80024a2c	80024b5c	2340	FX	H	particle_emitter_update	emits and moves sprites in one item list, from emitter settings
+main	80025350	80025480	1292	FX	H	particle_object_emitter	emitter variant that creates separate child objects
+main	8002585c	8002598c	1076	FX	H	particle_object_update	child particle: grow, fade, accelerate, bounce, optional explosion at end
+main	80025c90	80025dc0	36	OBJ	M	entity_clear_update_flag	On the entity's first frame, clears its custom-update flag
+main	80025cb4	80025de4	232	FX	H	spawn_effect_model	Spawns a short-lived animated effect model (splash, explosion) at a position
+main	80025d9c	80025ecc	232	OBJ	H	path_mover_update	Entity update: follows its path, setting velocity and turn speed from it
+main	80025e84	80025fb4	24	SYS	H	debug_print_stub_a	Empty; stripped developer message function
+main	80025e9c	80025fcc	248	FILE	M	get_section_pack_list	Reads a list of model pack ids out of a level data script
+main	80025f94	800260c4	128	FILE	H	trigger_get_pack_id	Returns the n-th of five pack ids stored in a trigger
+main	80026014	80026144	288	FILE	H	swap_loaded_packs	Compares two lists of 25 packs, unloads the old, requests the new
+main	80026134	80026264	116	FILE	M	load_section_packs	Fetches the wanted and unwanted pack lists and swaps them
+main	800261a8	800262d8	472	FILE	M	restore_checkpoint_packs	On restart, starts checkpoint music and swaps in that section's packs
+main	80026380	800264b0	228	FILE	H	trigger_load_packs_near	Trigger: loads up to five packs when player comes in range
+main	80026464	80026594	224	FILE	H	trigger_unload_packs_near	Trigger: destroys users of and unloads five packs when player is near
+main	80026544	80026674	148	OBJ	H	trigger_player_near_flag	Trigger: sets a flag once when player enters its radius
+main	800265d8	80026708	168	GFX	M	colour_cycle_start	Starts a keyframed colour animation on an entity
+main	80026680	800267b0	96	GFX	H	colour_cycle_next_key	Steps a colour animation on to its next key
+main	800266e0	80026810	196	GFX	H	colour_cycle_update	Blends entity colour between keys, once per frame
+main	800267a4	800268d4	900	PAD	H	pad_process_stick_buttons	Stick dead zone, angle and size; button mapping; held and pressed bits
+main	80026b28	80026c58	20	HUD	H	pause_menu_reset	Clears pause menu selection, key repeat and confirm state
+main	80026b3c	80026c6c	36	SYS	M	request_mode_change	Asks for a game mode change
+main	80026b60	80026c90	76	HUD	H	save_prompt_open	Opens "ENTER SAVE MENU?" question and pauses sound
+main	80026bac	80026cdc	852	HUD	H	save_prompt_update	Draws and runs the save question: yes, no, back
+main	80026f00	80027030	1044	HUD	H	pause_menu_update	Draws and runs PAUSED: continue, quit game, are you sure
+main	80027314	80027438	412	OBJ	H	path_node_event	Runs a path node's command: speed, sound, flags, speech, stop
+main	800274b0	800275d4	408	OBJ	H	path_follow_init	Puts a path follower on its start node, aimed at the next
+main	80027648	8002776c	1924	OBJ	H	path_follow_update	Moves a follower along nodes with smooth turning, loop, reverse, end stops
+main	80027dcc	80027ef0	232	COLL	H	path_nearest_node	Finds the path node nearest a position
+main	80027eb4	80027fd8	1548	CAM	H	path_project_position	Projects a point on a path; blends position, heading and node settings
+main	800284c0	800285e4	24	SYS	H	debug_print_stub_b	Empty; stripped error message function used by path code
+main	800284d8	800285fc	80	SND	H	sfx_channels_init	Clears the 16 game sound channels
+main	80028528	8002864c	60	SND	H	sfx_find_free_channel	Returns a free game sound channel or -1
+main	80028564	80028688	312	SND	H	sfx_play_on_entity	Queues a sound attached to an entity: volume, near and far distance
+main	8002869c	800287c0	272	SND	H	sfx_play	Queues a sound at a fixed position, or non-positional: volume, near and far distance
+main	800287ac	800288d0	332	SND	M	sfx_get_entity_section	Chooses the map section a door or entity sounds from
+main	800288f8	80028a1c	200	SND	H	sfx_release_entity	Detaches and fades all sounds of a deleted entity
+main	800289c0	80028ae4	220	SND	H	sfx_stop_on_entity	Stops or fades one sound, or all, on an entity
+main	80028a9c	80028bc0	100	SND	H	sfx_is_playing_on_entity	Tests whether an entity is playing a given sound
+main	80028b00	80028c24	128	SND	H	sfx_stop_all	Stops every game sound channel; no caller found in main program
+main	80028b80	80028ca4	116	SND	H	sound_pause_all	Pauses or resumes speech and all sound channels, and halves the music
+main	80028bf4	80028d18	84	SND	H	sfx_set_entity_volume	Sets volume of an entity's matching sounds
+main	80028c48	80028d6c	84	SND	H	sfx_set_entity_pitch	pitch of a sound of an entity: note x 512 plus 128ths; submarine and flight levels
+main	80028c9c	80028dc0	92	SND	H	sfx_lower_entity_volume	Lowers volume of an entity's sounds by a step
+main	80028cf8	80028e1c	1072	OBJ	H	entity_setup_from_definition	Fills a new entity from its definition: model, texture, script, position
+main	80029128	8002924c	208	OBJ	H	destroy_entities_using_pack	Removes all entities and particles that use a model pack
+main	800291f8	8002931c	24	SYS	H	debug_print_stub_c	Empty; stripped error message function used by entity loading
+main	80029210	80029334	208	MATH	H	vector_normalise	Divides a vector by its length
+main	800292e0	80029404	84	MATH	H	random_gameplay	Gameplay random number; returns the frame number during the demo
+main	80029334	80029458	164	MATH	H	random_gameplay_range	Gameplay random number below a limit; repeatable during demo
+main	800293d8	800294fc	44	MATH	H	random_visual	Second random generator, for effects
+main	80029404	80029528	128	MATH	H	random_visual_range	Second random generator, below a limit
+main	80029484	800295a8	40	MATH	H	random_seed	Resets both random generators to fixed seeds
+main	800294ac	800295d0	108	HUD	H	text_find_entry	Finds a text id in the current level's text table
+main	80029518	8002963c	36	HUD	H	text_get	Gets a text string by id
+main	8002953c	80029660	268	HUD	H	speech_text_wrap	Breaks the message into lines and counts lines and letters
+main	80029648	8002976c	400	SND	H	speech_get_clip	Gets speech clip number and length, varied by playable character
+main	800297d8	800298fc	40	SND	H	speech_has_clip	Tests whether a message has recorded speech
+main	80029800	80029924	300	HUD	H	message_start	Starts a spoken message with its text box, or queues it
+main	8002992c	80029a50	868	HUD	H	message_update	Runs message typing speed, queue, skip button and closing
+main	80029c90	80029db4	1148	HUD	H	message_draw	Draws the message box with portrait and typed text
+main	8002a10c	8002a300	96	MATH	M	scaled_angle_to_point	Angle difference to a point, scaled; no caller found
+main	8002a16c	8002a360	252	MATH	H	angle_difference_to_point	Yaw and pitch still needed to face a point
+main	8002a268	8002a45c	112	MATH	H	distance_largest_axis	Largest of the three axis distances
+main	8002a2d8	8002a4cc	140	MATH	H	rotate_2d	Rotates a 2D point by an angle
+main	8002a364	8002a558	120	MATH	H	rotate_by_pitch_yaw	Rotates a vector by two angles
+main	8002a3dc	8002a5d0	108	MATH	H	vector_length	Length of a 3D vector
+main	8002a448	8002a63c	100	MATH	H	vector_length_flat	Horizontal length of a vector
+main	8002a4ac	8002a6a0	204	MATH	H	look_at_angles	Pitch and yaw from one point to another
+main	8002a578	8002a76c	148	MATH	H	distance_3d	Distance between two points
+main	8002a60c	8002a800	132	MATH	H	distance_flat	Horizontal distance between two points
+main	8002a690	8002a884	148	AI	H	nearest_character_distance	Distance to the nearest non-player character
+main	8002a724	8002a918	44	MATH	H	distance_to_player	Distance from a point to the player
+main	8002a750	8002a944	44	MATH	H	distance_to_player_flat	Horizontal distance to the player; no caller found
+main	8002a77c	8002a970	56	MATH	H	heading_between	Heading from one point to another
+main	8002a7b4	8002a9a8	76	MATH	H	heading_off_target	Difference between an object's heading and a target
+main	8002a800	8002a9f4	744	COLL	H	body_gap	Gap between two bodies, allowing flattened or tall shapes; negative means touching
+main	8002aae8	8002acdc	152	MATH	H	distance_body_centres	Distance between two bodies using their centre heights
+main	8002ab80	8002ad74	112	FX	H	trails_init	Sets up 128 trail points and 32 trail lists
+main	8002abf0	8002ade4	212	FX	M	trail_add_points	Allocates trail points for an entity's trail or beam
+main	8002acc4	8002aeb8	100	FX	H	trail_free	Returns a trail's points to the free list
+main	8002ad28	8002af1c	160	FX	H	trail_release_entity	Frees or orphans trails of a deleted entity
+main	8002adc8	8002afbc	288	MATH	H	atan2	Angle from x and y by lookup table, 4096 per turn
+main	8002aee8	8002b0dc	8	SYS	H	empty_stub_d	Empty; called by the item message function
+main	8002aef0	8002b0e4	160	HUD	H	can_pause	True if not fading and player is not dying
+main	8002af90	8002b184	144	HUD	H	pause_check_and_run	Opens pause menu on Start, otherwise runs it
+main	8002b020	8002b214	536	HUD	H	backpack_check_open	Opens the backpack screen on Select where level allows
+main	8002b238	8002b42c	212	HUD	H	item_message_update	Old item-name messages with a 50-frame timer; partly unfinished
+main	8002b30c	8002b500	584	MILO	M	player_update_with_pad_guard	Player update around saved pad words
+main	8002b554	8002b748	136	CAM	H	camera_jump_to	Places camera and target at once and zeroes camera motion
+main	8002b5dc	8002b7d0	96	SND	M	music_play_for_checkpoint	Fades to the music track set for a section
+main	8002b63c	8002b830	252	CAM	H	camera_reset_behind_player	Places camera behind the player, distance depends on level
+main	8002b738	8002b92c	80	WORLD	M	entity_attach_to_portal	Links a door-type object with the map portal it covers
+main	8002b788	8002b97c	72	OBJ	H	placement_get_class	Looks up the entity class of a level placement
+main	8002b7d0	8002b9c4	72	OBJ	H	placement_get_type	Looks up the entity type of a level placement
+main	8002b818	8002ba0c	288	OBJ	H	placement_set_spawn_range	Sets how near the player must be for spawning
+main	8002b938	8002bb2c	380	OBJ	H	level_entities_reset	Deletes all spawned entities and restores placements from the start copy
+main	8002bab4	8002bca8	1112	CARD	H	level_state_pack_unpack	Writes or reads every placement's state in the save block, under 1000 bytes
+main	8002bf0c	8002c100	80	CARD	H	level_state_save	Stores checkpoint, level, character and placements in the save block
+main	8002bf5c	8002c150	56	CARD	H	level_state_load	Restarts from the saved checkpoint and restores placements
+main	8002bf94	8002c188	1600	OBJ	H	level_entities_init	At level start builds placement table, checkpoints, counters and restore copy
+main	8002c5d4	8002c7c8	236	OBJ	H	placement_record_size	Size of a packed placement record from its flags
+main	8002c6c0	8002c8b4	640	OBJ	H	placement_unpack	Expands a packed placement record into full form
+main	8002c940	8002cb34	788	OBJ	H	placement_write_back	Writes changed values back in the packed placement record
+main	8002cc54	8002ce48	732	OBJ	H	entities_spawn_near	Spawns placements near the camera, one thirtieth of the list per frame
+main	8002cf30	8002d124	8	SYS	H	empty_stub_e	Empty; called at level start
+main	8002cf38	8002d12c	1064	OBJ	H	placement_spawn	Creates the entity for one placement and applies its state
+main	8002d360	8002d554	180	OBJ	H	placement_respawn	Spawns a placement again, ignoring used and disabled flags
+main	8002d414	8002d608	156	OBJ	H	placement_get_entity	Returns a placement's entity, creating it if needed
+main	8002d4b0	8002d6a4	444	OBJ	H	entity_apply_state_flags	Applies enable flags; stores state and removes entity when finished
+main	8002d66c	8002d860	72	OBJ	H	entity_delayed_state	Counts down a delay, then applies the waiting state
+main	8002d6b4	8002d8a8	352	OBJ	H	entity_send_signal	Sets a linked entity's state; counts signals and fires on zero
+main	8002d814	8002da08	156	OBJ	H	entity_fire_links	Signals all four linked entities
+main	8002d8b0	8002daa4	144	OBJ	H	entity_fire_one_link	Signals one chosen link; used by animation commands
+main	8002d940	8002db34	204	OBJ	H	entity_on_removed	Marks the placement used, clears references, fires links on death
+main	8002da0c	8002dc00	168	OBJ	H	entity_owner_removed	Redirects or deletes an entity whose owner was removed
+main	8002dab4	8002dca8	188	OBJ	H	clear_references_to_entity	Clears all entities' and particles' references to a removed entity
+main	8002db70	8002dd64	2060	OBJ	H	trigger_update	Main trigger logic: timer, relay, camera, near player/character/object, player actions
+main	8002e37c	8002e590	328	OBJ	H	trigger_find_object	Finds an object of a given type within range
+main	8002e4c4	8002e6d8	256	OBJ	H	trigger_find_character	Finds a non-player character within range
+main	8002e5c4	8002e7d8	224	OBJ	H	trigger_camera_near	Tests whether the camera is within range
+main	8002e6a4	8002e8b8	276	OBJ	H	trigger_player_near	Tests whether player is within range and doing required action
+main	8002e7b8	8002e9cc	88	OBJ	M	player_action_matches	Tests player's animation against the action a trigger wants
+main	8002e810	8002ea24	8	OBJ	H	condition_never	Not a function: a case of the switch in player_action_matches
+main	8002e818	8002ea2c	108	OBJ	H	condition_type_list	Not a function: a case of the switch in player_action_matches
+main	8002e884	8002ea98	16	OBJ	H	condition_flag_set	Not a function: a case of the switch in player_action_matches
+main	8002e894	8002eaa8	8	OBJ	H	condition_always	Not a function: a case of the switch in player_action_matches
+main	8002e89c	8002eab0	224	OBJ	H	static_entities_despawn_check	Despawns static entities out of range or in inactive sections
+main	8002e97c	8002eb90	260	OBJ	H	entity_despawn_check	Per-entity check for delay, inactive section and distance
+main	8002ea80	8002ec94	296	OBJ	H	entity_despawn_store	Saves an entity's state to its placement and removes it
+main	8002eba8	8002edbc	396	OBJ	H	entity_despawn_if_far	Despawns after 45 failed distance checks, one check every 16 frames
+main	8002ed34	8002ef48	56	SYS	H	restart_at_checkpoint	Restarts from checkpoint now, or after a fade out
+main	8002ed6c	8002ef80	1008	SYS	H	do_checkpoint_restart	Reloads packs, entities, player, camera and music; handles no lives left
+main	8002f15c	8002f370	44	OBJ	H	entities_spawn_near_now	Runs the normal nearby-spawn pass
+main	8002f188	8002f39c	236	OBJ	H	entities_store_all	Stores and removes all but persistent entities after a restart
+main	8002f274	8002f488	2964	CAM	H	camera_trigger_update	Scripted camera shots: fixed, moving, path tracking; locks player and restores view
+main	8002fe08	8003001c	216	CAM	H	camera_triggers_cancel	Marks all camera triggers as finished
+main	8002fee0	800300f4	24	SYS	H	debug_print_stub_f	Empty; stripped error message function used by triggers and cameras
+main	8002fef8	8003010c	240	MILO	H	milo_choose_walk_run	Switches walk and run animations by stick strength: runs from 41, walks below 40
+main	8002ffe8	800301fc	3712	MILO	H	milo_ground_control	Land control: walk, run, jump, fall, land, attack, use item
+main	80030e68	80031084	8	SYS	H	empty_stub_g	Empty; called by the item message function
+main	80030e70	8003108c	1016	MILO	M	milo_push_path_object	Works an object left or right along its path, with limits
+main	80031268	80031484	120	MILO	M	milo_leave_aim_view	Leaves first-person aim view and restores the follow camera
+main	800312e0	800314fc	3024	MILO	H	milo_update	Main player control: chooses land, swim, aim; warnings, damage tint, footing
+main	80031eb0	800320e4	1364	MILO	H	milo_try_grab	Tests for a ledge, wall or overhead grab and starts it
+main	80032404	80032638	848	MILO	H	milo_ledge_hang	Ledge hanging: pull up, drop to climb, let go
+main	80032754	80032988	1124	MILO	H	milo_overhead_climb	Moves along overhead bars hand by hand
+main	80032bb8	80032dec	3724	MILO	H	milo_swim_control	Swimming on and under water; air meter, drowning, bubbles, leaping out
+main	80033a44	80033c84	2120	MILO	H	milo_wall_climb	Climbs walls and ladders in four directions; top, bottom, jump off
+main	8003428c	800344cc	432	FX	H	particle_bubble_rise	Bubble wobbles upwards, becomes a ring at the water surface
+main	8003443c	8003467c	136	FX	H	particle_bubble_small	Simple rising bubble, random size, fades out
+main	800344c4	80034704	116	FX	H	particle_puff_grow	Small puff rises, grows and fades
+main	80034538	80034778	276	FX	H	particle_spray_at_player	Grains thrown out in front of the player, fading
+main	8003464c	8003488c	272	FX	H	particle_grit_at_player	Falling grit thrown out from the player
+main	8003475c	8003499c	432	FX	H	particle_dust_by_surface	Dust puff coloured by the ground type under the player
+main	8003490c	80034b4c	424	FX	H	particle_grit_by_surface	Falling grit coloured by the ground type
+main	80034ab4	80034cf4	132	FX	H	particle_smoke_rise	Slowly rising, growing smoke that fades
+main	80034b38	80034d78	204	FX	H	particle_blue_sparkle	Blue sparkle at a random nearby offset, fading
+main	80034c04	80034e44	100	FX	H	particle_grow_fade	Particle with random life that grows and fades
+main	80034c68	80034ea8	28	FX	H	particle_footprint	Behaviour of one particle type
+main	80034c84	80034ec4	36	FX	H	particle_footprint_lasting	Behaviour of one particle type
+main	80034ca8	80034ee8	300	FX	H	particle_water_droplet	Splash droplet; makes a ripple when it falls back
+main	80034dd4	80035014	80	FX	H	particle_ripple_small	Behaviour of one particle type
+main	80034e24	80035064	88	FX	H	particle_ripple_swimmer	Behaviour of one particle type
+main	80034e7c	800350bc	312	FX	H	particle_spiral_out	Particle rises while spiralling outwards
+main	80034fb4	800351f4	544	FX	M	marker_above_player	Fading marker above player's head while something can be used
+main	800351d4	80035414	372	FX	H	glow_on_hands	Glow fixed to two model points of its owner, shrinking
+main	80035348	80035588	168	FX	H	particle_pickup_flash	Behaviour of one particle type
+main	800353f0	80035630	68	FX	H	particle_glow_on_owner	Behaviour of one particle type
+main	80035434	80035674	112	FX	H	particle_random_size_fade	Particle with random size, fades with remaining life
+main	800354a4	800356e4	8	FX	H	particle_arc_end	Behaviour of one particle type
+main	800354ac	800356ec	72	FX	H	particle_emit_spirals	Meant to spawn a spiral particle on its first frame
+main	800354f4	80035734	144	FX	H	particle_jump_fall_fade	Particle thrown up, slows, falls and fades
+main	80035584	800357c4	344	FX	H	particle_spiral_fade	Rising spiral particle that fades out
+main	800356dc	8003591c	108	FX	H	particle_bubble_quick	Behaviour of one particle type
+main	80035748	80035988	20	FX	H	particle_rise_steadily	Behaviour of one particle type
+main	8003575c	8003599c	84	FX	H	particle_jet_flame	Behaviour of one particle type
+main	800357b0	800359f0	216	FX	H	particle_jet_cloud	Behaviour of one particle type
+main	80035888	80035ac8	820	FX	H	particle_swarm	Yellow lights wander randomly around their owner
+main	80035bbc	80035dfc	240	FX	H	particle_drip	Drip falls to surface, plays a sound, becomes a spreading ring
+main	80035cac	80035eec	344	FX	H	particle_drift_up	Particle drifts upwards with a circling wobble
+main	80035e04	80036044	48	FX	H	particle_drift_sideways	Behaviour of one particle type
+main	80035e34	80036074	268	FX	H	particle_rise_grow	Particle rises in a small circle, grows and fades
+main	80035f40	80036180	468	FX	H	particle_scatter_grow	Particle at a random nearby offset, grows and fades
+main	80036114	80036354	376	FX	H	particle_burst_out	Particle flies out in a random direction and fades
+main	8003628c	800364cc	924	FX	H	particle_orbit_owner_a	Colour-changing light orbits its owner, spreads out when owner ends
+main	80036628	80036868	976	FX	H	particle_orbit_owner_b	Second orbiting light: larger, opposite direction
+main	800369f8	80036c38	336	FX	H	particle_wander_near_owner	Green light moves between random targets near its owner
+main	80036b48	80036d88	148	FX	H	particle_blob_shadow	Behaviour of one particle type
+main	80036bdc	80036e1c	52	FX	H	particles_alloc	Allocates memory for 200 particles and sets up lists
+main	80036c10	80036e50	48	FX	H	particles_clear	Clears all particles
+main	80036c40	80036e80	104	FX	H	particles_link_free_list	Links 200 particles into the free list
+main	80036ca8	80036ee8	472	FX	H	particle_setup	Fills a particle from its type table: texture, life, size, damage
+main	80036e80	800370c0	68	FX	H	particle_find_replaceable	Finds the oldest particle of low enough priority to reuse
+main	80036ec4	80037104	376	FX	H	particles_spawn_burst	Spawns many particles with random offsets and speeds
+main	8003703c	8003727c	76	FX	H	particle_spawn_whole_units	Spawns a particle at whole-unit coordinates; no caller found
+main	80037088	800372c8	52	FX	H	particle_spawn_xyz	Spawns a particle from separate x, y, z values
+main	800370bc	800372fc	40	FX	H	particle_spawn_at_body	Spawns a particle at a body's position and section
+main	800370e4	80037324	224	FX	H	particle_spawn	Takes a free or low-priority particle and sets it up
+main	800371c4	80037404	480	FX	H	particles_update	Ages, moves and updates all particles once per frame
+main	800373a4	800375e4	68	FX	H	particles_owner_removed	Ends particles that belong to a removed entity
+main	800373e8	80037628	772	COLL	H	particle_hit_characters	Tests damaging particles against player and characters, deals damage
+main	800376ec	8003792c	72	FX	H	particles_kill_by_pack	Ends particles whose texture pack is being unloaded
+main	80037734	80037974	180	AI	H	character_take_damage	Lowers non-player health; starts death animation at zero
+main	800377e8	80037a28	664	COLL	H	apply_ground_effects	Applies floor type: bounce, slow down, hazard, slide counters
+main	80037a80	80037cc0	840	COLL	H	move_and_collide_all	Moves all moving entities in sub-steps with collision each step
+main	80037dc8	80038008	676	MILO	H	milo_fall_death	Fall into a pit: shrink, fade, lose 10 health, restart
+main	8003806c	800382ac	392	MILO	H	milo_touch_hazard	Hurts player on harmful floors: burn, damage, bottomless pit
+main	800381f4	80038434	296	AI	H	character_touch_hazard	Harmful floors for non-players: burn, die, shrink away
+main	8003831c	8003855c	92	COLL	H	apply_knockback	Pushes a body away along an angle, halved in air
+main	80038378	800385b8	404	COLL	H	collide_pickups	Tests collecting entities against pick-ups and marks collected
+main	8003850c	8003874c	572	COLL	H	collide_missiles	Tests missiles against player and other entities
+main	80038748	80038988	912	COLL	H	collide_melee_attacks	Tests attack spheres on model points against characters
+main	80038ad8	80038d18	776	COLL	H	collide_bodies_push_apart	Pushes overlapping bodies apart, sharing movement if both can move
+main	80038de0	80039020	756	COLL	H	melee_hit_scan	Tests attacker against hittable entities by reach and angle, applies hits
+main	800390d4	80039314	88	COLL	H	mark_missile_touched	Marks a pick-up (kind 4) as collected; called by collide_pickups
+main	8003912c	8003936c	480	COLL	H	apply_melee_hit	Applies melee damage, hit reaction animation and knock-back to a victim
+main	8003930c	8003954c	764	COLL	H	apply_missile_hit	Applies a missile's damage and hit reaction, marks the missile spent
+main	80039608	80039848	308	SYS	H	new_game_progress_reset	Resets lives 5, health 50, level 2 and saved progress flags
+main	80039714	80039954	0	SYS	M	load_chosen_level	Starts the level chosen on the map
+main	8003973c	8003997c	100	SYS	M	checkpoint_store_progress	Copies lives, health, counters and inventory into the saved-game block
+main	800397a0	800399e0	128	SYS	M	checkpoint_restore_progress	Restores lives, health, counters and inventory from the saved-game block
+main	80039820	80039a60	232	SYS	M	level_exit_trigger	Trigger callback: marks level finished, stores next level, starts exit sequence
+main	80039908	80039b48	156	SYS	M	level_exit_choose_next	Chooses the next level and leaves the current one
+main	800399a4	80039be4	144	SYS	M	level_exit_update	Steps the level-exit sequence: short wait, then fade to next mode
+main	80039a34	80039c74	192	SYS	H	mode_draw_dispatch	Calls the drawing routine of the current game mode (7-entry table)
+main	80039af4	80039d34	228	SYS	H	mode_update_dispatch	Calls the update routine of the current game mode, counts frames
+main	80039bd8	80039e18	124	SYS	H	game_state_init	Clears the 0x508-byte save block, sets default options, resets progress
+main	80039c54	80039e9c	276	COLL	H	entity_direction	Normalised direction between two bodies' centres, scaled to 0x400
+main	80039d68	80039fb0	72	ANIM	H	force_idle_animation	Forces an entity straight to its idle script (0x4000002)
+main	80039db0	80039ff8	16	ANIM	H	stub_39db0	Empty function, called from two entity routines
+main	80039dc0	8003a008	64	ANIM	H	start_queued_animation	Switches to the queued script if it differs from the current one
+main	80039e00	8003a048	36	ANIM	H	request_animation	Shorthand for changing script with default blend settings
+main	80039e24	8003a06c	436	ANIM	H	set_animation_script	Changes an entity's script by priority class, clearing movement state
+main	80039fd8	8003a220	704	ANIM	H	update_animation	Per-frame animation: blends frames, runs script commands until a wait
+main	8003a298	8003a4e0	224	ANIM	H	unpack_script_command	Copies a script command and pads missing arguments with zero
+main	8003a378	8003a5c0	4644	ANIM	H	run_script_opcode	Script opcodes: frames, bones, textures, sounds, spawns, cutscene camera, custom commands
+main	8003b59c	8003b7e4	140	ANIM	H	cmd_blend_to_script	Command 50: jump to script with blend, or none during flag 0x10
+main	8003b628	8003b870	44	ANIM	M	cmd_stop_stream	Command 49: stops or fades the streamed audio
+main	8003b654	8003b89c	260	ANIM	M	cmd_pick_climb_transition	Command 47: picks next Milo script from his movement state
+main	8003b758	8003b9a0	60	ANIM	H	cmd_stop_sounds	Command 46: fades out all sounds of this entity
+main	8003b794	8003b9dc	152	ANIM	H	cmd_scene_flags	Animation script command 45: sets cutscene flags
+main	8003b82c	8003ba74	144	ANIM	H	cmd_wait_until_speech_ends	Animation script command 44
+main	8003b8bc	8003bb04	36	ANIM	M	cmd_play_speech	Command 43: plays the given speech or message id
+main	8003b8e0	8003bb28	292	ANIM	M	cmd_wait_until_hit	Command 41: makes entity hittable, sets height, waits for a hit
+main	8003ba04	8003bc4c	804	ANIM	H	footstep_effect	Footstep: surface sound plus dust, splash or drip particle at the foot
+main	8003bd28	8003bf70	228	ANIM	H	cmd_footstep	Command 40: left or right footstep with speed-based volume
+main	8003be0c	8003c054	44	ANIM	H	cmd_change_level	Animation script command 37
+main	8003be38	8003c080	60	ANIM	H	cmd_restore_camera	Command 36: saves (not restores) camera state for cutscene, refreshes entities around Milo
+main	8003be74	8003c0bc	364	ANIM	H	cmd_random_script	Command 34 RequestRandomScript: jumps to one of up to five scripts
+main	8003bfe0	8003c228	72	ANIM	H	cmd_fire_targets	Command 33: activates one or all linked triggers
+main	8003c028	8003c270	80	ANIM	H	cmd_set_step_surface	Animation script command 30: sets a byte, probably the surface of the steps
+main	8003c078	8003c2c0	76	ANIM	H	cmd_trigger_if_milo_on	Command 29: activates links while Milo stands on this entity
+main	8003c0c4	8003c30c	108	ANIM	H	cmd_wait_until_no_message	Command 28 CMD_WaitUntilNoMessage: waits while messages keep arriving
+main	8003c130	8003c378	80	ANIM	H	cmd_wait_until_milo_far	Command 27: waits until Milo is beyond given distance
+main	8003c180	8003c3c8	104	ANIM	H	cmd_set_trails	Animation script command 26
+main	8003c1e8	8003c430	292	ANIM	M	cmd_water_splash	Command 25: ripple and ten drops at a joint near the water surface
+main	8003c30c	8003c554	24	ANIM	H	cmd_set_hand	Animation script command 24: sets control+0x6c
+main	8003c324	8003c56c	292	ANIM	H	cmd_enemy_fire_missile	Command 23: fires missile from a joint, type chosen by character
+main	8003c448	8003c690	200	ANIM	H	cmd_action_activate	Command 21: Milo fires the action trigger, Vinny drops his explosive
+main	8003c510	8003c758	520	ANIM	H	cmd_fade_out_die	Command 20: fades entity out, removes it, or restarts Milo
+main	8003c718	8003c960	476	ANIM	H	cmd_set_combat_flags	Command 22: sets damage, reaction script and hit flags
+main	8003c8f4	8003cb3c	284	ANIM	H	cmd_swim_push	Animation script command 19
+main	8003ca10	8003cc58	344	ANIM	H	cmd_melee_strike	Command 17: runs hit check now, Milo's hit sound and ground effect
+main	8003cb68	8003cdb0	484	ANIM	H	cmd_break_apart	Command 16: replaces entity with debris of up to eight pieces
+main	8003cd4c	8003cf94	268	ANIM	H	cmd_combo_next	Command 15: continues Milo's attack combo or returns to idle
+main	8003ce58	8003d0a0	64	ANIM	H	cmd_goto_script	Command 1: jumps to the given script
+main	8003ce98	8003d0e0	96	ANIM	H	cmd_goto_script_blend	Command 42: jumps to the given script with blend time
+main	8003cef8	8003d140	48	ANIM	H	cmd_repeat_step	Animation script command 3
+main	8003cf28	8003d170	128	ANIM	H	cmd_crouch	Animation script command 8
+main	8003cfa8	8003d1f0	472	ANIM	H	cmd_player_fire_missile	Command 6: fires chosen weapon from joint; Mole fires three
+main	8003d180	8003d3c8	16	ANIM	H	cmd_end_step	Animation script command 5
+main	8003d190	8003d3d8	276	ANIM	H	cmd_jump_takeoff	Command 2: sets jump state and per-character upward speed
+main	8003d2a4	8003d4ec	188	ANIM	M	cmd_spawn_trigger_item	Command 14: spawns item set in the trigger, optionally at linked place
+main	8003d360	8003d5a8	108	ANIM	H	cmd_give_item	Command 35: puts the trigger's item in the backpack, shows name
+main	8003d3cc	8003d614	152	ANIM	H	cmd_camera_shake	Command 12: starts camera shake and pad rumble
+main	8003d464	8003d6ac	8	ANIM	H	cmd_nothing	Animation script command 32
+main	8003d46c	8003d6b4	8	ANIM	H	cmd_label	Animation script command 31: the label script_skip_to_label counts
+main	8003d474	8003d6bc	384	ANIM	H	script_skip_to_label	Fast-forwards script to its Nth marker, applying needed commands
+main	8003d5f4	8003d83c	100	ANIM	H	cmd_resume_at_label	Command 9: skips to the label stored in the trigger
+main	8003d658	8003d8a0	416	ANIM	H	cmd_wait_for_message	Command 7: waits for trigger message, counts it, handles cutscene end
+main	8003d7f8	8003da40	92	ANIM	H	cmd_wait_until_ridden	Command 18: waits until Milo stands on it, then fires links
+main	8003d854	8003da9c	736	ANIM	H	cmd_start_particle_system	Command 4: creates a particle emitter from script arguments
+main	8003db34	8003dd7c	108	ANIM	M	cmd_door_goto_script	Command 13: shuts door's section link, then jumps to script
+main	8003dba0	8003dde8	580	ANIM	H	cmd_wait_open_door	Command 10: waits for message or nearby hero, opens door link
+main	8003dde4	8003e02c	364	ANIM	H	cmd_wait_door_clear	Command 11: waits until heroes and camera leave the doorway
+main	8003df50	8003e198	120	ANIM	H	cmd_load_models	Command 38: queues loading of listed model files
+main	8003dfc8	8003e210	208	ANIM	H	cmd_unload_models	Command 39: deletes users of listed models, unloads the files
+main	8003e098	8003e2e0	68	ANIM	H	script_is_class	True if script id belongs to the given class (idle, attack, death...)
+main	8003e0dc	8003e324	300	ANIM	H	cmd_spawn_particles	Command 48: spawns N particles of type 0x34 or 0x35
+main	8003e208	8003e450	24	SYS	H	debug_printf_stub	Empty: stripped error printer used by the animation code
+main	8003e220	8003e468	32	OBJ	H	entity_lists_clear	Clears the twelve entity list heads
+main	8003e240	8003e488	184	OBJ	H	entity_lists_relink	Adds or removes entity from the twelve lists after flag changes
+main	8003e2f8	8003e540	44	OBJ	H	entity_suspend	Moves entity to the suspended list, remembering its lists
+main	8003e324	8003e56c	36	OBJ	H	entity_resume	Puts a suspended entity back on its former lists
+main	8003e348	8003e590	16	SYS	M	set_screen_message	Sets a text and frame count shown at screen top-left
+main	8003e358	8003e5a0	12	SYS	H	cancel_after_fade	Cancels the function waiting for fade-out
+main	8003e364	8003e5ac	68	SYS	H	run_after_fade	Starts screen and sound fade-out, then calls given function
+main	8003e3a8	8003e5f0	88	SYS	H	after_fade_update	When the fade ends, calls the waiting function
+main	8003e400	8003e648	92	HUD	M	prompt_screen_update	Draws a prompt screen; when closed, runs a pending entity routine
+main	8003e45c	8003e6a4	732	SYS	H	update_world	Per-frame order of all game objects; stores step number 0-18 for crash tracing
+main	8003e738	8003e8f8	288	OBJ	H	entity_update	Runs one entity: water, type update, own function, movement, colour fade
+main	8003e858	8003ea18	128	OBJ	H	update_active_entities	Updates all active entities not on the platform or missile lists
+main	8003e8d8	8003ea98	412	OBJ	H	update_misc_entities	Updates list 11 entities, bones, looping sounds and special scripts
+main	8003ea74	8003ec34	176	OBJ	H	update_triggers	Updates all triggers and scripted zones
+main	8003eb24	8003ece4	116	OBJ	M	update_platforms_first	Updates moving platforms before the entities that ride them
+main	8003eb98	8003ed58	256	ANIM	M	update_animated_entities	Advances animation of flagged entities and their two joint-pair trails
+main	8003ec98	8003ee58	92	OBJ	H	carry_riders	Moves entities along with the platform they stand on
+main	8003ecf4	8003eeb4	584	OBJ	H	entity_apply_motion	Adds gravity, speed and turning, damping, finds the entity's section
+main	8003ef3c	8003f0fc	216	OBJ	H	delete_finished_entities	Removes entities marked for deletion and fixes their owners
+main	8003f014	8003f1d4	108	ANIM	H	attach_to_parent_joint	Places entity at a joint of its parent model
+main	8003f080	8003f240	652	ANIM	H	update_script_bones	Advances scripted bone moves, turns, scale and transparency per frame
+main	8003f30c	8003f4cc	52	SYS	H	item_heap_init	Allocates the 128 KB item memory and resets it
+main	8003f340	8003f500	48	SYS	H	item_heap_reset	Marks the whole item memory as one free block
+main	8003f370	8003f530	400	SYS	H	item_heap_find_block	Takes a free block, splits it, optionally zeroes (add_memory_item2)
+main	8003f500	8003f6c0	92	SYS	H	item_heap_alloc	Allocates item memory, merging free blocks and retrying once
+main	8003f55c	8003f71c	108	SYS	H	item_heap_free	Frees a block and joins it with the next free one
+main	8003f5c8	8003f788	220	SYS	H	item_heap_merge	Joins neighbouring free blocks throughout the item memory
+main	8003f6a4	8003f864	24	SYS	H	debug_printf_stub2	Empty: stripped error printer of the memory manager
+main	8003f6bc	8003f87c	164	SYS	H	level_objects_init	Resets entities, item memory and loads the level's trigger table
+main	8003f760	8003f920	440	SYS	H	level_objects_start	Creates starting entities, measures camera offset, stores restart position
+main	8003f918	8003fad8	212	SYS	M	level_special_start	Per-level special start code through a 16-entry table
+main	8003f9ec	8003fbac	236	MILO	H	select_hero_model	Chooses the hero's model by level, save or demo setting
+main	8003fad8	8003fc98	64	OBJ	H	spawn_entity_units	Creates an entity at whole-unit coordinates
+main	8003fb18	8003fcd8	52	OBJ	H	spawn_entity_wrap	Creates an entity, passing the caller's arguments through
+main	8003fb4c	8003fd0c	108	OBJ	H	spawn_entity_like	Creates an entity at another's position, copying its water state
+main	8003fbb8	8003fd78	80	OBJ	H	spawn_entity_above	Creates an entity at a height offset within another's section
+main	8003fc08	8003fdc8	52	OBJ	H	spawn_entity_wrap2	Creates an entity, passing the caller's arguments through
+main	8003fc3c	8003fdfc	60	OBJ	H	spawn_owned_units	Creates an owned entity at whole-unit coordinates
+main	8003fc78	8003fe38	100	OBJ	H	spawn_owned_like	Creates an owned entity at another's position
+main	8003fcdc	8003fe9c	68	OBJ	H	spawn_owned_at_joint	Creates an owned entity at an unscaled position vector
+main	8003fd20	8003fee0	116	OBJ	H	spawn_owned_entity	Creates an entity and links it to its owner
+main	8003fd94	8003ff54	616	OBJ	H	create_entity	Main entity constructor for hero, enemy, camera, object and trigger
+main	8003fffc	800401bc	56	OBJ	M	entity_default_lists	Puts new entity on the active or trigger list by type
+main	80040034	800401f4	12	OBJ	H	store_result_field	Not a function: the end of entity_default_lists
+main	80040040	80040200	456	OBJ	H	entity_init_brain	Fills character defaults: scripts, start position, sight settings, water model
+main	80040208	800403c8	32	OBJ	H	entities_drop_draw_data	Drops the drawing data of every active entity
+main	80040228	800403e8	128	OBJ	H	entity_alloc	Allocates and clears a 0xAC-byte entity record
+main	800402a8	80040468	112	OBJ	H	entity_free_parts	Frees an entity's attached component blocks
+main	80040318	800404d8	112	OBJ	H	entity_delete	Stops sounds, unlinks and frees an entity
+main	80040388	80040548	232	OBJ	H	entity_alloc_parts	Allocates the component blocks requested by the entity's bit mask
+main	80040470	80040630	92	OBJ	H	delete_owned_entities	Deletes all entities owned by the given one
+main	800404cc	8004068c	128	MILO	M	hero_set_ability_flags	Sets item in use and ability flags by hero character
+main	8004054c	8004070c	332	MILO	H	hero_rebuild	Rebuilds hero after character change: model, camera, idle script
+main	80040698	80040858	456	MILO	H	hero_init	Sets the hero's starting values and default health, points camera at him
+main	80040860	80040a20	152	SYS	H	pick_next_demo	Picks next attract-mode level from four, or ends demo
+main	800408f8	80040ab8	280	WORLD	H	world_setup_zones	Registers level map, halves and limits zone draw distances, notes weather
+main	80040a10	80040bd0	212	SYS	M	level_view_start	First view of a level: camera, matrices, visibility, effects, wave table
+main	80040ae4	80040ca4	84	SYS	H	level_shutdown	Stops drawing, frees level memory and clears current pointers
+main	80040b38	80040cf8	120	SYS	H	level_start_normal	Starts a level: entities, view, then streams nearby sections
+main	80040bb0	80040d70	116	SYS	M	level_start_special	Starts special levels using their own code block, streams sections
+main	80040c24	80040de4	216	FILE	H	loading_screen_load	Loads the loading-screen file and picture for the level
+main	80040cfc	80040ebc	44	FILE	H	loading_screen_free	Unloads the loading-screen file
+main	80040d28	80040ee8	152	HUD	H	loading_screen_draw	Draws the level's loading picture and text
+main	80040dc0	80040f80	864	SYS	H	level_load_update	Six-step level loading state machine, waits for the disc
+main	80041120	800412e0	120	SYS	H	level_unload_files	Frees level's own files, lights and memory, reloads disc directory
+main	80041198	80041358	8	SYS	H	mode_draw_none	Empty drawing routine of one game mode
+main	800411a0	80041360	216	SYS	M	level_resume	Waits for disc, rebuilds view and streaming, fades level in
+main	80041278	80041438	952	CAM	H	build_view_matrices	Builds camera, sky and light matrices from camera and target
+main	80041630	800417f0	208	WORLD	M	underwater_draw_order	Sets water drawing-order offsets by whether camera and Milo are underwater
+main	80041700	800418c0	836	WORLD	M	camera_start_section	Finds the section visibility starts from; toggles underwater sound
+main	80041a44	80041c04	348	SYS	H	level_draw_frame	Draws one level frame: view, world, trails, HUD, entities
+main	80041ba0	80041d60	508	SYS	H	level_update_frame	One level frame: pads, camera, world update, trails, pause check
+main	80041d9c	80041f5c	284	FILE	H	bank_start_read	Allocates memory and starts reading one section bank of a file
+main	80041eb8	80042078	164	FILE	H	bank_finish_read	After read: uploads textures, fixes pointers, lights section, trims memory
+main	80041f5c	8004211c	44	FILE	H	cb_bank_start	Disc queue callback: start bank read
+main	80041f88	80042148	40	FILE	H	cb_bank_finish	Disc queue callback: finish bank read
+main	80041fb0	80042170	76	FILE	H	cb_bank_retry	Disc queue callback: unload bank and request it again
+main	80041ffc	800421bc	40	FILE	H	cb_bank_cancel	Disc queue callback: unload bank
+main	80042024	800421e4	64	FILE	H	bank_request_by_id	Finds file by id and requests one of its banks
+main	80042064	80042224	280	FILE	H	bank_request	Queues a bank for loading, optionally waiting until it is ready
+main	8004217c	8004233c	272	WORLD	M	section_free_object_data	Releases drawing data of static objects in an unloaded bank
+main	8004228c	8004244c	260	SND	H	section_stop_sounds	Stops ambient sounds of sections in an unloaded bank
+main	80042390	80042550	384	FILE	H	bank_unload	Cancels or unloads a bank, freeing textures, sounds and memory
+main	80042510	800426d0	60	FILE	H	file_restore_bank_table	Copies a file's bank table into its header
+main	8004254c	8004270c	560	FILE	H	file_start_read	Allocates memory and starts reading a model file, in stages if large
+main	8004277c	8004293c	540	FILE	H	file_finish_read	Finishes a file: textures, registration, pointers, preloads needed models
+main	80042998	80042b58	44	FILE	H	cb_file_start	Disc queue callback: start file read
+main	800429c4	80042b84	56	FILE	H	cb_file_retry	Disc queue callback: unload file and request it again
+main	800429fc	80042bbc	32	FILE	H	cb_file_cancel	Disc queue callback: unload file
+main	80042a1c	80042bdc	40	FILE	H	cb_file_finish	Disc queue callback: finish file read
+main	80042a44	80042c04	16	FILE	H	file_load_by_id	Finds a file by id and loads it
+main	80042a54		32	FILE	H	file_load_wrap	Passes its arguments to the file loader
+main	80042a74	80042c34	352	FILE	H	file_load	Loads a model file and its sounds; optional wait and keep flag
+main	80042bd4	80042d94	256	FILE	H	preload_script_models	Loads every model file named by a script's first command
+main	80042cd4	80042e94	116	FILE	H	file_unload_banks	Unloads all banks of a file
+main	80042d48	80042f08	32	FILE	H	file_unload_from_field	Unloads a file given a pointer to its second field
+main	80042d68	80042f28	40	FILE	H	file_unload_by_id	Finds a file by id and unloads it
+main	80042d90	80042f50	276	FILE	H	file_unload	Unloads a file: banks, sounds, textures, memory
+main	80042ea4	80043064	1376	GFX	H	geo_download_gfx	GEO_DownLoadGfx: unpacks and uploads textures and palettes, builds texture table
+main	80043404	-	108	GFX	M	geo_download_gfx_tail	Tail of GEO_DownLoadGfx split off by Ghidra, not separate
+main	80043470	80043630	364	GFX	H	free_textures	Frees video memory and palettes of a file or bank
+main	800435dc	8004379c	92	FILE	H	loaded_files_add	Adds a file to the 32-entry loaded list
+main	80043638	800437f8	40	FILE	H	loaded_files_remove	Removes a file from the loaded list
+main	80043660	80043820	232	FILE	H	find_file	Finds a GFXFILE directory entry by id, with cache
+main	80043748	80043908	36	FILE	H	find_sound_file	Finds an entry of the directory's second (sound) group
+main	8004376c	8004392c	72	FILE	H	find_bank	Turns a bank id (0x08......) into its index
+main	800437b4	80043974	448	FILE	H	directory_load	Loads the GFXFILE directory and looks up the common files
+main	80043974	80043b34	40	FILE	H	directory_load_if_needed	Loads the GFXFILE directory if absent
+main	8004399c	80043b5c	308	GFX	H	queue_vram_copy	Queues a video-memory copy packet in the drawing list
+main	80043ad0	80043c90	1376	GFX	H	animate_textures	Runs frame-cycling, scrolling and object-frame animation for one file; kind 4 moves the palette, not the picture
+main	80044030	800441f0	120	GFX	H	animate_file	Animates one file's textures and runs its colour-light callbacks
+main	800440a8	80044268	104	GFX	H	animate_all_files	Animates textures of all loaded files, saves the overwritten area
+main	80044110	800442d0	356	FILE	H	file_fix_pointers	Resolves a file's model, animation and section pointers
+main	80044274	80044434	44	FILE	H	fix_all_files	Re-resolves pointers of all files after memory moves
+main	800442a0	80044460	108	FILE	H	for_each_loaded_file	Calls a function for each loaded file
+main	8004430c	800444cc	320	GFX	H	texture_vram_rect	Gives a texture frame's position, size and palette in video memory
+main	8004444c	8004460c	140	GFX	H	find_texture	Returns texture record by id or index
+main	800444d8	80044698	128	GFX	H	texture_index	Turns a texture id (0x05......) into its index
+main	80044558	80044718	104	ANIM	H	model_index	Turns a model id (0x02......) into its index in a file
+main	800445c0	80044780	128	ANIM	H	skin_anim_index	Turns an animation id (0x03......) into its index in a file
+main	80044640	80044800	60	ANIM	H	anim_frame_count	Returns the frame count of an animation
+main	8004467c	8004483c	104	ANIM	M	skin_index	Finds an entry in the file's skin or body table
+main	800446e4	800448a4	112	ANIM	M	anim_frame_offset_data	Returns data attached to one frame of an animation
+main	80044754	80044914	88	ANIM	H	script_index	Turns a script id (0x04......) into its table index
+main	800447ac	8004496c	148	ANIM	H	find_script	Returns the offset of a script in its file
+main	80044840	80044a00	124	ANIM	H	script_id_at	Returns the stored id of a script given id or index
+main	800448bc	80044a7c	104	ANIM	M	script_shared_data	Returns entry N of the script table's extra data
+main	80044924	80044ae4	108	ANIM	M	script_bone_count	Returns a script's 16-bit value, used as scripted bone count
+main	80044990	80044b50	112	ANIM	H	resolve_anim_pointer	Resolves animation data address, 0 if its bank is not loaded
+main	80044a00	80044bc0	244	ANIM	H	find_anim_lod	Returns animation record, following distance detail links and chosen skin
+main	80044af4	80044cb4	64	ANIM	H	anim_frame	Returns the pointer to one animation frame, limited to last
+main	80044b34	80044cf4	44	ANIM	H	skin_record	Returns the address of a skin table entry
+main	80044b60	80044d20	112	ANIM	H	resolve_model_pointer	Resolves model data address, 0 if its bank is not loaded
+main	80044bd0	80044d90	140	FILE	H	bank_is_loaded	True if the given bank is in memory
+main	80044c5c	80044e1c	24	SYS	H	debug_printf_stub3	Empty: stripped error printer of the graphics loader
+main	80044c74	80044e34	232	WORLD	H	draw_world	Sets GTE and scratchpad, draws sections, static objects, more layers
+main	80044d5c	80044f1c	296	GFX	H	box_touches_lights	Marks an object with the dynamic lights reaching its bounding box
+main	80044e84	80045044	404	WORLD	H	project_bounding_box	Projects box corners, rejects off-screen, returns near and far depth
+main	80045018	800451d8	932	WORLD	H	draw_sections	Draws visible sections, choosing near textured or far plain version
+main	800453bc	8004557c	1464	WORLD	H	draw_static_objects	Culls and draws static objects placed in visible sections
+main	80045974	80045b34	752	GFX	H	light_model	Applies dynamic lights to a rotated model's vertex colours
+main	80045c64	80045e24	396	WORLD	H	draw_static_model	Draws one rigid model, blending near and far versions
+main	80045df0	80045fb0	748	WORLD	H	draw_far_mesh	Hand-tuned strip drawer for distant untextured shaded polygons
+main	800460dc	8004629c	1796	WORLD	H	draw_near_mesh	Hand-tuned strip drawer for textured polygons with clipping and fog
+main	800467e0	800469a0	248	WORLD	H	fog_vertex_colours	Blends polygon corner colours toward fog by depth
+main	800468d8	80046a98	6972	WORLD	H	draw_subdivided_poly	Splits near textured polygons to cut warping; seam fixing; 7 KB routine
+main	80048414	800485d4	104	WORLD	H	near_colour_blend	Blends vertex colours of very near points by depth
+main	8004847c	8004863c	884	WORLD	H	draw_poly_layers	Draws extra texture layers over an already drawn polygon
+main	800487f0	800489b0	260	WORLD	H	fog_layer_colours	Fogs the vertex colours of an extra texture layer
+main	800488f4	80048ab4	172	WORLD	M	mesh_animator_a	Moves a section's mesh with the frame counter
+main	800489a0	80048b60	216	WORLD	M	mesh_animator_b	Moves a section's mesh, second kind
+main	80048a78	80048c38	176	WORLD	M	run_mesh_animators	Runs a mesh's vertex animation functions (water) from a table
+main	80048b28	80048ce8	148	WORLD	M	animate_section_meshes	Runs vertex animation for a section's listed meshes
+main	80048bbc	80048d7c	152	GFX	H	animate_vertex_colours	Blends vertex colours toward an animated texture-light colour by table
+main	80048c54	80048e14	208	WORLD	H	mesh_light	Adds a light with its own strength to mesh corners
+main	80048d24	80048ee4	336	GFX	M	ripple_vertex_colours	Sine-wave colour pulse over listed vertices; probably used as callback
+main	80048e74	80049034	708	GFX	H	light_section_meshes	Applies dynamic lights and colour animation to drawn meshes
+main	80049138	800492f8	620	GFX	H	light_mesh_white	Brightens vertices toward full base colour near a light
+main	800493a4	80049564	280	GFX	H	light_mesh_coloured	Blends vertices toward a light's colour by distance
+main	800494bc	8004967c	192	GFX	H	light_mesh_ambient	Resets vertex colours to base colour times ambient level
+main	8004957c	8004973c	220	WORLD	H	section_at_point	Finds the section containing a point through the level's plane tree
+main	80049658	80049818	236	WORLD	H	section_at_position	Section at a fixed-point position plus height: walks a tree of planes stored x, z, y
+main	80049744	80049904	76	FILE	H	lookup_level_files	Finds directory entries for 22 per-level files
+main	80049790	80049950	140	WORLD	H	resolve_section	Returns section data address, 0 if its bank is not loaded
+main	8004981c	800499dc	44	WORLD	H	section_record	Returns a section's 28-byte record
+main	80049848	80049a08	48	WORLD	H	section_data	Returns a section's loaded data pointer
+main	80049878	80049a38	68	WORLD	H	section_zone	Returns zone settings (draw distance, ambient) of a section
+main	800498bc	80049a7c	236	GFX	M	set_nearest_colour_effect	Attaches two functions (what moves it, what paints it) to the nearest vertex-colour effect
+main	800499a8	80049b68	120	GFX	M	run_colour_effects	Calls the update functions of all vertex-colour effects
+main	80049a20	80049be0	60	GFX	H	lights_clear	Clears the eight dynamic lights
+main	80049a5c	80049c1c	316	GFX	H	bank_apply_ambient	Applies zone ambient light to a newly loaded bank's meshes (those with flag 0x200)
+main	80049b98	80049d58	380	GFX	H	light_add	Adds or refreshes a dynamic light with position, colour, range
+main	80049d14	80049ed4	116	GFX	H	lights_expire	Turns off lights not refreshed this frame
+main	80049d88	80049f48	40	SND	M	sound_zone_table	Returns the level's per-section table used by the sound code
+main	80049db0	80049f70	160	WORLD	M	find_level_marker	Finds a 28-byte level record by number and copies it
+main	80049e50	8004a010	532	FILE	H	stream_sections	Loads and unloads section banks around Milo and camera
+main	8004a064	8004a224	184	WORLD	H	refresh_section_flags	Marks which sections are loaded in the visibility table
+main	8004a11c	8004a2dc	32	WORLD	H	worlds_clear	Clears the two level-map slots
+main	8004a13c	8004a2fc	92	WORLD	H	worlds_refresh	Refreshes the section-list pointers of the two level maps
+main	8004a198	8004a358	232	WORLD	H	world_add	Registers a level map and allocates its visibility table
+main	8004a280	8004a440	116	WORLD	H	world_remove	Removes a level map and frees its visibility table
+main	8004a2f4	8004a4b4	40	COLL	M	level_get_path	returns path number n from the current level data (monsters' path nodes)
+main	8004a31c	8004a4dc	56	FILE	M	level_get_entity_list	returns pointer to the level data's entity placement block, or 0
+main	8004a354	8004a514	48	FILE	M	level_store_entity_list	stores the entity block pointer after level data is fixed up
+main	8004a384	8004a544	352	ANIM	M	model_widen_draw_distance	raises fog/draw limits using two visible map sections linked to the object
+main	8004a4e4	8004a6a4	212	ANIM	H	mesh_prims_make_transparent	rewrites a mesh's polygons to semi-transparent, faded colour, matching palette row
+main	8004a5b8	8004a778	944	ANIM	H	mesh_envmap_uvs	computes reflection-style texture coordinates from normals and view angle
+main	8004a968	8004ab28	492	ANIM	H	mesh_swap_textures_override	repoints chosen polygon groups to override textures while drawing
+main	8004ab54	8004ad14	316	ANIM	H	mesh_update_animated_textures	refreshes texture page, palette and coordinates of polygons with animated textures
+main	8004ac90	8004ae50	288	ANIM	H	mesh_build_prim_textures	first-time fill of texture page, palette and coordinates for mesh polygons
+main	8004adb0	8004af70	504	ANIM	H	mesh_build_prim_colours	tints packed vertex colours with object colour, sets polygon type and blend
+main	8004afa8	8004b168	140	ANIM	H	mesh_copy_other_buffer	copies ready polygons from the other frame's buffer when allowed
+main	8004b034	8004b1f4	128	ANIM	H	mesh_alloc_prim_cache	allocates the double-buffered polygon cache for one mesh
+main	8004b0b4	8004b274	592	ANIM	H	mesh_draw_strips	projects triangle strips, culls back faces, links polygons by depth
+main	8004b304	8004b4c4	996	ANIM	H	mesh_draw_strips_skinned	strip drawer sharing vertices between bones; clamps vertices to a height limit
+main	8004b6e8	8004b8a8	2260	ANIM	H	skeleton_draw	walks bone tree, builds matrices, picks detail level, draws each bone mesh
+main	8004bfbc	8004c17c	2188	ANIM	H	object_draw	culls one object, sets its matrix and fade, draws animated or static model
+main	8004c848	8004ca08	700	ANIM	H	mesh_draw	prepares cached polygons for one mesh, then calls the right strip drawer
+main	8004cb04	8004ccc4	540	ANIM	H	objects_draw_all	draws every active object in visible sections, releases caches of hidden ones
+main	8004cd20	8004cee0	76	ANIM	H	object_screen_y	sets translation and returns the projected screen height of the origin
+main	8004cd6c	8004cf2c	288	GFX	H	set_light_matrix	multiplies object rotation by light directions and loads GTE light matrix; adds the current translation to each column
+main	8004ce8c	8004d04c	584	GFX	H	object_find_dynamic_lights	finds which of 8 dynamic lights reach an object, stores local positions
+main	8004d0d4	8004d294	72	ANIM	H	mesh_flipbook_frame	picks mesh animation frame from the global frame counter
+main	8004d11c	8004d2dc	352	GFX	H	set_light_matrix_from_current	builds light matrix from the rotation currently in the GTE; adds the current translation to each column
+main	8004d27c	8004d43c	128	ANIM	H	object_free_model_memory	frees an object's skeleton, or its static mesh cache, plus shadow data
+main	8004d2fc	8004d4bc	128	ANIM	H	object_free_prim_caches	frees an object's polygon caches but keeps its skeleton
+main	8004d37c	8004d53c	56	ANIM	M	all_objects_free_on_reset	waits for drawing, frees all objects' models, runs a memory callback
+main	8004d3b4	8004d574	124	ANIM	H	objects_free_models	frees all objects' models, or only caches for one model file
+main	8004d430	8004d5f0	132	ANIM	H	skeleton_init_bones	fills bone array with rest positions, parents and default scale
+main	8004d4b4	8004d674	964	ANIM	H	anim_apply_frame	unpacks a keyframe and interpolates it into the bone array
+main	8004d878	8004da38	212	ANIM	H	object_set_anim_frame	finds animation and frame, makes sure skeleton exists, applies the pose
+main	8004d94c	8004db0c	896	ANIM	H	anim_unpack_interpolated	writes one interpolated packed keyframe to a scratch buffer
+main	8004dccc	8004de8c	836	ANIM	H	anim_apply_blended	blends two animations' interpolated frames into the bone array
+main	8004e010	8004e1d0	312	ANIM	H	object_set_anim_blend	looks up two animations and frames, applies a weighted blend
+main	8004e148	8004e308	160	ANIM	H	skeleton_link_bone	links a bone under the one before it and marks the end of the outermost bones
+main	8004e1e8	8004e3a8	152	ANIM	H	skeleton_create	allocates bone array for a model's skeleton and initialises it
+main	8004e280	8004e440	224	ANIM	H	skeleton_create_blank	allocates bone array with given bone count plus extra data, default values
+main	8004e360	8004e520	148	ANIM	H	skeleton_free	frees each bone's polygon cache, then the bone array
+main	8004e3f4	8004e5b4	124	ANIM	H	skeleton_free_prim_caches	frees each bone's polygon cache only
+main	8004e470	8004e630	428	ANIM	H	mesh_swap_texture	changes texture of matching polygons in both buffers of a mesh
+main	8004e61c	8004e7dc	404	ANIM	H	object_swap_texture	swaps a texture for the whole model or selected bones (faces etc.)
+main	8004e7b0	8004e970	300	GFX	H	bone_add_lights_callback	per-bone callback: adds or renews dynamic lights defined in the mesh
+main	8004e8dc	8004ea9c	56	GFX	H	object_update_model_lights	runs the bone light callback over one object, with a colour in place of the lights' own (0 keeps them)
+main	8004e914	8004ead4	992	ANIM	H	mesh_draw_sprites	draws flat-textured facing polygons, or tiled 64-pixel sprite picture, for sprite meshes
+main	8004ecf4	8004eeb4	388	ANIM	H	model_draw_animated_standalone	draws an animated model at a given matrix without a game object
+main	8004ee78	8004f038	88	ANIM	H	draw_state_defaults	resets scratchpad drawing parameters (colour, fade, depth offset)
+main	8004eed0	8004f090	656	WORLD	H	sky_draw_strips	draws sky textured strips into a far depth slot, unlit
+main	8004f160	8004f320	652	WORLD	H	sky_draw_mesh	tests up to 64 sky patches against screen and draws visible ones
+main	8004f3ec	8004f5ac	572	WORLD	H	sky_draw_all	draws sky layers through visible windows, clipped, with slight height parallax
+main	8004f628	8004f7e8	356	WORLD	H	sky_add_window	records or enlarges a screen window through which a sky shows
+main	8004f78c	8004f94c	48	MATH	H	lerp_1024	linear blend of two values, weight 0-1024
+main	8004f7bc	8004f97c	372	FX	H	weather_blend_settings	blends two sets of weather particle settings; no caller in main program
+main	8004f930	8004faf0	84	FX	H	weather_free_all	frees all three weather particle systems
+main	8004f984	8004fb44	108	FX	H	weather_free	frees one weather particle system and its slot
+main	8004f9f0	8004fbb0	328	FX	H	weather_create	allocates 128 random particles and copies weather settings (3 systems maximum)
+main	8004fb38	8004fcf8	1620	FX	H	weather_draw	moves and draws wrapping particles as shaded lines around camera or area
+main	8005018c	8005034c	84	FX	H	weather_draw_all	draws all active weather particle systems
+main	800501e0	800503a0	288	CAM	H	world_to_screen	projects a world position to view coordinates and depth; no known caller
+main	80050300	800504c0	896	GFX	H	draw_sprite_2d	draws a texture piece as sprite or scaled quad in a view
+main	80050680	80050840	48	GFX	H	set_display_mask	waits for screen refresh, then switches display on or off
+main	800506b0	80050870	100	GFX	H	build_display_env	fills display environment for buffer 0 or 1, 240 lines
+main	80050714	800508e8	400	HUD	H	message_box_draw	draws see-through message box with grey outline
+main	800508a4	80050a78	508	GFX	H	add_clip_window	adds draw-area commands limiting drawing to a rectangle in the view
+main	80050aa0	80050c74	404	GFX	H	view_build_draw_env	builds clipped draw environment for one buffer of a view
+main	80050c34	80050e08	332	GFX	H	view_create	allocates a view's two ordering tables and draw environments, adds to list
+main	80050d80	80050f54	72	GFX	H	view_select	makes a view current, puts its ordering table pointers in scratchpad
+main	80050dc8	80050f9c	292	GFX	H	view_begin_frame	swaps and clears a view's ordering table, installs its draw environment
+main	80050eec	800510c0	68	GFX	H	views_begin_frame	starts a new frame for all views with the given buffer
+main	80050f30	80051104	108	GFX	H	view_compact_ordering_table	unless screen refresh is close, links past empty ordering table entries
+main	80050f9c	80051170	64	GFX	H	views_compact_ordering_tables	runs the empty-entry skipping for every view that wants it
+main	80050fdc	800511b0	84	GFX	H	view_clear_tables	clears both ordering tables of one view
+main	80051030	80051204	64	GFX	H	views_clear_tables	clears ordering tables of all views
+main	80051070	80051244	68	GFX	H	view_set_borders	insets view by given margins (letterbox bars)
+main	800510b4	80051284	12	GFX	H	view_get_top	returns the view's top line
+main	800510c0	80051290	8	GFX	H	view_set_fade	sets a view's fade-to-black amount
+main	800510c8	80051298	12	GFX	H	view_get_fade	returns a view's fade-to-black amount
+main	800510d4	800512a4	224	GFX	H	view_draw_fade	draws full-screen subtractive box for the view's fade
+main	800511b4	80051384	64	GFX	H	views_draw_fades	draws the fade for all views
+main	800511f4	800513c4	12	HUD	H	text_set_font	sets font file and texture id for text in a view
+main	80051200	800513d0	68	HUD	H	text_set_font_by_id	looks up font file by id and sets it for a view
+main	80051244	80051414	44	HUD	H	text_set_style	sets letter size, colour and flags for text in a view
+main	80051270	80051440	8	HUD	H	text_set_distance	Sets a view's text distance
+main	80051278	80051448	1980	HUD	H	text_draw_core	parses position/colour/scale/centre arguments and draws the letters
+main	80051a34	80051c04	96	HUD	H	text_print	variable-argument text print; runs core on scratchpad stack
+main	80051a94	80051c64	204	HUD	H	text_print_default	prints text at x,y (or centred) in the default font
+main	80051b60	80051d30	332	HUD	H	text_print_lines	prints multi-line text with character limit, used for typed-out messages
+main	80051cac	80051ea4	1944	FX	H	sprites_draw_all	draws all facing or free-rotated effect sprites with depth and fade
+main	80052444	8005263c	224	CAM	H	camera_shake	applies up/down shake with ramp in/out, plus rumble; frame-counted
+main	80052524	8005271c	96	CAM	H	camera_button_tap_check	counts camera button hold; short tap requests swing behind Milo
+main	80052584	8005277c	536	CAM	H	camera_update_follow_speed	eases camera follow speed, detects still player and special states
+main	8005279c	80052994	308	CAM	H	camera_collide_point	pushes a camera position out of walls and objects, reports hits
+main	800528d0	80052ac8	188	CAM	H	camera_mode_behind	mode 4: turns quickly to stay behind the player
+main	8005298c	80052b84	184	CAM	H	camera_ease_target	moves look-at point a quarter of the way, updates angle
+main	80052a44	80052c3c	320	CAM	H	camera_spring_to_goal	moves camera to goal with damped spring motion
+main	80052b84	80052d7c	544	CAM	H	camera_mode_first_person	mode 1: look around from Milo's head using the stick
+main	80052da4	80052f9c	528	CAM	H	camera_find_free_spot	searches angles and distances for an unobstructed camera position
+main	80052fb4	800531ac	300	CAM	H	camera_mode_glide	mode 3: divides distance to goal by a set step count
+main	800530e0	800532d8	64	CAM	H	camera_snap_current	fetches camera pointers and jumps to goal position
+main	80053120	80053318	72	CAM	H	camera_mode_snap	mode 5: copies goal position and target straight to camera
+main	80053168	80053360	400	CAM	H	camera_mode_fixed_point	mode 2: goes to given position, or orbits if view is blocked
+main	800532f8	800534f0	508	COLL	H	point_in_triangle	crossing test of a point against a triangle on its main axis
+main	800534f4	800536ec	416	COLL	H	ray_hit_triangle	ray against plane and triangle or quad; keeps nearest hit fraction
+main	80053694	8005388c	260	COLL	H	ray_hit_strips	tests a ray against strips of collision triangles by surface type
+main	80053798	80053990	920	COLL	H	ray_hit_map_section	walks a section's box tree and tests ray on leaves (32 deep)
+main	80053b30	80053d28	348	COLL	H	ray_hit_section_doorways	tests ray against special closed doorway quads of a map section
+main	80053c8c	80053e84	284	COLL	H	camera_line_blocked	line-of-sight test for camera over sections, doorways and objects
+main	80053da8	80053fa0	552	CAM	H	camera_mode_normal	mode 0: reads stick or auto-swing behind Milo, then orbits
+main	80053fd0	800541c8	3628	CAM	H	camera_orbit_update	main follow camera: distance, height, turning, wall avoidance
+main	80054dfc	80054ff4	1424	CAM	H	camera_apply_goal	collides goal position, slides off obstacles, eases camera and target
+main	8005538c	80055584	924	CAM	H	camera_update	main per-frame camera update; reads pad and runs current mode
+main	80055728	80055920	204	CAM	H	camera_water_check	finds camera's map section and whether it is under water
+main	800557f4	800559ec	196	CAM	H	camera_shift_origin	moves camera and player coordinates to or from section-relative origin
+main	800558b8	80055ab0	312	CAM	H	camera_reset_settings	Resets the camera; distance from the setting at 0x800956B0 (1 to 6: 600 down to 100 units), special for level 8; clears bit 0 of the scene flags, sets player flag 0x80
+main	800559f0	80055be8	224	CAM	H	camera_init_level	resets camera at level start and places it by the player
+main	80055ad0	80055cc8	868	CAM	H	camera_set_mode	sets camera mode, position, target, duration and field of view
+main	80055e34	8005602c	200	CAM	H	cutscene_camera_end	ends scripted camera, restores saved camera and removes letterbox
+main	80055efc	800560f4	892	CAM	H	cutscene_camera_update	interpolates scripted shot position, target, zoom and fade per frame
+main	80056278	80056470	112	CAM	H	camera_copy_state	copies saved camera state block
+main	800562e8	800564e0	456	COLL	H	line_of_sight	tests line between two points through sections and objects, returns hit fraction
+main	800564b0	800566a8	740	COLL	H	ray_hit_bone_callback	per-bone callback: tests ray against object's mesh in local space
+main	80056794	8005698c	224	COLL	H	ray_make_bounds	builds bounding box and end points of a ray
+main	80056874	80056a6c	344	COLL	H	ray_hit_objects	tests ray against all solid objects' models
+main	800569cc	80056bc4	20	COLL	H	push_total_clear	clears accumulated wall push for the player
+main	800569e0	80056bd8	308	MILO	M	milo_update_ground_state	marks standing/sliding flag from floor height, slope and wall push
+main	80056b14	80056d0c	212	COLL	H	ledge_guard_check	Not about ledges: things with flag 0x2000 that touch the map are spent; with flag 1 only if the next three frames are blocked, and the old position comes back
+main	80056be8	80056de0	1816	COLL	H	closest_point_triangle	finds closest point on triangle, returns squared distance
+main	80057300	800574f8	704	COLL	H	sphere_triangle_distance	scales inputs, gets squared distance and push direction for sphere and triangle
+main	800575c0	800577b8	764	COLL	H	sphere_resolve_triangle	pushes sphere out of map triangle, treating floors and walls separately
+main	800578bc	80057ab4	648	COLL	H	sphere_vs_map_strips	tests sphere against a leaf's collision triangle strips
+main	80057b44	80057d3c	972	COLL	H	sphere_vs_map_section	walks section box tree and resolves sphere collisions with the map
+main	80057f10	80058108	100	COLL	H	object_vs_map	collides an object with the map, on scratchpad stack
+main	80057f74	8005816c	348	COLL	H	ride_platform	moves and turns a character with the platform it stands on
+main	800580d0	800582c8	336	COLL	H	triangle_slope	returns the vertical part of a triangle's normal
+main	80058220	80058418	632	COLL	H	point_over_triangle	flat test whether a point is above or below a triangle
+main	80058498	80058690	544	COLL	H	sphere_resolve_object_triangle	pushes sphere out of object triangle, stands on floors
+main	800586b8	800588b0	484	COLL	H	sphere_triangle_distance_local	squared distance and push direction for a prepared triangle
+main	8005889c	80058a94	1256	COLL	H	sphere_vs_bone_callback	per-bone callback: collides sphere with an object's moving mesh
+main	80058d84	80058f7c	1080	COLL	H	object_vs_objects	collides a character with all solid objects, records what it stands on
+main	800591bc	800593b4	156	COLL	H	object_vs_objects_and_statics	runs object and static-prop collision, on scratchpad stack
+main	80059258	80059450	800	COLL	H	object_vs_static_props	collides a character with the map section's placed static models
+main	80059578	80059770	324	HUD	H	hud_init_items	sets up HUD counters from a layout table (12 maximum)
+main	800596bc	800598b4	100	HUD	H	hud_show_items	makes the chosen HUD counters slide in
+main	80059720	80059918	96	HUD	H	hud_hide_items	Makes chosen counters slide out
+main	80059780	80059978	108	HUD	H	hud_reset_item5_row	puts hidden counter type 5 back on row 1
+main	800597ec	800599e4	3008	HUD	H	hud_draw	draws HUD: spinning items, health, lives, counts, current backpack item
+main	8005a3ac	8005a65c	100	HUD	H	hud_item5_offset	returns vertical position of active counter type 5, or -1
+main	8005a410	8005a6c0	96	HUD	H	hud_find_item5	returns record of active counter type 5
+main	8005a470	8005a720	256	HUD	M	hud_stack_rows	assigns rows to left-side counters so they do not overlap
+main	8005a570	8005a820	212	HUD	H	hud_take_free_row	gives a counter the first free row on its side
+main	8005a644	8005a8f4	288	HUD	H	hud_release_row	frees a counter's row and moves lower ones up
+main	8005a764	8005aa14	152	HUD	H	hud_slide_rows	slides counters toward their row, 38 units a frame
+main	8005a7fc	8005aaac	956	HUD	H	hud_update	counts numbers toward real values, times slide-in, wait and slide-out
+main	8005abb8	8005ae68	32	HUD	H	icon_set_position	sets translation used for 3D models drawn on the HUD
+main	8005abd8	8005ae88	300	HUD	H	icon_setup_camera	builds fixed camera and light matrices for HUD models
+main	8005ad04	8005afb4	384	HUD	H	icon_draw_mesh	draws a static model with optional spin and light
+main	8005ae84	8005b134	308	HUD	H	icon_draw_model	draws a static 3D model at a screen position, scratchpad stack
+main	8005afb8	8005b268	456	HUD	H	icon_draw_animated	draws an animated 3D model at a screen position
+main	8005b180	8005b430	416	HUD	H	pause_grab_screen	reads the screen back and turns it into greyscale 8-bit textures
+main	8005b320	8005b5d0	560	HUD	H	pause_draw_background	uploads grabbed screen and draws it tinted, one of several colours
+main	8005b550	8005b800	68	HUD	H	pause_leave	waits for drawing and restores normal frame settings
+main	8005b594	8005b844	88	HUD	H	pause_enter_grab	on first pause frame takes the greyscale screen grab
+main	8005b5ec	8005b89c	156	HUD	H	pause_begin_draw	draws paused background instead of clearing, starts views
+main	8005b688	8005b938	184	HUD	M	pause_pad_problem_message	shows two-line text when controller status bits are set (likely unplugged)
+main	8005b740	8005b9f0	96	HUD	H	pause_update	paused update: screen grab and HUD counters
+main	8005b7a0	8005ba50	284	HUD	H	pause_draw	paused drawing: background, HUD with counters, menu or pad message
+main	8005b8bc	8005bb6c	104	HUD	M	backpack_mode_update	Per-frame update of backpack mode, run on a scratchpad stack
+main	8005b924	8005bbd4	192	HUD	M	backpack_mode_draw	Draws backpack mode, or its message screen while its delay counts down
+main	8005b9e4	8005bc94	532	HUD	H	draw_model_icon	Draws one 3D model on screen for backpack or menus
+main	8005bbf8	8005bea8	92	HUD	H	draw_model_icon_fast_stack	Calls draw_model_icon with the stack in scratchpad
+main	8005bc54	8005bf04	104	WORLD	H	clear_section_visibility	Clears every map section's visible marks for the new frame
+main	8005bcbc	8005bf6c	336	WORLD	H	find_box_tree_leaf	Walks a section's box tree to the leaf holding the camera; the result is never used
+main	8005be0c	8005c0bc	572	WORLD	M	project_section_window	Projects a section rectangle to screen bounds and stores its depth
+main	8005c048	8005c2f8	1328	WORLD	H	project_portal	Projects and clips a portal between sections; rejects back-facing or distant ones
+main	8005c578	8005c828	1160	WORLD	H	visit_section_portals	Recursively marks visible sections through portals, eight levels deep
+main	8005ca00	8005ccb0	436	WORLD	H	find_visible_sections	Starts the portal visibility search from the camera's section
+main	8005cbb4	8005ce64	96	WORLD	H	set_portal_open	Opens or closes one portal in the map
+main	8005cc14	8005cec4	64	WORLD	H	set_door_portals_open	Opens or closes both portals belonging to a door
+main	8005cc54	8005cf04	492	WORLD	H	find_door_portals	Finds the two portals nearest an object and stores their numbers
+main	8005ce40	8005d0f0	528	FX	M	tilt_shadow_to_floor	Eases an actor's shadow tilt towards the floor slope
+main	8005d050	8005d300	648	COLL	M	move_on_conveyor_floor	Pushes an actor along the floor texture's direction at texture speed
+main	8005d2d8	8005d588	180	COLL	H	get_polygon_texture	Walks packed polygon data to find a floor polygon's texture number
+main	8005d38c	8005d63c	176	COLL	H	get_floor_surface_flags	Returns the surface flags of the floor texture under an actor
+main	8005d43c	8005d6ec	472	COLL	H	get_volume_flags_at	Searches the section box tree for volume flags at an actor
+main	8005d614	8005d8c4	112	GFX	H	copy_actor_light	Copies light values from one actor to a newly made one
+main	8005d684	8005d934	352	COLL	H	init_actor_floor	Finds floor, water state and light for a newly placed actor
+main	8005d7e4	8005da94	448	GFX	H	update_actor_light	Eases an actor's colour towards the section's light colour
+main	8005d9a4	8005dc54	284	GFX	H	light_from_floor_colour	Sets actor brightness from the floor polygon's vertex colours
+main	8005dac0	8005dd70	244	COLL	H	collect_box_leaves	Collects up to 48 box-tree leaves holding an XY point
+main	8005dbb4	8005de64	296	COLL	H	plane_height_at	Returns a floor plane's height at an XY point
+main	8005dcdc	8005df8c	648	COLL	H	point_in_polygon	Tests whether an XY point is inside a linked polygon
+main	8005df64	8005e214	1140	COLL	H	find_floor_below	Finds the floor and water surface below an actor across sections
+main	8005e3d8	8005e688	72	COLL	H	find_floor_below_fast_stack	Calls find_floor_below with the stack in scratchpad
+main	8005e420	8005e6d0	960	COLL	H	find_surface_above	Finds the nearest flagged surface above an actor across sections
+main	8005e7e0	8005ea90	324	COLL	H	actor_in_portal_bounds	Tests whether an actor's XY and height fit a portal's bounds
+main	8005e924	8005ebd4	720	COLL	H	update_actor_floor	Updates floor height, polygon, water state and floor effects for an actor
+main	8005ebf4	8005eea4	244	COLL	H	update_all_actor_floors	Updates floor, light and shadow tilt for every active actor
+main	8005ece8	8005ef98	60	FX	H	set_actor_shadow	Sets an actor's shadow shape and strength
+main	8005ed24	8005efd4	824	FX	H	draw_actor_shadow	Draws an actor's shadow at floor height, fading with distance
+main	8005f05c	8005f30c	352	FX	H	draw_all_shadows	Draws shadows of actors in visible sections
+main	8005f1bc	8005f46c	88	ANIM	H	find_part_marker	Finds a marker by id in one model part
+main	8005f214	8005f4c4	1408	ANIM	H	get_bone_marker_position	Walks the posed skeleton to find a marker's position
+main	8005f794	8005fa44	292	ANIM	H	get_frame_marker_position	Reads a marker position from a stored animation frame
+main	8005f8b8	8005fb68	180	ANIM	H	get_static_marker_position	Reads a marker position from an unanimated model part
+main	8005f96c	8005fc1c	604	ANIM	H	get_marker_world_position	Returns a model marker's position, optionally turned into world space
+main	8005fbc8	8005fe78	72	ANIM	H	get_marker_world_position_fast_stack	Calls get_marker_world_position with the stack in scratchpad
+main	8005fc10	8005fec0	328	ANIM	H	build_actor_matrix	Builds an actor's world matrix with scale and loads the GTE
+main	8005fd58	80060008	380	ANIM	H	for_single_part	Sets an actor matrix and calls a function on its part
+main	8005fed4	80060184	1264	ANIM	H	for_each_bone_part	Walks the posed skeleton calling a function on each part
+main	800603c4	80060674	856	ANIM	H	get_bone_position_and_angle	Returns one bone's world position and facing angles
+main	8006071c	800609cc	656	FX	H	add_trail_segment	Adds a trail segment between two model markers, using 16 trail types
+main	800609ac	80060c5c	72	FX	H	add_trail_segment_fast_stack	Calls add_trail_segment with the stack in scratchpad
+main	800609f4	80060ca4	220	FX	H	allocate_trail_segment	Takes a free segment and links it to its trail, 32 trails
+main	80060ad0	80060d80	896	FX	H	update_trails	Ages, moves and spreads every trail segment; frees expired ones
+main	80060e50	80061100	160	FX	H	draw_trails	Sets the camera matrix and draws all trails
+main	80060ef0	800611a0	1800	FX	H	draw_trail	Draws one trail as fading see-through quads, plain or textured
+main	800615f8	800618a8	88	MATH	H	copy_memory	Copies memory, using the fast word copy when aligned
+main	80061650	80061900	32	MATH	H	fill_bytes	Fills memory one byte at a time
+main	80061670	80061920	124	MATH	H	fill_memory	Fills memory, by words when aligned
+main	800616ec	8006199c	1516	COLL	H	nearest_point_on_segment	Finds the nearest point on a line segment and squared distance
+main	80061cd8	80061f88	844	COLL	H	test_part_edges	Tests a model part's grab edges against the search point
+main	80062024	800622d4	444	COLL	H	find_object_edge	Finds the nearest grab edge on moving objects
+main	800621e0	80062490	1624	COLL	H	find_nearest_edge_or_wall	Finds nearest map edge, wall triangle or object edge to a point
+main	80062838	80062ae8	72	COLL	H	find_nearest_edge_or_wall_fast_stack	Calls find_nearest_edge_or_wall with the stack in scratchpad
+main	80062880	80062b30	40	SYS	H	switch_stack_to_scratchpad	Saves the stack pointer; moves it to scratchpad unless already there
+main	800628a8	80062b58	240	MATH	H	approximate_distance	Returns a fast approximate 3D distance
+main	80062998	80062c48	56	MATH	H	step_towards	Moves a number towards a target by a fixed step
+main	800629d0	80062c80	512	MATH	H	normalise_vector	Scales a fixed-point 3D vector to length one
+main	80062bd0	80062e80	100	MATH	H	blend_colours	Blends two packed colours by a 0-255 amount
+main	80062c34	80062ee4	3312	FILE	H	edl_unpack	Unpacks EDL-compressed data (type 2, copy-from-earlier-output bit stream)
+main	80063924	80063bd4	76	FILE	H	edl_decode	Checks the EDL header and unpacks supported data
+main	80063970	80063c20	192	FILE	H	edl_read_header	Checks the EDL header; reads type, byte order and sizes
+main	80063a30	80063ce0	64	FILE	H	edl_swap_word	Swaps byte order when the EDL data needs it
+main	80063a70	80063d20	60	FILE	M	edl_second_size	Returns EDL header size at +8, probably unpacked size
+main	80063aac	80063d5c	60	FILE	M	edl_first_size	Returns EDL header size at +4, probably packed size
+main	80063ae8	80063d98	48	FILE	H	edl_unpack_to	Unpacks EDL data to an address; returns success
+main	80063b18	80063dc8	224	MOVIE	H	play_movie_and_restore	Frees memory, plays a movie, then restores drawing and fades in
+main	80063bf8	80063ea8	128	MENU	H	front_end_draw	Draws one front-end frame; calls the front-end code block
+main	80063c78	80063f28	84	MENU	H	front_end_update	Updates one front-end frame through the front-end code block
+main	80063ccc	80063f7c	200	MENU	H	front_end_draw_models	Updates and draws the 3D models of the front end
+main	80063d94	80064044	164	MENU	M	splash_draw	Draws a full-screen picture before the front end
+main	80063e38	800640e8	200	MENU	M	splash_update	Loads splash picture, plays stream 0x1ec, waits 150 frames, enters front end
+main	80063f00	800641b0	52	MATH	H	sqrt_16_16	Square root of a 16.16 fixed-point number
+main	80063f34	800641e4	32	MATH	H	multiply_16_16	Multiplies two 16.16 fixed-point numbers
+main	80063f54	80064204	96	MATH	H	multiply_16_16_symmetric	Multiplies 16.16 numbers, rounding towards zero
+main	80063fb4	80064264	76	MATH	H	multiply_20_12_symmetric	Multiplies 20.12 numbers, rounding towards zero
+main	80064000	800642b0	32	MATH	H	multiply_20_12	Multiplies two 20.12 fixed-point numbers
+main	80064020	800642d0	140	SYS	H	main	Starts graphics, pads and CD, then enters the main loop
+main	800640ac	80064384	56	SYS	L	startup_empty_hook	Calls a function that only returns its argument; no visible effect
+main	800640e4	800643bc	36	SYS	H	return_argument	Returns its argument unchanged; leftover stub
+main	80064108	800643e0	32	SND	H	sound_tick_callback	Callback given to the sound library; runs its sequencer tick
+main	80064128	80064400	280	SND	H	init_sound	Starts the sound library, reverb and lookup table; stops streams
+main	80064240	80064518	312	SND	H	stop_voice	Stops one of 16 game sound slots and releases links
+main	80064378	80064650	160	SND	H	stop_bank_voices	Stops all sounds, or those from one sound bank
+main	80064418	800646f0	144	SND	H	reset_sounds	Stops sounds and music, silences voices, clears the sound table
+main	800644a8	80064780	120	SND	H	close_sound_bank	Stops a bank's sounds, closes it, clears its table entries
+main	80064520	800647f8	276	SND	H	open_sound_bank	Puts a VAB bank into sound memory; reports failures
+main	80064634	8006490c	240	SND	H	read_sound_bank	Allocates memory and reads a sound bank from disc
+main	80064724	800649fc	556	SND	H	finish_sound_bank_load	Opens a loaded bank, fills sound lookup table, may start music
+main	80064950	80064c28	36	SND	H	bank_load_start_callback	Load-queue callback: starts reading a sound bank
+main	80064974	80064c4c	32	SND	H	bank_load_done_callback	Load-queue callback: finishes a sound bank
+main	80064994	80064c6c	48	SND	H	bank_load_error_callback	Load-queue callback: unloads the bank and queues it again
+main	800649c4	80064c9c	32	SND	H	bank_load_cancel_callback	Load-queue callback: unloads a cancelled bank
+main	800649e4	80064cbc	176	SND	H	request_sound_bank	Queues a sound bank, or loads it immediately when asked
+main	80064a94	80064d6c	200	SND	H	request_level_banks	Requests every sound bank matching an id
+main	80064b5c	80064e34	200	SND	H	unload_sound_bank	Unloads one bank according to its loading state
+main	80064c24	80064efc	160	SND	H	unload_matching_banks	Unloads every sound bank matching a resource id
+main	80064cc4	80064f9c	1032	SND	H	update_voice	Sets a sound's position, distance volume, stereo and pitch
+main	800650cc	800653a4	576	SND	H	update_sound	Per-frame sound update: starts queued sounds, updates voices, reverb, music
+main	8006530c	800655e4	1092	SND	H	update_ambient_through_portal	Keeps section ambience playing at the camera or through a portal
+main	80065750	80065a28	532	SND	H	update_section_sounds	Starts, fades or switches a section's placed sounds and music
+main	80065964	80065c3c	360	SND	H	visit_sections_for_sound	Recursively updates sounds in connected sections, three levels deep
+main	80065acc	80065da4	484	SND	H	update_ambience	Per-frame ambience update from the listener's section; fades old ones
+main	80065cb0	80065f88	56	SND	H	clear_ambience	Clears all eight ambience slots
+main	80065ce8	80065fc0	72	SND	H	stream_seek_and_read	Sends a CD command at the stream start; marks it playing
+main	80065d30	80066008	112	SND	H	stream_sector_callback	Watches stream sectors; stops when its channel ends
+main	80065da0	80066078	76	SND	H	stream_prepare_drive	Pauses the drive and sets streaming audio mode
+main	80065dec	800660c4	96	SND	M	stream_wait_until_started	Waits until the drive head is inside the track
+main	80065e4c	80066124	136	SND	H	stream_start	Starts one CD audio stream by start, end and channel
+main	80065ed4	800661ac	144	SND	H	stream_play_track	Plays a numbered stream: table row and channel
+main	80065f64	8006623c	224	SND	H	stream_resume	Resumes a paused stream from the saved position
+main	80066044	8006631c	428	SND	H	stream_command	Main stream control: play, pause, stop, fade and resume commands
+main	800661f0	800664c8	504	SND	H	stream_update	Runs the stream's current state through a jump table
+main	800663e8	800666c0	84	SND	H	set_stream_volume	Sets CD audio volume in the mixer
+main	8006643c	80066714	552	SND	H	update_music	Fades sequenced music, starts requested songs, lowers it under speech
+main	80066664	8006693c	224	SND	H	play_music_from_bank	Finds a loaded bank by id and requests its song
+main	80066744	80066a1c	208	SND	H	request_music	Requests a song from a bank with volume and fade
+main	80066814	80066aec	52	SND	H	fade_music	Sets the music's target volume and fade speed
+main	80066848	80066b20	84	SND	H	stop_music	Stops and closes the current song
+main	8006689c	80066b74	12	SND	H	set_music_half_pause	Sets the flag that halves music while paused
+main	800668a8	80066b80	12	SND	M	set_music_mute_view	Sets a second lower-music flag from the camera update
+main	800668b4	80066b8c	24	MOVIE	M	empty_debug_print	Empty debug print; unlisted movie decoder callback follows at 800668cc
+main	800668cc	80066ba4	612	MOVIE	H	movie_strip_decoded	Called when a strip of movie picture is decoded: sends it to video memory and starts the next
+main	80066b30	80066e08	340	MOVIE	H	movie_get_frame	Waits for the next movie frame; detects end or resize
+main	80066c84	80066f5c	180	MOVIE	H	movie_unpack_frame	Gets a movie frame and unpacks its compressed codes
+main	80066d38	80067010	160	MOVIE	H	movie_wait_decoded	Waits, with timeout, for the frame's picture decoding to finish
+main	80066dd8	800670b0	160	MOVIE	H	movie_start_stream	Sets up movie streaming and decoder callback, starts reading
+main	80066e78	80067150	72	MOVIE	H	movie_start_read	Seeks and starts the movie read, retrying until accepted
+main	80066ec0	80067198	340	MOVIE	H	movie_set_rectangles	Sets movie picture rectangles for both screen buffers and colour depth
+main	80067014	800672ec	68	MOVIE	H	movie_flip_screen	Shows the other screen buffer at a given width
+main	80067058	80067330	524	MOVIE	H	movie_open	Prepares buffers and stream for a numbered movie
+main	80067264	8006753c	172	MOVIE	H	movie_close	Stops the movie stream, frees buffers and restores the screen
+main	80067310	800675e8	372	MOVIE	H	movie_decode_next	Starts picture decoding for one frame and unpacks the next
+main	80067484	8006775c	88	MOVIE	H	movie_finish_frame	Waits for decoding and selects the next buffer
+main	800674dc	800677b4	268	MOVIE	H	movie_upload_frame	Sends the decoded picture to video memory in strips
+main	800675e8	800678c0	228	MOVIE	H	play_movie	Plays a movie; buttons can skip it after a delay
+main	800676cc	800679a4	216	FILE	H	read_disc_now	Reads disc sectors and waits, retrying until successful
+main	800677a4	80067a7c	216	FILE	H	read_disc_start	Starts a background disc read
+main	8006787c	80067b54	88	FILE	H	read_disc_cancel	Cancels the current background read
+main	800678d4	80067bac	76	FILE	H	load_queue_finish	Clears the current queue entry and sets a short delay
+main	80067920	80067bf8	368	FILE	H	load_queue_check_read	Checks the current read; calls its done or error callback
+main	80067a90	80067d68	288	FILE	H	load_queue_reset	Clears the 32-entry load queue, optionally calling cancel callbacks
+main	80067bb0	80067e88	180	FILE	H	load_queue_add	Adds a request to the load queue unless already there
+main	80067c64	80067f3c	60	FILE	H	load_queue_cancel_all	Cancels the current read and the whole queue
+main	80067ca0	80067f78	80	FILE	H	load_queue_cancel_current	Cancels only the current read
+main	80067cf0	80067fc8	76	FILE	H	load_queue_remove	Removes one waiting request
+main	80067d3c	80068014	72	FILE	H	load_queue_busy	Tells whether any loading is active or waiting
+main	80067d84	8006805c	344	FILE	H	load_queue_update	Runs loading: checks reads, starts next request, shares drive with streams
+main	80067edc	800681b4	164	FILE	H	load_queue_wait	Runs loading and sound until the queue empties or times out
+main	80067f80	80068258	152	SYS	H	code_block_read	Reads a numbered code block into temporary memory
+main	80068018	800682f0	120	SYS	H	code_block_install	Copies the code block into place, clears the instruction cache
+main	80068090	80068368	32	SYS	H	code_block_start_callback	Load-queue callback: reads a code block
+main	800680b0	80068388	32	SYS	H	code_block_done_callback	Load-queue callback: installs a code block
+main	800680d0	800683a8	64	SYS	H	code_block_error_callback	Load-queue callback: frees memory and loads the block again
+main	80068110	800683e8	104	SYS	H	load_code_block	Loads a code block now unless already loaded
+main	80068178	80068450	112	PAD	H	init_pads	Starts the pad library and looks for the controller
+main	800681e8	800684c0	72	PAD	H	demo_save_options	Saves player options and sets fixed ones for a demo
+main	80068230	80068508	44	PAD	H	demo_restore_options	Restores player options after a demo
+main	8006825c	80068534	156	PAD	H	demo_load_recording	Loads one of four recorded demos and starts playback
+main	800682f8	800685d0	448	PAD	H	demo_playback	Feeds recorded pad input, shows DEMO MODE, ends after 900 frames
+main	800684b8	80068790	680	PAD	H	read_pad	Reads and translates digital or analogue pad input each frame
+main	80068760	80068a38	100	PAD	H	pause_if_pad_missing	Opens the pause screen when the controller is unplugged
+main	800687c4	80068a9c	304	PAD	H	start_rumble	Starts a rumble motor with time and strength
+main	800688f4	80068bcc	380	PAD	H	rumble_at_position	Starts or extends rumble, weaker with distance from the camera
+main	80068a70	80068d48	60	PAD	H	stop_rumble	Makes one pad's rumble end next frame
+main	80068aac	80068d84	48	PAD	H	stop_all_rumble	Stops rumble on both pads now
+main	80068adc	80068db4	236	PAD	H	update_rumble	Counts down rumble timers and switches motors off
+main	80068bc8	80068ea0	392	PAD	H	detect_analogue_pad	Detects pad type, sets analogue mode and rumble motors
+main	80068d50	80069028	396	SYS	H	main_loop	Starts all game systems, then loops update, draw and frame flip
+main	80068edc	800691d8	240	SYS	H	frame_services	Per-frame counters, sound, rumble, pad and memory tidying
+main	80068fcc	800692c8	312	SYS	H	run_mode	Changes game mode when asked, then updates and maybe draws
+main	80069104	80069400	500	SYS	H	frame_timing	Waits for two screen refreshes, or runs an undrawn catch-up step
+main	800692f8	800695f4	8	SYS	H	empty_hook_frame_start	Empty; probably a removed profiler hook
+main	80069300	800695fc	8	SYS	H	empty_hook_update_end	Empty; probably a removed profiler hook
+main	80069308	80069604	8	SYS	H	empty_hook_frame_end	Empty; probably a removed profiler hook
+main	80069310	8006960c	48	GFX	H	reset_memory_and_vram	Frees all memory blocks and resets video-memory allocation
+main	80069340	8006963c	56	GFX	H	init_projection	Starts GTE; sets screen centre and projection distance
+main	80069378	80069674	424	COLL	M	clear_stale_floors	Clears actors' floor links after level data moves or unloads
+main	80069520	8006981c	72	SYS	H	shutdown_level	Stops sound, drawing and model data before a level change
+main	80069568	80069864	76	SND	H	stop_all_audio_and_loading	Stops loading, streams, sounds, music and rumble
+main	800695b4	800698b0	32	GFX	H	clear_screen_buffers	Clears both screen buffers in video memory
+main	800695d4	800698d0	48	GFX	H	reset_drawing	Waits for the GPU and clears the drawing lists
+main	80069604	80069900	292	GFX	H	flip_screen	Swaps screen buffers and sends drawing lists; also runs loading
+main	80069728	80069a24	104	GFX	H	allocate_primitive_memory	Allocates drawing memory for two frames
+main	80069790	80069a8c	256	GFX	H	reset_primitive_memory	Selects this frame's drawing memory; warns if it overflowed
+main	80069890	80069b8c	244	SYS	H	tidy_memory	Frees discardable blocks, defragments, or makes room for a size
+main	80069984	80069c80	68	GFX	H	shorten_ordering_table	Meant to link past empty ordering-table entries; never finds any (compares full with 24-bit addresses)
+main	800699c8	80069cc4	32	SYS	H	reset_frame_counters	Resets game frame counters
+main	800699e8	80069ce4	24	SYS	H	empty_error_print	Empty; was the on-screen debug error message
+main	80069a00	80069cfc	100	SYS	H	set_memory_limits	Works out memory range left after the code-block area
+main	80069a64	80069d60	72	SYS	H	init_memory	Sets up game memory as one free block
+main	80069aac	80069da8	248	SYS	H	allocate_memory	Allocates a tagged movable block from bottom or top
+main	80069ba4	80069ea0	168	SYS	H	shrink_memory	Shrinks a block and frees the rest
+main	80069c4c	80069f48	136	SYS	H	free_memory	Frees a block and clears its owner's pointer
+main	80069cd4	80069fd0	244	SYS	H	free_memory_by_tag	Frees every unlocked block with a tag, or all
+main	80069dc8	8006a0c4	220	SYS	H	for_blocks_with_tag	Calls a function on adjacent blocks with a given tag
+main	80069ea4	8006a1a0	128	SYS	H	join_free_memory	Joins neighbouring free blocks
+main	80069f24	8006a220	36	SYS	H	defragment_memory	Calls the defragment step
+main	80069f48	8006a244	252	SYS	H	defragment_step	Moves blocks down over free space and updates owner pointers
+main	8006a044	8006a340	300	SYS	H	age_released_memory	Frees blocks of one tag, then retags another group
+main	8006a170	8006a46c	48	SYS	H	update_released_memory	Runs delayed freeing each frame when needed
+main	8006a1a0	8006a49c	108	SYS	H	free_memory_later	Marks a block for freeing after drawing has finished
+main	8006a20c	8006a508	172	MATH	H	copy_words	Fast word copy, 32 bytes at a time
+main	8006a2b8	8006a5b4	516	GFX	H	init_vram	Clears video-memory maps; loads dither pattern, grey ramp and palettes
+main	8006a4bc	8006a7b8	836	GFX	H	allocate_texture_space	Finds free video memory for a texture and returns its place
+main	8006a800	8006aafc	64	GFX	H	free_texture_space	Releases texture space in the video-memory map
+main	8006a840	8006ab3c	396	GFX	H	allocate_palette	Finds free video memory for a 16 or 256-colour palette
+main	8006a9cc	8006acc8	32	GFX	H	free_palette	Releases palette space in the video-memory map
+main	8006a9ec	8006ace8	96	GFX	H	clear_screen_area	Clears a screen area and copies it to the second buffer
+main	8006aa4c	8006ad48	56	GFX	H	start_fade_in	Starts a fade in at the given speed
+main	8006aa84	8006ad80	48	GFX	H	start_fade_out	Starts a fade out at the given speed
+main	8006aab4	8006adb0	40	GFX	H	get_fade_state	Tells whether a fade is running and which way
+main	8006aadc	8006add8	260	GFX	H	update_fade	Advances the fade; hides the scene view when fully covered
+main	8006abe0	8006aedc	320	CAM	H	build_look_matrix	Builds a camera matrix from a direction vector
+main	8006ad20	8006b01c	624	CAM	H	build_projection_matrix	Builds projection matrix from view angle and sets GTE projection
+main	8006af90	8006b28c	128	MATH	M	multiply_matrices	Multiplies two 3x3 matrices; optionally writes the transpose
+main	8006b010	8006b30c	412	MATH	H	matrix_from_angles	Builds a 3x3 rotation matrix from three angles
+main	8006b1ac	8006b4a8	708	MATH	H	invert_matrix	Inverts a 3x3 matrix; fails if nearly flat
+main	8006b470	8006b76c	100	MATH	H	scale_transposed_matrix	Copies a matrix, transposed and scaled
+main	8006b4d4	8006b7d0	200	MATH	H	scale_matrix	Scales a 3x3 matrix by one number
+main	8006b59c	8006b898	208	MATH	H	scale_matrix_rows	Scales each matrix row by its own number
+main	8006b66c	8006b968	76	MOVIE	H	movie_init_code_table	Unpacks the movie code table into scratchpad
+main	8006b6b8	8006b9b4	320	MOVIE	H	movie_unpack_codes	Unpacks movie codes for the picture decoder, resumable in parts
+main	8006b7f8	8006baf4	380	MOVIE	M	movie_unpack_block	Unpacks one block of movie codes; shares registers with its caller
+main	8006b974	8006bc70	588	MOVIE	M	movie_unpack_block_next	Reads brightness start value, then unpacks the next block
+main	8006bbc0	8006bebc	372	SDK	H	ResetGraph	LIBGPU, called by the game
+main	8006bd34	8006c030	92	SDK	H	SetGraphDebug	LIBGPU, called by the game
+main	8006bd90	8006c08c	152	SDK	H	SetDispMask	LIBGPU, called by the game
+main	8006be28	8006c124	104	SDK	H	DrawSync	LIBGPU, called by the game
+main	8006be90	8006c18c	284	SDK	M	unnamed	LIBGPU, internal
+main	8006bfac	8006c2a8	144	SDK	H	ClearImage	LIBGPU, called by the game
+main	8006c03c	8006c338	96	SDK	H	LoadImage	LIBGPU, called by the game
+main	8006c09c	8006c398	96	SDK	H	StoreImage	LIBGPU, called by the game
+main	8006c0fc	8006c3f8	184	SDK	H	MoveImage	LIBGPU, called by the game
+main	8006c1b4	8006c4b0	172	SDK	H	ClearOTagR	LIBGPU, called by the game
+main	8006c260	8006c55c	92	SDK	H	DrawPrim	LIBGPU, called by the game
+main	8006c2bc	8006c5b8	112	SDK	H	DrawOTag	LIBGPU, called by the game
+main	8006c32c	8006c628	192	SDK	H	PutDrawEnv	LIBGPU, called by the game
+main	8006c3ec	8006c6e8	1272	SDK	H	PutDispEnv	LIBGPU, called by the game
+main	8006c8e4	8006cbe0	504	SDK	H	SetDrawEnv	LIBGPU, called by the game
+main	8006cadc	8006cdd8	624	SDK	M	unnamed	LIBGPU, internal
+main	8006cd4c	8006d048	32	SDK	M	unnamed	LIBGPU, internal
+main	8006cd6c	8006d068	152	SDK	M	unnamed	LIBGPU, internal
+main	8006ce04	8006d100	152	SDK	M	unnamed	LIBGPU, internal
+main	8006ce9c	8006d198	28	SDK	M	unnamed	LIBGPU, internal
+main	8006ceb8	8006d1b4	128	SDK	M	unnamed	LIBGPU, internal
+main	8006cf38		24	SDK	M	unnamed	LIBGPU, internal
+main	8006cf50	8006d24c	224	SDK	M	unnamed	LIBGPU, internal
+main	8006d030	8006d32c	560	SDK	M	unnamed	LIBGPU, internal
+main	8006d260	8006d55c	572	SDK	M	unnamed	LIBGPU, internal
+main	8006d49c	8006d798	640	SDK	M	unnamed	LIBGPU, internal
+main	8006d71c	8006da18	20	SDK	M	unnamed	LIBGPU, internal
+main	8006d730		8	SDK	M	unnamed	LIBGPU, internal
+main	8006d738	8006da34	64	SDK	M	unnamed	LIBGPU, internal
+main	8006d778	8006da74	72	SDK	M	unnamed	LIBGPU, internal
+main	8006d7c0	8006dabc	48	SDK	M	unnamed	LIBGPU, internal
+main	8006d7f0	8006daec	36	SDK	M	unnamed	LIBGPU, internal
+main	8006d814	8006db10	688	SDK	M	unnamed	LIBGPU, internal
+main	8006dac4	8006ddc0	608	SDK	M	unnamed	LIBGPU, internal
+main	8006dd24	8006e020	316	SDK	M	unnamed	LIBGPU, internal
+main	8006de60	8006e15c	316	SDK	M	unnamed	LIBGPU, internal
+main	8006df9c	8006e298	52	SDK	M	unnamed	LIBGPU, internal
+main	8006dfd0	8006e2cc	324	SDK	M	unnamed	LIBGPU, internal
+main	8006e114	8006e410	160	SDK	M	unnamed	LIBGPU, internal
+main	8006e1b4	8006e4b0	40	SDK	H	_GPU_ResetCallback	LIBGPU, internal
+main	8006e1dc	8006e4d8	40	SDK	M	unnamed	LIBGPU, internal
+main	8006e204	8006e500	64	SDK	H	SetDefDispEnv	LIBGPU, called by the game
+main	8006e244	8006e540	104	SDK	H	SetDrawMove	LIBGPU, called by the game
+main	8006e2ac	8006e5a8	136	SDK	H	InitGeom	LIBGTE, called by the game
+main	8006e334	8006e630	144	SDK	H	SquareRoot0	LIBGTE, called by the game
+main	8006e3c4	8006e6c0	160	SDK	H	SquareRoot12	LIBGTE, called by the game
+main	8006e464	8006e760	272	SDK	H	MulMatrix0	LIBGTE, called by the game
+main	8006e574	8006e870	240	SDK	H	MulRotMatrix	LIBGTE, called by the game
+main	8006e664	8006e960	352	SDK	H	ApplyMatrixLV	LIBGTE, called by the game
+main	8006e7c4	8006eac0	80	SDK	H	ReadRotMatrix	LIBGTE, called by the game
+main	8006e814	8006eb10	272	SDK	H	SetMulMatrix	LIBGTE, called by the game
+main	8006e924	8006ec20	320	SDK	H	ApplyRotMatrixLV	LIBGTE, called by the game
+main	8006ea64	8006ed60	240	SDK	H	SetMulRotMatrix	LIBGTE, called by the game
+main	8006eb54	8006ee50	80	SDK	H	ApplyMatrix	LIBGTE, called by the game
+main	8006eba4	8006eea0	48	SDK	H	SetRotMatrix	LIBGTE, called by the game
+main	8006ebd4	8006eed0	48	SDK	H	SetLightMatrix	LIBGTE, called by the game
+main	8006ec04	8006ef00	48	SDK	H	SetColorMatrix	LIBGTE, called by the game
+main	8006ec34	8006ef30	32	SDK	H	SetGeomOffset	LIBGTE, called by the game
+main	8006ec54	8006ef50	16	SDK	H	SetGeomScreen	LIBGTE, called by the game
+main	8006ec64	8006ef60	64	SDK	H	TransposeMatrix	LIBGTE, called by the game
+main	8006eca4	8006efa0	656	SDK	H	RotMatrix	LIBGTE, called by the game
+main	8006ef34	8006f230	656	SDK	H	RotMatrixZXY	LIBGTE, called by the game
+main	8006f1c4	8006f4c0	656	SDK	H	RotMatrixYZX	LIBGTE, called by the game
+main	8006f454	8006f750	528	SDK	H	RotMatrix_gte	LIBGTE, called by the game
+main	8006f664	8006f960	224	SDK	H	_patch_gte	LIBGTE, internal
+main	8006f744	8006fa40	1524	SDK	M	unnamed	LIBC, called by the game
+main	8006fd38	80070034	16	SDK	H	FlushCache	LIBAPI/ETC, called by the game
+main	8006fd48	80070044	16	SDK	H	GPU_cw	LIBAPI/ETC, internal
+main	8006fd58	80070054	16	SDK	H	EnterCriticalSection	LIBAPI/ETC, internal
+main	8006fd68	80070064	16	SDK	H	ExitCriticalSection	LIBAPI/ETC, internal
+main	8006fd78	80070074	32	SDK	H	SetSp	LIBAPI/ETC, called by the game
+main	8006fd98	80070094	376	SDK	H	VSync	LIBAPI/ETC, called by the game
+main	8006ff10	8007020c	152	SDK	M	unnamed	LIBAPI/ETC, internal
+main	8006ffa8	800702a4	16	SDK	H	ChangeClearPAD	LIBAPI/ETC, internal
+main	8006ffb8	800702b4	16	SDK	H	ChangeClearRCnt	LIBAPI/ETC, internal
+main	8006ffc8	800702c4	48	SDK	H	ResetCallback	LIBAPI/ETC, called by the game
+main	8006fff8	800702f4	48	SDK	H	InterruptCallback	LIBAPI/ETC, internal
+main	80070028	80070324	48	SDK	H	DMACallback	LIBAPI/ETC, internal
+main	80070058	80070354	52	SDK	H	VSyncCallback	LIBAPI/ETC, called by the game
+main	8007008c	800703b8	48	SDK	H	VSyncCallbacks	LIBAPI/ETC, internal
+main	800700bc	800703e8	16	SDK	H	CheckCallback	LIBAPI/ETC, internal
+main	800700cc	800703f8	24	SDK	H	SetIntrMask	LIBAPI/ETC, internal
+main	800700e4	80070410	216	SDK	M	unnamed	LIBAPI/ETC, internal
+main	800701bc	800704e8	464	SDK	M	unnamed	LIBAPI/ETC, internal
+main	8007038c	800706b8	328	SDK	M	unnamed	LIBAPI/ETC, internal
+main	800704d4	80070800	160	SDK	M	unnamed	LIBAPI/ETC, internal
+main	80070574	800708a0	120	SDK	M	unnamed	LIBAPI/ETC, internal
+main	800705ec	80070918	44	SDK	M	unnamed	LIBAPI/ETC, internal
+main	80070618	80070944	24	SDK	H	_96_remove	LIBAPI/ETC, internal
+main	80070630	8007095c	16	SDK	H	ReturnFromException	LIBAPI/ETC, internal
+main	80070640	8007096c	16	SDK	H	ResetEntryInt	LIBAPI/ETC, internal
+main	80070650	8007097c	16	SDK	H	HookEntryInt	LIBAPI/ETC, internal
+main	80070660	8007098c	88	SDK	H	startIntrVSync	LIBAPI/ETC, internal
+main	800706b8	800709e4	108	SDK	M	unnamed	LIBAPI/ETC, internal
+main	80070724		44	SDK	M	unnamed	LIBAPI/ETC, internal
+main	80070750	80070a7c	48	SDK	M	unnamed	LIBAPI/ETC, internal
+main	80070780	80070aac	76	SDK	H	startIntrDMA	LIBAPI/ETC, internal
+main	800707cc	80070af8	384	SDK	M	unnamed	LIBAPI/ETC, internal
+main	8007094c		172	SDK	M	unnamed	LIBAPI/ETC, internal
+main	800709f8	80070d24	40	SDK	M	unnamed	LIBAPI/ETC, internal
+main	80070a20	80070d4c	20	SDK	M	SetVideoMode	LIBAPI/ETC, called by the game
+main	80070a34	80070d60	28	SDK	M	ReadInitPadFlag	LIBAPI/ETC, internal
+main	80070a50	80070d7c	720	SDK	H	SpuMalloc	LIBSPU, called by the game
+main	80070d20	8007104c	640	SDK	H	_spu_init	LIBSPU, internal
+main	80070fa0	800712cc	448	SDK	M	unnamed	LIBSPU, internal
+main	80071160	8007148c	188	SDK	H	_spu_FiDMA	LIBSPU, internal
+main	8007121c	80071548	640	SDK	H	_spu_t	LIBSPU, internal
+main	8007149c	800717c8	132	SDK	H	_spu_Fw	LIBSPU, internal
+main	80071520	8007184c	68	SDK	H	_spu_FsetRXX	LIBSPU, internal
+main	80071564	80071890	252	SDK	H	_spu_FsetRXXa	LIBSPU, internal
+main	80071660	8007198c	40	SDK	M	unnamed	LIBSPU, internal
+main	80071688	800719b4	40	SDK	M	unnamed	LIBSPU, internal
+main	800716b0	800719dc	104	SDK	H	_spu_Fw1ts	LIBSPU, internal
+main	80071718	80071a44	16	SDK	H	DeliverEvent	LIBSPU, internal
+main	80071728	80071a54	232	SDK	H	_SpuInit	LIBSPU, internal
+main	80071810	80071b3c	120	SDK	H	SpuStart	LIBSPU, internal
+main	80071888	80071bb4	16	SDK	H	OpenEvent	LIBSPU, internal
+main	80071898	80071bc4	16	SDK	H	EnableEvent	LIBSPU, internal
+main	800718a8	80071bd4	48	SDK	H	_SpuDataCallback	LIBSPU, internal
+main	800718d8	80071c04	768	SDK	H	_spu_gcSPU	LIBSPU, internal
+main	80071bd8	80071f04	80	SDK	H	SpuReserveReverbWorkArea	LIBSPU, called by the game
+main	80071c28	80071f54	144	SDK	H	_SpuIsInAllocateArea_	LIBSPU, internal
+main	80071cb8	80071fe4	140	SDK	H	SpuGetAllKeysStatus	LIBSPU, called by the game
+main	80071d44	80072070	128	SDK	H	SpuSetVoiceLoopStartAddr	LIBSPU, called by the game
+main	80071dc4	800720f0	48	SDK	H	SpuGetVoiceLoopStartAddr	LIBSPU, called by the game
+main	80071df4	80072120	624	SDK	H	SsSeqCalledTbyT	LIBSND, called by the game
+main	80072064	80072390	528	SDK	H	_SsSndCrescendo	LIBSND, internal
+main	80072274	800725a0	160	SDK	H	_SsSndPause	LIBSND, internal
+main	80072314	80072640	48	SDK	M	SsSepStop	LIBSND, internal
+main	80072344	80072670	252	SDK	H	_SsSeqPlay	LIBSND, internal
+main	80072440	8007276c	580	SDK	H	_SsSeqGetEof	LIBSND, internal
+main	80072684	800729b0	944	SDK	H	_SsGetSeqData	LIBSND, internal
+main	80072a34	80072d60	176	SDK	H	_SsReadDeltaValue	LIBSND, internal
+main	80072ae4	80072e10	256	SDK	H	_SsSndNextSep	LIBSND, internal
+main	80072be4	80072f10	96	SDK	H	_SsSndReplay	LIBSND, internal
+main	80072c44	80072f70	380	SDK	M	unnamed	LIBSND, internal
+main	80072dc0	800730ec	36	SDK	M	SsSeqClose	LIBSND, called by the game
+main	80072de4	80073110	160	SDK	H	_SsInit	LIBSND, internal
+main	80072e84	800731b0	64	SDK	H	SsInit	LIBSND, called by the game
+main	80072ec4	800731f0	32	SDK	M	SsUtReverbOff	LIBSND, internal
+main	80072ee4	80073210	416	SDK	H	SpuClearReverbWorkArea	LIBSND, internal
+main	80073084	800733b0	16	SDK	H	WaitEvent	LIBSND, internal
+main	80073094	800733c0	656	SDK	H	SsSeqOpen	LIBSND, called by the game
+main	80073324	80073650	128	SDK	H	_SsContBankChange	LIBSND, internal
+main	800733a4	800736d0	896	SDK	H	_SsContDataEntry	LIBSND, internal
+main	80073724	80073a50	208	SDK	H	_SsContMainVol	LIBSND, internal
+main	800737f4	80073b20	208	SDK	H	_SsContPanpot	LIBSND, internal
+main	800738c4	80073bf0	240	SDK	H	_SsContExpression	LIBSND, internal
+main	800739b4	80073ce0	176	SDK	H	_SsContDamper	LIBSND, internal
+main	80073a64	80073d90	144	SDK	H	_SsContExternal	LIBSND, internal
+main	80073af4	80073e20	256	SDK	H	_SsContNrpn1	LIBSND, internal
+main	80073bf4	80073f20	320	SDK	H	_SsContNrpn2	LIBSND, internal
+main	80073d34	80074060	112	SDK	H	_SsContRpn1	LIBSND, internal
+main	80073da4	800740d0	112	SDK	H	_SsContRpn2	LIBSND, internal
+main	80073e14	80074140	192	SDK	H	_SsContResetAll	LIBSND, internal
+main	80073ed4	80074200	144	SDK	H	_SsSetNrpnVabAttr0	LIBSND, internal
+main	80073f64	80074290	192	SDK	H	_SsSetNrpnVabAttr1	LIBSND, internal
+main	80074024	80074350	144	SDK	H	_SsSetNrpnVabAttr2	LIBSND, internal
+main	800740b4	800743e0	144	SDK	H	_SsSetNrpnVabAttr3	LIBSND, internal
+main	80074144	80074470	176	SDK	H	_SsSetNrpnVabAttr4	LIBSND, internal
+main	800741f4	80074520	92	SDK	H	_SsUtResolveADSR	LIBSND, internal
+main	80074250	8007457c	164	SDK	H	_SsUtBuildADSR	LIBSND, internal
+main	800742f4	80074620	192	SDK	H	_SsSetNrpnVabAttr5	LIBSND, internal
+main	800743b4	800746e0	176	SDK	H	_SsSetNrpnVabAttr6	LIBSND, internal
+main	80074464	80074790	176	SDK	H	_SsSetNrpnVabAttr7	LIBSND, internal
+main	80074514	80074840	176	SDK	H	_SsSetNrpnVabAttr8	LIBSND, internal
+main	800745c4	800748f0	192	SDK	H	_SsSetNrpnVabAttr9	LIBSND, internal
+main	80074684	800749b0	176	SDK	H	_SsSetNrpnVabAttr10	LIBSND, internal
+main	80074734	80074a60	176	SDK	H	_SsSetNrpnVabAttr11	LIBSND, internal
+main	800747e4	80074b10	224	SDK	H	_SsSetNrpnVabAttr12	LIBSND, internal
+main	800748c4	80074bf0	160	SDK	H	_SsSetNrpnVabAttr13	LIBSND, internal
+main	80074964	80074c90	160	SDK	H	_SsSetNrpnVabAttr14	LIBSND, internal
+main	80074a04	80074d30	48	SDK	M	_SsSetNrpnVabAttr19	LIBSND, internal
+main	80074a34	80074d60	48	SDK	H	_SsSetNrpnVabAttr16	LIBSND, internal
+main	80074a64	80074d90	48	SDK	M	_SsSetNrpnVabAttr19	LIBSND, internal
+main	80074a94	80074dc0	48	SDK	M	_SsSetNrpnVabAttr19	LIBSND, internal
+main	80074ac4	80074df0	48	SDK	M	_SsSetNrpnVabAttr19	LIBSND, internal
+main	80074af4	80074e20	176	SDK	H	_SsSetPitchBend	LIBSND, internal
+main	80074ba4	80074ed0	560	SDK	H	_SsSetControlChange	LIBSND, internal
+main	80074dd4	80075100	464	SDK	H	_SsGetMetaEvent	LIBSND, internal
+main	80074fa4	800752d0	224	SDK	H	_SsNoteOn	LIBSND, internal
+main	80075084	800753b0	112	SDK	H	_SsSetProgramChange	LIBSND, internal
+main	800750f4	80075420	848	SDK	H	_SsInitSoundSeq	LIBSND, internal
+main	80075444	80075770	64	SDK	H	SsSeqPlay	LIBSND, called by the game
+main	80075484	800757b0	288	SDK	H	Snd_SetPlayMode	LIBSND, internal
+main	800755a4	800758d0	192	SDK	H	SsSetSerialAttr	LIBSND, called by the game
+main	80075664	80075990	896	SDK	H	SpuSetCommonAttr	LIBSND, internal
+main	800759e4	80075d10	80	SDK	H	SsSetMVol	LIBSND, called by the game
+main	80075a34	80075d60	560	SDK	M	unnamed	LIBSND, internal
+main	80075c64	80075f90	32	SDK	M	SsStart	LIBSND, called by the game
+main	80075c84	80075fb0	32	SDK	H	SsStart2	LIBSND, internal
+main	80075ca4	80075fd0	76	SDK	M	unnamed	LIBSND, internal
+main	80075cf0	8007601c	84	SDK	M	unnamed	LIBSND, internal
+main	80075d44	80076070	156	SDK	H	SetRCnt	LIBSND, internal
+main	80075de0	8007610c	56	SDK	H	ResetRCnt	LIBSND, internal
+main	80075e18	80076144	384	SDK	H	_SsSndStop	LIBSND, internal
+main	80075f98	800762c4	56	SDK	M	SsSepStop	LIBSND, called by the game
+main	80075fd0	800762fc	272	SDK	H	SsSetSerialVol	LIBSND, called by the game
+main	800760e0	8007640c	544	SDK	H	SsSetTableSize	LIBSND, called by the game
+main	80076300	8007662c	336	SDK	H	SsSetTickMode	LIBSND, called by the game
+main	80076450	8007677c	48	SDK	H	SsSetTickCallback	LIBSND, called by the game
+main	80076480	800767ac	104	SDK	H	SsSeqSetVol	LIBSND, called by the game
+main	800764e8	80076814	544	SDK	H	_SsSndTempo	LIBSND, internal
+main	80076708	80076a34	16	SDK	M	unnamed	LIBSND, called by the game
+main	80076718	80076a44	304	SDK	H	SsUtChangePitch	LIBSND, called by the game
+main	80076848	80076b74	272	SDK	H	SsUtGetProgAtr	LIBSND, called by the game
+main	80076958	80076c84	576	SDK	H	SsUtGetVagAtr	LIBSND, called by the game
+main	80076b98	80076ec4	876	SDK	H	SsUtKeyOn	LIBSND, called by the game
+main	80076f04	80077230	116	SDK	H	SsUtKeyOffV	LIBSND, called by the game
+main	80076f78	800772a4	64	SDK	H	SsUtSetReverbDelay	LIBSND, internal
+main	80076fb8	800772e4	1248	SDK	H	SpuSetReverbModeParam	LIBSND, internal
+main	80077498	800777c4	1232	SDK	H	_spu_setReverbAttr	LIBSND, internal
+main	80077968	80077c94	144	SDK	H	SsUtSetReverbDepth	LIBSND, called by the game
+main	800779f8	80077d24	160	SDK	H	SsUtSetReverbType	LIBSND, called by the game
+main	80077a98	80077dc4	240	SDK	H	SpuSetReverb	LIBSND, internal
+main	80077b88	80077eb4	64	SDK	H	SsUtSetReverbFeedback	LIBSND, internal
+main	80077bc8	80077ef4	32	SDK	M	SsUtReverbOff	LIBSND, internal
+main	80077be8	80077f14	32	SDK	M	SsUtReverbOn	LIBSND, called by the game
+main	80077c08	80077f34	464	SDK	H	SsUtSetVagAtr	LIBSND, internal
+main	80077dd8	80078104	112	SDK	H	SsUtSetDetVVol	LIBSND, called by the game
+main	80077e48	80078174	144	SDK	H	SsUtSetVVol	LIBSND, called by the game
+main	80077ed8	80078204	624	SDK	H	_SsVmAlloc	LIBSND, internal
+main	80078148	80078474	464	SDK	H	_SsVmDoAllocate	LIBSND, internal
+main	80078318	80078644	16	SDK	M	unnamed	LIBSND, internal
+main	80078328	80078654	16	SDK	H	_SsVmDamperOn	LIBSND, internal
+main	80078338	80078664	1232	SDK	H	_SsVmFlush	LIBSND, internal
+main	80078808	80078b34	48	SDK	H	SpuSetNoiseVoice	LIBSND, internal
+main	80078838	80078b64	704	SDK	H	_SpuSetAnyVoice	LIBSND, internal
+main	80078af8	80078e24	48	SDK	H	SpuGetNoiseVoice	LIBSND, internal
+main	80078b28	80078e54	48	SDK	H	_SpuGetAnyVoice	LIBSND, internal
+main	80078b58	80078e84	48	SDK	H	SpuSetReverbVoice	LIBSND, internal
+main	80078b88	80078eb4	48	SDK	H	SpuGetReverbVoice	LIBSND, internal
+main	80078bb8	80078ee4	448	SDK	H	SpuSetKey	LIBSND, internal
+main	80078d78	800790a4	1536	SDK	H	SpuSetVoiceAttr	LIBSND, internal
+main	80079378	800796a4	208	SDK	H	_spu_note2pitch	LIBSND, internal
+main	80079448	80079774	32	SDK	H	SpuGetVoiceEnvelope	LIBSND, internal
+main	80079468	80079794	848	SDK	H	_SsVmInit	LIBSND, internal
+main	800797b8	80079ae4	96	SDK	H	SpuInitMalloc	LIBSND, internal
+main	80079818	80079b44	40	SDK	H	_spu_setInTransfer	LIBSND, internal
+main	80079840	80079b6c	24	SDK	H	_spu_getInTransfer	LIBSND, internal
+main	80079858	80079b84	1308	SDK	H	_SsVmKeyOn	LIBSND, internal
+main	80079d74	8007a0a0	352	SDK	H	_SsVmKeyOff	LIBSND, internal
+main	80079ed4	8007a200	76	SDK	H	note2pitch	LIBSND, internal
+main	80079f20	8007a24c	104	SDK	H	note2pitch2	LIBSND, internal
+main	80079f88	8007a2b4	300	SDK	H	SsPitchFromNote	LIBSND, internal
+main	8007a0b4	8007a3e0	1392	SDK	H	vmNoiseOn	LIBSND, internal
+main	8007a624	8007a950	80	SDK	H	SpuSetNoiseClock	LIBSND, internal
+main	8007a674	8007a9a0	64	SDK	H	vmNoiseOff	LIBSND, internal
+main	8007a6b4	8007a9e0	192	SDK	H	_SsVmKeyOffNow	LIBSND, internal
+main	8007a774	8007aaa0	1232	SDK	H	_SsVmKeyOnNow	LIBSND, internal
+main	8007ac44	8007af70	492	SDK	H	_SsVmPBVoice	LIBSND, internal
+main	8007ae30	8007b15c	228	SDK	H	_SsVmPitchBend	LIBSND, internal
+main	8007af14	8007b240	112	SDK	H	_SsVmSetProgVol	LIBSND, internal
+main	8007af84	8007b2b0	1388	SDK	H	_SsVmSetSeqVol	LIBSND, internal
+main	8007b4f0	8007b81c	100	SDK	H	_SsVmGetSeqVol	LIBSND, internal
+main	8007b554	8007b880	176	SDK	H	_SsVmSeqKeyOff	LIBSND, internal
+main	8007b604	8007b930	208	SDK	H	_SsVmSelectToneAndVag	LIBSND, internal
+main	8007b6d4	8007ba00	1440	SDK	H	_SsVmSetVol	LIBSND, internal
+main	8007bc74	8007bfa0	192	SDK	H	_SsVmVSetUp	LIBSND, internal
+main	8007bd34	8007c060	16	SDK	H	SsSetMono	LIBSND, called by the game
+main	8007bd44	8007c070	16	SDK	M	SsSetStereo	LIBSND, called by the game
+main	8007bd54	8007c080	176	SDK	H	SsVabClose	LIBSND, called by the game
+main	8007be04	8007c130	128	SDK	H	SpuFree	LIBSND, internal
+main	8007be84	8007c1b0	52	SDK	H	SsVabOpenHeadSticky	LIBSND, called by the game
+main	8007beb8	8007c1e4	52	SDK	H	SsVabFakeHead	LIBSND, internal
+main	8007beec		8	SDK	M	unnamed	LIBSND, internal
+main	8007bef4	8007c220	1008	SDK	H	_SsVabOpenHeadWithMode	LIBSND, internal
+main	8007c2e4	8007c610	52	SDK	H	SsVabOpenHead	LIBSND, called by the game
+main	8007c318	8007c644	108	SDK	M	unnamed	LIBSND, internal
+main	8007c384	8007c6b0	192	SDK	H	SsVabTransBody	LIBSND, called by the game
+main	8007c444	8007c770	96	SDK	M	SpuWrite	LIBSND, internal
+main	8007c4a4	8007c7d0	96	SDK	H	SpuSetTransferStartAddr	LIBSND, internal
+main	8007c504	8007c830	48	SDK	H	SpuSetTransferMode	LIBSND, internal
+main	8007c534	8007c860	48	SDK	H	SsVabTransCompleted	LIBSND, called by the game
+main	8007c564	8007c890	176	SDK	H	SpuIsTransferCompleted	LIBSND, internal
+main	8007c614	8007c940	16	SDK	H	TestEvent	LIBC/API, internal
+main	8007c624	8007c950	216	SDK	H	SsQueueReverb	LIBC/API, called by the game
+main	8007c6fc	8007ca28	24	SDK	H	puts	LIBC/API, internal
+main	8007c714	8007ca40	16	SDK	H	setjmp	LIBC/API, internal
+main	8007c724	8007ca50	16	SDK	H	strlen	LIBC/API, called by the game
+main	8007c734	8007ca60	16	SDK	H	memcpy	LIBC/API, called by the game
+main	8007c744	8007ca70	16	SDK	H	memset	LIBC/API, called by the game
+main	8007c754	8007ca80	16	SDK	H	printf	LIBC/API, internal
+main	8007c764	8007ca90	2192	SDK	H	sprintf	LIBC/API, called by the game
+main	8007cff4	8007d320	16	SDK	H	memchr	LIBC/API, internal
+main	8007d004	8007d330	112	SDK	M	memmove	LIBC/API, internal
+main	8007d074	8007d3a0	52	SDK	H	DecDCTReset	LIBPRESS, called by the game
+main	8007d0a8	8007d3d4	124	SDK	H	DecDCTin	LIBPRESS, called by the game
+main	8007d124	8007d450	32	SDK	M	DecDCTout	LIBPRESS, called by the game
+main	8007d144	8007d470	36	SDK	H	DecDCToutCallback	LIBPRESS, called by the game
+main	8007d168	8007d494	240	SDK	M	unnamed	LIBPRESS, internal
+main	8007d258	8007d5ac	144	SDK	M	unnamed	LIBPRESS, internal
+main	8007d2e8	8007d614	140	SDK	M	unnamed	LIBPRESS, internal
+main	8007d374	8007d6a0	148	SDK	M	unnamed	LIBPRESS, internal
+main	8007d408	8007d734	172	SDK	M	unnamed	LIBPRESS, internal
+main	8007d4b4	8007d7e0	132	SDK	M	unnamed	LIBPRESS, internal
+main	8007d538	8007d864	48	SDK	H	StSetRing	LIBCD, called by the game
+main	8007d568	8007d894	68	SDK	H	CdInit	LIBCD, called by the game
+main	8007d5ac	-	76	SDK	M	unnamed	LIBCD, internal
+main	8007d5f8	8007d924	60	SDK	M	unnamed	LIBCD, internal
+main	8007d634	8007d960	40	SDK	M	unnamed	LIBCD, internal
+main	8007d65c	8007d988	40	SDK	M	unnamed	LIBCD, internal
+main	8007d684	8007d9b0	52	SDK	M	unnamed	LIBCD, internal
+main	8007d6b8	8007d9e4	128	SDK	M	CdPosToInt	LIBCD, called by the game
+main	8007d738	8007da64	132	SDK	H	CdRead2	LIBCD, called by the game
+main	8007d7bc	8007dae8	44	SDK	M	CdDataSync	LIBCD, internal
+main	8007d7e8	8007db14	96	SDK	H	StClearRing	LIBCD, internal
+main	8007d848	8007db74	140	SDK	H	data_ready_callback	LIBCD, internal
+main	8007d8d4	8007dc00	144	SDK	H	StSetStream	LIBCD, called by the game
+main	8007d964	8007dc90	176	SDK	H	StFreeRing	LIBCD, called by the game
+main	8007da14	8007dd40	64	SDK	H	init_ring_status	LIBCD, internal
+main	8007da54	8007dd80	192	SDK	H	StGetNext	LIBCD, called by the game
+main	8007db14	8007de40	32	SDK	H	StSetMask	LIBCD, internal
+main	8007db34	8007de60	2332	SDK	H	StCdInterrupt	LIBCD, called by the game
+main	8007e450	8007e77c	44	SDK	M	unnamed	LIBCD, internal
+main	8007e47c	8007e7a8	424	SDK	M	unnamed	LIBCD, internal
+main	8007e624	8007e950	1380	SDK	M	unnamed	LIBCD, internal
+main	8007eb88	8007eeb4	640	SDK	H	CD_sync	LIBCD, internal
+main	8007ee08	8007f134	712	SDK	H	CD_ready	LIBCD, internal
+main	8007f0d0	8007f3fc	1036	SDK	H	CD_cw	LIBCD, internal
+main	8007f4dc	8007f808	212	SDK	H	CD_flush	LIBCD, internal
+main	8007f5b0	8007f8dc	240	SDK	H	CD_initvol	LIBCD, internal
+main	8007f6a0	8007f9cc	480	SDK	H	CD_init	LIBCD, internal
+main	8007f880	8007fbac	372	SDK	H	CD_datasync	LIBCD, internal
+main	8007f9f4	8007fd20	220	SDK	M	unnamed	LIBCD, internal
+main	8007fad0	8007fdfc	272	SDK	M	CdIntToPos	LIBCD, called by the game
+main	8007fbe0	8007ff0c	16	SDK	M	CdLastCom	LIBCD, called by the game
+main	8007fbf0	8007ff1c	32	SDK	M	CdReadyCallback	LIBCD, called by the game
+main	8007fc10	8007ff3c	32	SDK	M	CdDataSync	LIBCD, called by the game
+main	8007fc30	8007ff5c	32	SDK	M	CdDataSync	LIBCD, internal
+main	8007fc50	8007ff7c	32	SDK	M	CdReadyCallback	LIBCD, called by the game
+main	8007fc70	80080004	316	SDK	H	CdControl	LIBCD, called by the game
+main	8007fdac	800800d8	308	SDK	H	CdControlF	LIBCD, called by the game
+main	8007fee0	8008020c	292	SDK	H	CdControlB	LIBCD, called by the game
+main	80080004	-	44	SDK	M	unnamed	LIBCD, internal
+main	80080030	8008035c	32	SDK	M	CdGetSector2	LIBCD, called by the game
+main	80080050	8008037c	256	SDK	H	CD_getsector	LIBCD, internal
+main	80080150	8008047c	48	SDK	M	CdDataCallback	LIBCD, called by the game
+main	80080180	800804ac	52	SDK	M	unnamed	LIBCD, internal
+main	800801b4	800804e0	628	SDK	M	unnamed	LIBCD, internal
+main	80080428	80080754	208	SDK	M	unnamed	LIBCD, internal
+main	800804f8	80080824	488	SDK	M	unnamed	LIBCD, internal
+main	800806e0	80080a0c	412	SDK	H	CdRead	LIBCD, called by the game
+main	8008087c	80080ba8	260	SDK	H	CdReadSync	LIBCD, called by the game
+main	80080980	80080cac	16	SDK	M	CdLastCom	LIBCARD/MCRD, internal
+main	80080990	80080cbc	16	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	800809a0	80080ccc	32	SDK	M	MemCardEnd	LIBCARD/MCRD, internal
+main	800809c0	80080cec	32	SDK	M	CdReadyCallback	LIBCARD/MCRD, internal
+main	800809e0	80080d0c	32	SDK	M	CdGetSector2	LIBCARD/MCRD, internal
+main	80080a00	80080d2c	240	SDK	H	CD_getsector2	LIBCARD/MCRD, internal
+main	80080af0	80080e1c	32	SDK	M	MemCardEnd	LIBCARD/MCRD, internal
+main	80080b10	80080e3c	48	SDK	M	MemCardInit	LIBCARD/MCRD, called by the game
+main	80080b40	80080e6c	16	SDK	M	_bu_init	LIBCARD/MCRD, internal
+main	80080b50	80080e7c	40	SDK	H	PushCallbackFunc	LIBCARD/MCRD, internal
+main	80080b78	80080ea4	40	SDK	H	PullCallbackFunc	LIBCARD/MCRD, internal
+main	80080ba0	80080ecc	12	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	80080bac	80080ed8	112	SDK	H	MemCardStart	LIBCARD/MCRD, called by the game
+main	80080c1c	80080f48	104	SDK	H	MemCardExist	LIBCARD/MCRD, called by the game
+main	80080c84	80080fb0	796	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	80080fa0	800812cc	104	SDK	H	MemCardAccept	LIBCARD/MCRD, called by the game
+main	80081008	80081334	680	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	800812b0	800815dc	392	SDK	H	MemCardOpen	LIBCARD/MCRD, called by the game
+main	80081438	80081764	68	SDK	H	MemCardClose	LIBCARD/MCRD, called by the game
+main	8008147c	800817a8	184	SDK	H	MemCardReadData	LIBCARD/MCRD, called by the game
+main	80081534	80081860	432	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	800816e4	80081a10	184	SDK	H	MemCardWriteData	LIBCARD/MCRD, called by the game
+main	8008179c	80081ac8	428	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	80081948	80081c74	604	SDK	H	MemCardGetDirentry	LIBCARD/MCRD, called by the game
+main	80081ba4	80081ed0	20	SDK	M	MemCardCallback	LIBCARD/MCRD, internal
+main	80081bb8	80081ee4	284	SDK	H	MemCardSync	LIBCARD/MCRD, called by the game
+main	80081cd4	80082000	252	SDK	H	MemCardCreateFile	LIBCARD/MCRD, called by the game
+main	80081dd0	800820fc	116	SDK	H	MemCardFormat	LIBCARD/MCRD, called by the game
+main	80081e44	80082170	84	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	80081e98	800821c4	172	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	80081f44	80082270	92	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	80081fa0	800822cc	16	SDK	H	open	LIBCARD/MCRD, internal
+main	80081fb0	800822dc	16	SDK	H	lseek	LIBCARD/MCRD, internal
+main	80081fc0	800822ec	16	SDK	H	read	LIBCARD/MCRD, internal
+main	80081fd0	800822fc	16	SDK	H	write	LIBCARD/MCRD, internal
+main	80081fe0	8008230c	16	SDK	H	close	LIBCARD/MCRD, internal
+main	80081ff0	8008231c	16	SDK	H	nextfile	LIBCARD/MCRD, internal
+main	80082000	8008232c	412	SDK	H	firstfile	LIBCARD/MCRD, internal
+main	8008219c	800824c8	260	SDK	M	unnamed	LIBCARD/MCRD, internal
+main	800822a0	800825cc	16	SDK	H	firstfile2	LIBCARD/MCRD, internal
+main	800822b0	800825dc	16	SDK	H	strcat	LIBCARD/MCRD, internal
+main	800822c0	800825ec	16	SDK	H	strcmp	LIBCARD/MCRD, internal
+main	800822d0	800825fc	16	SDK	H	UserFuncInit	LIBCARD/MCRD, internal
+main	800822e0	8008260c	124	SDK	H	UserFuncOpen	LIBCARD/MCRD, internal
+main	8008235c	80082688	108	SDK	H	UserFuncExecute	LIBCARD/MCRD, internal
+main	800823c8	800826f4	24	SDK	H	UserFuncComplete	LIBCARD/MCRD, internal
+main	800823e0		20	SDK	M	funcEvSpTimeoutx	LIBCARD/MCRD, internal
+main	800823f4		20	SDK	M	funcEvSpTimeoutx	LIBCARD/MCRD, internal
+main	80082408		20	SDK	M	funcEvSpTimeoutx	LIBCARD/MCRD, internal
+main	8008241c		20	SDK	M	funcEvSpTimeoutx	LIBCARD/MCRD, internal
+main	80082430		20	SDK	M	funcEvSpTimeoutx	LIBCARD/MCRD, internal
+main	80082444		20	SDK	M	funcEvSpTimeoutx	LIBCARD/MCRD, internal
+main	80082458		20	SDK	M	funcEvSpTimeoutx	LIBCARD/MCRD, internal
+main	8008246c		20	SDK	M	funcEvSpTimeoutx	LIBCARD/MCRD, internal
+main	80082480	800827ac	476	SDK	H	_card_start	LIBCARD/MCRD, internal
+main	8008265c	80082988	264	SDK	H	_clr_card_event	LIBCARD/MCRD, internal
+main	80082764	80082a90	216	SDK	M	_get_card_event_x	LIBCARD/MCRD, internal
+main	8008283c	80082b68	216	SDK	M	_get_card_event_x	LIBCARD/MCRD, internal
+main	80082914	80082c40	60	SDK	M	_chk_card_event_x	LIBCARD/MCRD, internal
+main	80082950	80082c7c	60	SDK	M	_chk_card_event_x	LIBCARD/MCRD, internal
+main	8008298c	80082cb8	976	SDK	H	_card_format2	LIBCARD/MCRD, internal
+main	80082d5c	80083088	1728	SDK	H	_card_create2	LIBCARD/MCRD, internal
+main	8008341c	80083748	16	SDK	H	strncpy	LIBCARD/MCRD, internal
+main	8008342c	80083758	16	SDK	H	bzero	LIBCARD/MCRD, internal
+main	8008343c	80083768	784	SDK	H	MemCardDeleteFile	LIBMCRD, was hidden inside bzero
+main	8008374c	80083a78	16	SDK	H	erase	LIBCARD/MCRD, internal
+main	8008375c	80083a88	16	SDK	H	_card_info	LIBCARD/MCRD, internal
+main	8008376c	80083a98	16	SDK	H	_card_load	LIBCARD/MCRD, internal
+main	8008377c	80083aa8	16	SDK	H	_card_write	LIBCARD/MCRD, internal
+main	8008378c	80083ab8	16	SDK	H	_card_read	LIBCARD/MCRD, internal
+main	8008379c	80083ac8	64	SDK	H	_card_clear	LIBCARD/MCRD, internal
+main	800837dc	80083b08	16	SDK	H	_new_card	LIBCARD/MCRD, internal
+main	800837ec	80083b18	144	SDK	H	InitCARD	LIBCARD/MCRD, internal
+main	8008387c	80083ba8	72	SDK	H	StartCARD	LIBCARD/MCRD, internal
+main	800838c4	80083bf0	16	SDK	M	_padGetHitCount	LIBCARD/MCRD, internal
+main	800838d4	80083c00	16	SDK	H	SysEnqIntRP	LIBCARD/MCRD, internal
+main	800838e4	80083c10	16	SDK	H	SysDeqIntRP	LIBCARD/MCRD, internal
+main	800838f4	80083c20	16	SDK	H	InitCARD2	LIBCARD/MCRD, internal
+main	80083904	80083c30	16	SDK	H	StartCARD2	LIBCARD/MCRD, internal
+main	80083914	80083c40	220	SDK	H	_patch_card_info	LIBCARD/MCRD, internal
+main	800839f0	80083d1c	148	SDK	H	_patch_card	LIBCARD/MCRD, internal
+main	80083a84	80083db0	112	SDK	H	_patch_card2	LIBCARD/MCRD, internal
+main	80083af4	80083e20	64	SDK	H	_copy_memcard_patch	LIBCARD/MCRD, internal
+main	80083b34	80083e60	64	SDK	H	PadSetAct	LIBPAD, called by the game
+main	80083b74	80083ea0	124	SDK	H	PadSetActAlign	LIBPAD, called by the game
+main	80083bf0	80083f1c	40	SDK	M	unnamed	LIBPAD, internal
+main	80083c18		204	SDK	M	unnamed	LIBPAD, internal
+main	80083ce4	80084010	156	SDK	H	PadSetMainMode	LIBPAD, called by the game
+main	80083d80	800840ac	88	SDK	M	unnamed	LIBPAD, internal
+main	80083dd8	80084104	108	SDK	M	unnamed	LIBPAD, internal
+main	80083e44	80084170	208	SDK	H	PadGetState	LIBPAD, called by the game
+main	80083f14	80084240	256	SDK	H	PadInfoMode	LIBPAD, called by the game
+main	80084014	80084340	204	SDK	H	PadStartCom	LIBPAD, called by the game
+main	800840e0	80084450	176	SDK	H	PadInitDirect	LIBPAD, called by the game
+main	80084190	80084500	240	SDK	H	_padInitDirPort	LIBPAD, internal
+main	80084280		104	SDK	M	unnamed	LIBPAD, internal
+main	800842e8	80084658	244	SDK	M	unnamed	LIBPAD, internal
+main	800843dc	8008474c	16	SDK	M	unnamed	LIBPAD, internal
+main	800843ec		188	SDK	M	unnamed	LIBPAD, internal
+main	800844a8	80084818	636	SDK	M	unnamed	LIBPAD, internal
+main	80084724		32	SDK	M	unnamed	LIBPAD, internal
+main	80084744	80084ab4	272	SDK	M	unnamed	LIBPAD, internal
+main	80084854	80084bc4	620	SDK	M	unnamed	LIBPAD, internal
+main	80084ac0	80084e30	224	SDK	H	_dirFailAuto	LIBPAD, internal
+main	80084ba0		48	SDK	M	unnamed	LIBPAD, internal
+main	80084bd0	80084f40	104	SDK	H	_padIsVsync	LIBPAD, internal
+main	80084c38	80084fa8	400	SDK	H	_padIntPad	LIBPAD, internal
+main	80084dc8	80085138	820	SDK	H	_padInitSioMode	LIBPAD, internal
+main	800850fc	8008546c	240	SDK	M	unnamed	LIBPAD, internal
+main	800851ec	8008555c	548	SDK	H	_padSioRW	LIBPAD, internal
+main	80085410	80085780	636	SDK	H	_padSioRW2	LIBPAD, internal
+main	8008568c	800859fc	144	SDK	H	_padClrIntSio0	LIBPAD, internal
+main	8008571c	80085a8c	40	SDK	H	_padWaitRXready	LIBPAD, internal
+main	80085744	80085ab4	16	SDK	H	_padSetCmd	LIBPAD, internal
+main	80085754	80085ac4	132	SDK	H	_padSendAtLoadInfo	LIBPAD, internal
+main	800857d8	80085b48	624	SDK	H	_padRecvAtLoadInfo	LIBPAD, internal
+main	80085a48	80085db8	56	SDK	H	_padGetActSize	LIBPAD, internal
+main	80085a80	80085df0	212	SDK	H	_padLoadActInfo	LIBPAD, internal
+main	80085b54	80085ec4	168	SDK	M	unnamed	LIBPAD, internal
+main	80085bfc		1016	SDK	M	unnamed	LIBPAD, internal
+main	80085ff4	80086364	32	SDK	H	_padCmdParaMode	LIBPAD, internal
+main	80086014	80086384	20	SDK	M	unnamed	LIBPAD, internal
+main	80086028	80086398	32	SDK	M	unnamed	LIBPAD, internal
+main	80086048	800863b8	32	SDK	M	unnamed	LIBPAD, internal
+main	80086068	800863d8	32	SDK	M	unnamed	LIBPAD, internal
+main	80086088	800863f8	20	SDK	M	unnamed	LIBPAD, internal
+main	8008609c	8008640c	32	SDK	H	_padSetRC2wait	LIBPAD, internal
+main	800860bc	8008642c	160	SDK	H	_padChkRC2wait	LIBPAD, internal
+main	8008615c	800864cc	72	SDK	M	unnamed	LIBPAD, internal
+main	800861a4		216	SDK	M	unnamed	LIBPAD, internal
+main	8008627c	800865ec	172	SDK	M	unnamed	LIBPAD, internal
+main	80086328	80086698	284	SDK	M	unnamed	LIBPAD, internal
+main	80086444	800867b4	1532	SDK	M	unnamed	LIBPAD, internal
+main	80086a40		448	SDK	M	unnamed	LIBPAD, internal
+ov09	8009e794	8009eba4	760	MENU	M	menu_start	Front-end menus
+ov09	8009ea8c	8009eeb0	8	MENU	M	menu_on_leaving	Front-end menus
+ov09	8009ea94	8009eeb8	4076	MENU	M	menu_update	Front-end menus
+ov09	8009fa80	800a00b0	8	MENU	M	screen_load	Front-end menus
+ov09	8009fa88	800a00b8	988	MENU	M	screen_load_from	Front-end menus
+ov09	8009fe64	800a0494	8	MENU	M	screen_ready	Front-end menus
+ov09	8009fe6c	800a049c	1112	MENU	M	screen_ready_from	Front-end menus
+ov09	800a02c4	800a08d8	896	MENU	M	screen_enter	Front-end menus
+ov09	800a0644	800a0c9c	8	MENU	M	power_on_update	Front-end menus
+ov09	800a064c	800a0ca4	1096	MENU	M	power_on_update_from	Front-end menus
+ov09	800a0a94	800a10ec	688	MENU	M	menu_read_dirs	Front-end menus
+ov09	800a0d44	800a139c	4920	MENU	H	menu_draw	Front-end menus
+ov09	800a207c	800a28b8	384	MENU	H	menu_slider	Front-end menus
+ov09	800a21fc	800a2a38	224	MENU	H	menu_button	Front-end menus
+ov09	800a22dc	800a2b18	104	MENU	H	font_title	Front-end menus
+ov09	800a2344	800a2b80	104	MENU	H	font_small	Front-end menus
+ov09	800a23ac	800a2be8	104	MENU	H	font_board	Front-end menus
+ov09	800a2414	800a2c50	104	MENU	H	font_board_small	Front-end menus
+ov09	800a247c	800a2cb8	360	MENU	H	menu_doors_draw	Front-end menus
+ov09	800a25e4	800a2e20	88	MENU	H	save_grid_clear	Front-end menus
+ov09	800a263c	800a2e78	636	MENU	H	save_grid_draw	Front-end menus
+ov09	800a28b8	800a30f4	8	MENU	H	save_frame_draw	Front-end menus
+ov09	800a28c0	800a30fc	424	MENU	H	save_frame_draw_body	Front-end menus
+ov09	800a2a68	800a32a4	308	MENU	H	save_icon_add	Front-end menus
+ov09	800a2b9c	800a33d8	152	MENU	M	movie_unlocked	Front-end menus
+ov09	800a2c34	800a3470	140	MENU	M	count_crystals	Front-end menus
+ov09	800a2cc0	800a34fc	876	MENU	M	movie_list_update	Front-end menus
+ov09	800a302c	800a3868	868	MENU	H	movie_list_draw	Front-end menus
+ov09	800a3390	800a3bcc	1504	MENU	H	save_page_update	Front-end menus
+ov09	800a3970	800a41ac	4480	MENU	H	save_page_draw	Front-end menus
+ov09	800a4af0	800a532c	128	MENU	M	level_list_start	Front-end menus
+ov09	800a4b70	800a53ac	868	MENU	M	level_list_update	Front-end menus
+ov09	800a4ed4	800a5710	224	MENU	H	level_name_draw	Front-end menus
+ov09	800a4fb4	800a57f0	1256	MENU	H	level_list_draw	Front-end menus
+ov09	800a549c	800a5d04	8	MENU	M	level_list_sure	Front-end menus
+ov09	800a54a4	800a5d0c	212	MENU	M	level_list_sure_from	Front-end menus
+ov09	800a5578	800a5de0	232	MENU	H	leave_question_draw	Front-end menus
+ov09	800a5660	800a5ec8	52	MENU	M	level_reached	Front-end menus
+ov09	800a5694	800a5efc	356	MENU	M	level_selector_update	Front-end menus
+ov09	800a57f8	800a6060	720	MENU	H	level_selector_draw	Front-end menus
+ov09	800a5ac8	800a6334	252	MENU	M	after_ending_update	Front-end menus
+ov09	800a5bc4	800a6430	432	MENU	M	credits_update	Front-end menus
+ov09	800a5d74	800a65c8	172	MENU	H	credits_draw	Front-end menus
+ov09	800a5e20	800a666c	36	MENU	M	personnel_start	Front-end menus
+ov09	800a5e44	800a6690	680	MENU	M	personnel_update	Front-end menus
+ov09	800a60ec	800a6938	180	MENU	H	personnel_draw	Front-end menus
+ov09	800a61a0	800a69ec	600	MENU	M	concept_art_update	Front-end menus
+ov09	800a63f8	800a6c44	388	MENU	H	concept_art_draw	Front-end menus
+ov09	800a657c	800a6dc8	228	MENU	M	menu_figure_start	Front-end menus
+ov09	800a6660	800a6eb0	8	MENU	M	menu_figure_update	Front-end menus
+ov09	800a6668	800a6eb8	536	MENU	M	menu_figure_update_from	Front-end menus
+ov09	800a6880	800a70d4	216	MENU	H	menu_figure_draw	Front-end menus
+ov09	800a6958	800a71ac	92	MENU	M	menu_figure_delay_remark	Front-end menus
+ov09	800a69b4	800a7208	12	MENU	M	cheat_forget	Front-end menus
+ov09	800a69c0	800a7214	204	MENU	M	cheat_update	Front-end menus
+ov09	800a6a8c	800a72e0	96	MENU	H	save_level_name	Front-end menus
+ov09	800a6aec	800a7340	80	MENU	H	save_level_title	Front-end menus
+ov09	800a6b3c	800a7390	8	MENU	M	menu_say	Front-end menus
+ov09	800a6b44	800a7398	144	MENU	M	menu_say_at	Front-end menus
+ov09	800a6bd4	800a7428	112	MENU	M	book_add	Front-end menus
+ov09	800a6c44	800a7498	56	MENU	M	book_remove	Front-end menus
+ov09	800a6c7c	800a7528	92	MENU	H	save_title_make	Front-end menus
+ov09	800a6cd8	800a7584	124	MENU	M	film_before_level	Front-end menus
+ov09	800a6d54	800a7600	344	MENU	H	save_title_letters	Front-end menus
+ov09	800a6eac	800a7758	152	MENU	M	model_viewer_load	Front-end menus
+ov09	800a6f44	800a77f0	160	MENU	M	model_viewer_start	Front-end menus
+ov09	800a6fe4	800a7890	852	MENU	M	model_viewer_update	Front-end menus
+ov09	800a7338	800a7be4	728	MENU	H	model_viewer_draw	Front-end menus
+ov09	800a7610	800a7ee0	64	MENU	M	model_viewer_close	Front-end menus
+ov09	800a7650	800a7f20	252	MENU	M	card_memory_take	Front-end menus
+ov09	800a774c	800a801c	120	MENU	M	card_memory_free	Front-end menus
+ov09	800a77c4	800a8094	8	MENU	H	card_update	Front-end menus
+ov09	800a77cc	800a809c	2108	MENU	H	card_update_body	Front-end menus
+ov09	800a8008	800a88d8	16	MENU	H	card_stop	Front-end menus
+ov09	800a8018	800a88e8	48	MENU	H	card_stopped	Front-end menus
+ov09	800a8048	800a8918	44	MENU	H	card_rescan	Front-end menus
+ov09	800a8074	800a8944	16	MENU	H	card_shown	Front-end menus
+ov09	800a8084	800a8954	16	MENU	H	card_want_format	Front-end menus
+ov09	800a8094	800a8964	56	MENU	H	card_want_list	Front-end menus
+ov09	800a80cc	800a899c	80	MENU	H	card_full	Front-end menus
+ov09	800a811c	800a89ec	132	MENU	H	card_count_ours	Front-end menus
+ov09	800a81a0	800a8a70	52	MENU	H	save_good_letter	Front-end menus
+ov09	800a81d4	800a8aa4	180	MENU	H	save_letter	Front-end menus
+ov09	800a8288	800a8b58	28	MENU	H	save_broken	Front-end menus
+ov09	800a82a4	800a8b74	192	MENU	H	save_check	Front-end menus
+ov09	800a8364	800a8c34	40	MENU	H	save_title	Front-end menus
+ov09	800a838c	800a8c5c	84	MENU	H	save_progress	Front-end menus
+ov09	800a83e0	800a8cb0	60	MENU	H	save_first_block	Front-end menus
+ov09	800a841c	800a8cec	260	MENU	H	card_want_write	Front-end menus
+ov09	800a8520	800a8df0	48	MENU	H	card_overwrite	Front-end menus
+ov09	800a8550	800a8e20	40	MENU	H	card_keep	Front-end menus
+ov09	800a8578	800a8e48	308	MENU	H	save_name_make	Front-end menus
+ov09	800a86ac	800a8f7c	200	MENU	H	save_free_letter	Front-end menus
+ov09	800a8774	800a9044	244	MENU	H	save_title_widen	Front-end menus
+ov09	800a8868	800a9138	268	MENU	H	letter_widen	Front-end menus
+ov09	800a8974	800a9244	48	MENU	H	checksum_put	Front-end menus
+ov09	800a89a4	800a9274	60	MENU	H	checksum_right	Front-end menus
+ov09	800a89e0	800a92b0	112	MENU	H	checksum	Front-end menus
+ov11	8009da14	8009dd94	544	MINI	M	wash_spray	mini-game: Wash the Moliere
+ov11	8009dc34	8009dfb4	1084	MINI	M	cookie_nothing	mini-game: Wash the Moliere
+ov11	8009e070	8009e3f0	2096	MINI	M	wash_update	mini-game: Wash the Moliere
+ov11	8009e8a0	8009ec20	996	MINI	M	wash_play	mini-game: Wash the Moliere
+ov12	8009d9ac	8009dd2c	352	MINI	M	cookie_jump	mini-game: Cookie Game
+ov12	8009db0c	8009de8c	296	MINI	M	cookie_wish	mini-game: Cookie Game
+ov12	8009dc34	8009dfb4	8	MINI	M	cookie_nothing	mini-game: Cookie Game
+ov12	8009dc3c	8009dfbc	32	MINI	M	cookie	mini-game: Cookie Game
+ov12	8009dc5c	8009dfdc	2432	MINI	M	cookies_update	mini-game: Cookie Game
+ov12	8009e5dc	8009e95c	648	MINI	M	cookies_new_order	mini-game: Cookie Game
+ov12	8009e864	8009ebe4	1056	MINI	M	leftover_of_block_11	not code of this block: bytes of block 11 behind its end
+ov13	8009d9dc	8009dd5c	1992	MINI	M	button_run_update	mini-game with Easy/Medium/Hard
+ov13	8009e1a4	8009e524	1872	MINI	M	button_run_play	mini-game with Easy/Medium/Hard
+ov13	8009e8f4	8009ec74	912	MINI	M	leftover_of_block_11	not code of this block: bytes of block 11 behind its end
+ov14	8009e33c	8009e6bc	776	MINI	M	card_update	mini-game: Vinny's wreckage
+ov14	8009e644	8009e9c4	872	MINI	M	cards_update	mini-game: Vinny's wreckage
+ov14	8009e9ac	8009ed2c	344	MINI	M	cards_shuffle	mini-game: Vinny's wreckage
+ov14	8009eb04	8009ee84	324	MINI	M	cards_deal	mini-game: Vinny's wreckage
+ov14	8009ec48	8009efc8	1864	MINI	M	cards_walk	mini-game: Vinny's wreckage
+ov15	8009da30	8009ddb0	256	MINI	M	gear_in_hand	mini-game: Audrey's engine
+ov15	8009db30	8009deb0	432	MINI	M	gear_peg	mini-game: Audrey's engine
+ov15	8009dce0	8009e060	2012	MINI	M	gear_update	mini-game: Audrey's engine
+ov15	8009e4bc	8009e83c	1468	MINI	M	gears_update	mini-game: Audrey's engine
+ov15	8009ea78	8009edf8	1600	MINI	M	gears_play	mini-game: Audrey's engine
+ov15	8009f0b8	8009f438	724	MINI	M	gears_turn_all	mini-game: Audrey's engine
+ov15	8009f38c	8009f70c	952	MINI	M	gears_start	mini-game: Audrey's engine
+ov15	8009f744	8009fac4	388	MINI	M	gears_link	mini-game: Audrey's engine
+ov15	8009f8c8	8009fc48	164	MINI	M	gears_distance	mini-game: Audrey's engine
+ov16	8009e40c	8009e78c	16	LEVEL	M	sub_mine_drift	Leviathan Attack
+ov16	8009e41c		868	LEVEL	M	block_16_9e41c	Leviathan Attack
+ov16	8009e780	8009eb00	36	LEVEL	M	sub_forget_way	Leviathan Attack
+ov16	8009e7a4	8009eb24	1012	LEVEL	M	sub_look_ahead	Leviathan Attack
+ov16	8009eb98	8009ef18	1144	LEVEL	M	sub_torpedo	Leviathan Attack
+ov16	8009f010	8009f390	68	LEVEL	M	sub_level_start	Leviathan Attack
+ov16	8009f054	8009f3d4	188	LEVEL	M	sub_chaser_follow	Leviathan Attack
+ov16	8009f110	8009f490	128	LEVEL	M	sub_helm_reset	Leviathan Attack
+ov16	8009f190	8009f510	220	LEVEL	M	sub_reset	Leviathan Attack
+ov16	8009f26c	8009f5ec	4488	LEVEL	M	sub_player_update	Leviathan Attack
+ov16	800a03f4	800a0780	1492	LEVEL	M	sub_aim_and_fire	Leviathan Attack
+ov16	800a09c8	800a0d60	684	LEVEL	M	leviathan_fireball	Leviathan Attack
+ov16	800a0c74	800a100c	8	LEVEL	M	leviathan_update	Leviathan Attack
+ov16	800a0c7c		2960	LEVEL	M	block_16_a0c7c	Leviathan Attack
+ov16	800a180c	800a1ba8	204	LEVEL	M	sub_chaser	Leviathan Attack
+ov16	800a18d8	800a1c74	36	LEVEL	M	sub_short_trail	Leviathan Attack
+ov16	800a18fc	800a1c98	732	LEVEL	M	sub_seeker	Leviathan Attack
+ov16	800a1bd8	800a1f74	564	LEVEL	M	leviathan_lightning_ball	Leviathan Attack
+ov16	800a1e0c	800a21a8	704	LEVEL	M	sub_path_gunner	Leviathan Attack
+ov16	800a20cc	800a2470	316	LEVEL	M	sub_drifting_mine	Leviathan Attack
+ov16	800a2208	800a25ac	168	LEVEL	M	sub_still_mine	Leviathan Attack
+ov16	800a22b0	800a2654	148	LEVEL	M	sub_mine_near_place	Leviathan Attack
+ov16	800a2344	800a26e8	220	LEVEL	M	sub_waking_mine	Leviathan Attack
+ov16	800a2420	800a27c4	372	LEVEL	M	sub_sinking_mine	Leviathan Attack
+ov16	800a2594	800a2938	688	LEVEL	M	sub_hanging_mine	Leviathan Attack
+ov17	8009e35c	8009e6dc	300	LEVEL	M	truck_fuel_can	Truck
+ov17	8009e488	8009e808	108	LEVEL	M	truck_path_follower	Truck
+ov17	8009e4f4	8009e874	308	LEVEL	M	truck_debris	Truck
+ov17	8009e628	8009e9a8	1400	LEVEL	M	truck_rocket	Truck
+ov17	8009eba0	8009ef20	72	LEVEL	M	truck_dust	Truck
+ov17	8009ebe8	8009ef68	9100	LEVEL	M	truck_player_update	Truck
+ov17	800a0f74		5664	LEVEL	M	block_17_a0f74	not code: data
+ov17	800a2594		688	LEVEL	M	block_17_a2594	leftover of ov16, never called
+ov18	8009e6b0	8009ea38	1216	LEVEL	M	fire_swarm	Fire
+ov18	8009eb70	8009eef8	180	LEVEL	M	fire_worm_ring	Fire
+ov18	8009ec24	8009efac	172	LEVEL	M	fire_worm_shot_puff	Fire
+ov18	8009ecd0	8009f058	468	LEVEL	M	fire_worm_shot	Fire
+ov18	8009eea4	8009f22c	1352	LEVEL	M	fire_lava_worm	Fire
+ov18	8009f3ec	8009f77c	148	LEVEL	M	fire_spirit_glow	Fire
+ov18	8009f480	8009f810	224	LEVEL	M	fire_spirit_shot	Fire
+ov18	8009f560	8009f8f0	256	LEVEL	M	fire_spirit	Fire
+ov18	8009f660	8009f9f8	12	LEVEL	M	fire_monster_damage_6	Fire
+ov18	8009f66c	8009fa04	48	LEVEL	M	fire_weaving_monster	Fire
+ov18	8009f69c	8009fa34	388	LEVEL	M	fire_statue_shot	Fire
+ov18	8009f820	8009fbb8	316	LEVEL	M	fire_statue	Fire
+ov19	8009e5c8	8009e948	2632	LEVEL	M	ice_beast	Ice
+ov19	8009f010	8009f390	176	LEVEL	M	ice_thrower	Ice
+ov19	8009f0c0	8009f440	348	LEVEL	M	ice_ball	Ice
+ov19	8009f21c	8009f59c	308	LEVEL	M	ice_snow_and_watcher	Ice
+ov19	8009f350	8009f6d0	376	LEVEL	M	ice_frozen_thing	Ice
+ov19	8009f4c8	8009f848	300	LEVEL	M	ice_charging_monster	Ice
+ov19	8009f5f4	8009f974	252	LEVEL	M	ice_shielding_monster	Ice
+ov20	8009e348	8009e6c8	288	LEVEL	M	flight_player_flame	Flight
+ov20	8009e468	8009e7e8	260	LEVEL	M	flight_bomb	Flight
+ov20	8009e56c	8009e8ec	2432	LEVEL	M	flight_flyer	Flight
+ov20	8009eeec	8009f26c	120	LEVEL	M	flight_under_owner	Flight
+ov20	8009ef64	8009f2e4	208	LEVEL	M	flight_turret	Flight
+ov20	8009f034	8009f3b4	872	LEVEL	M	flight_carrier	Flight
+ov20	8009f39c	8009f71c	320	LEVEL	M	flight_shot	Flight
+ov20	8009f4dc	8009f85c	248	LEVEL	M	flight_reflection	Flight
+ov20	8009f5d4	8009f954	4000	LEVEL	M	flight_player_update	Flight
+ov21	8009e61c	8009ea54	88	OBJ	H	cove_rock_chip	the Cove
+ov21	8009e674	8009eaac	12	OBJ	H	cove_level_starts	the Cove
+ov21	8009e680	8009eab8	6028	LEVEL	M	cove_digger	Cove
+ov21	8009fe0c	800a025c	156	LEVEL	M	cove_player_update	Cove
+ov22	8009fb70	8009fef0	56	OBJ	H	mansion_teacher_start	the Mansion
+ov22	8009fba8	8009ff28	64	LEVEL	M	mansion_player_update	Mansion
+ov22	8009fbe8	8009ff68	532	LEVEL	M	lesson_limit_buttons	Mansion
+ov22	8009fdfc	800a017c	676	LEVEL	M	mansion_walk_in	Mansion
+ov22	800a00a0	800a0420	784	LEVEL	M	lesson_in_backpack	Mansion
+ov22	800a03b0	800a0730	3580	LEVEL	M	mansion_teacher	Mansion
+ov22	800a11ac	800a154c	244	LEVEL	M	lesson_await_button	Mansion
+ov22	800a12a0	800a1640	224	LEVEL	M	range_scoreboard	Mansion
+ov22	800a1380	800a1720	628	LEVEL	M	range_show_number	Mansion
+ov22	800a15f4	800a1994	776	LEVEL	M	range_target	Mansion
+ov22	800a18fc	800a1ca4	2116	LEVEL	M	shooting_range	Mansion
+ov23	8009e8e4	8009ec64	164	LEVEL	M	inner_puzzle_light	Inner City
+ov23	8009e988	8009ed08	216	LEVEL	M	inner_gate_guard	Inner City
+ov23	8009ea60	8009ede0	168	LEVEL	M	inner_falling_block	Inner City
+ov23	8009eb08	8009ee88	1948	LEVEL	M	inner_stone_puzzle	Inner City
+ov23	8009f2a4	8009f624	252	LEVEL	M	inner_puzzle_stone	Inner City
+ov23	8009f3a0	8009f720	44	LEVEL	M	inner_player_update	Inner City
+ov23	8009f3cc	8009f74c	168	LEVEL	M	inner_thrower	Inner City
+ov23	8009f474	8009f7f4	212	LEVEL	M	inner_thrown	Inner City
+ov24	8009eaf8	8009ee78	332	LEVEL	M	ulysses_rourke	Ulysses
+ov26	8009e334	8009e6b4	184	LEVEL	M	outer_path_runner	Outer City
+ov26	8009e3ec	8009e76c	172	LEVEL	M	outer_guard_shot	Outer City
+ov26	8009e498	8009e818	260	LEVEL	M	outer_guard	Outer City
+ov26	8009e59c	8009e91c	12	LEVEL	M	outer_monster_damage_4	Outer City
+ov27	8009e92c	8009ecac	420	LEVEL	M	treachery_helper	Treachery
+ov27	8009ead0	8009ee50	264	LEVEL	M	treachery_buzzing_monster	Treachery
+ov28	8009e61c	8009e99c	680	LEVEL	M	falling_gifts	Save Kida
+ov28	8009e8c4	8009ec44	240	LEVEL	M	boss_shield_update	Save Kida
+ov28	8009e9b4	8009ed34	200	LEVEL	M	falling_rock_update	Save Kida
+ov28	8009ea7c	8009edfc	368	LEVEL	M	rock_fall_update	Save Kida
+ov28	8009ebec	8009ef74	124	LEVEL	M	boss_voice_volume	Save Kida
+ov28	8009ec68	8009eff0	4140	LEVEL	M	second_boss_update	Save Kida
+ov28	8009fc94	800a0034	1800	LEVEL	M	first_boss_update	Save Kida
+ov28	800a039c	800a0738	160	LEVEL	M	draw_boss_lightning	Save Kida
+ov28	800a043c	800a07d8	2452	LEVEL	M	lightning_machine_update	Save Kida
+ov29	8009e6d8	8009ea58	524	LEVEL	M	swim_statue_shot	Swim
+ov29	8009e8e4	8009ec64	296	LEVEL	M	swim_statue	Swim
+ov29	8009ea0c	8009ed8c	12	LEVEL	M	swim_monster_damage_4	Swim
+ov29	8009ea18	8009ed98	332	LEVEL	M	swim_diving_monster	Swim
+ov29	8009eb64	8009eef0	12	LEVEL	M	swim_monster_damage_3	Swim
+ov29	8009eb70	8009eefc	12	LEVEL	M	swim_monster_damage_5	Swim
+ov29	8009eb7c		6176	LEVEL	M	block_29_9eb7c	not code: the level's messages
+ov29	800a039c		160	LEVEL	M	block_29_a039c	leftover of ov28, never called
+ov29	800a043c		0	LEVEL	M	block_29_a043c	leftover of ov28, never called

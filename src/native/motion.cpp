@@ -1,0 +1,169 @@
+// Smooth motion: remembers the camera and the place of every mesh of the last drawn step (docs/SMOOTH_MOTION.md). A mesh is known by what it belongs to
+// (character, object, shadow; none for the level), its address and how often it came up before in this picture.
+//   ATLANTIS_FRAME_RATE=60     instead of the "frame_rate" line in settings.ini: original, screen, or pictures a second
+//   ATLANTIS_MOTION_LOG=FILE   tests: a line for each picture: time, refreshes, steps, how far the camera and the objects moved, cuts, things whose turning started again (last)
+#include "camera.h"
+#include "motion.h"
+#include "menu.h"
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace atl {
+namespace {
+constexpr u32 Refreshes = at(0x80091ce4, 0x80092054), Steps = at(0x800963d8, 0x8009675c), Rotation = at(0x80096b60, 0x80096ee0), SkyRotation = Rotation + 0x88, CameraFine = at(0x80096c50, 0x80096fd0), CameraWhole = at(0x80096c60, 0x80096fe0), Root = at(0x80099694, 0x80099a14), LevelData = at(0x800967a4, 0x80096b24);
+struct Matrix { float m[3][3]; };
+Matrix times(const Matrix& a, const Matrix& b) { Matrix r{}; for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) for (int k = 0; k < 3; ++k) r.m[i][j] += a.m[i][k] * b.m[k][j]; return r; }
+void turn(const Matrix& a, const float* v, float* to) { for (int i = 0; i < 3; ++i) to[i] = a.m[i][0] * v[0] + a.m[i][1] * v[1] + a.m[i][2] * v[2]; }
+Matrix inverse(const Matrix& a) {
+    const auto& m = a.m; Matrix r; const float d = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]), k = std::fabs(d) > 1e-9f ? 1 / d : 0;
+    for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) { const int a1 = (j + 1) % 3, a2 = (j + 2) % 3, b1 = (i + 1) % 3, b2 = (i + 2) % 3; r.m[i][j] = (m[a1][b1] * m[a2][b2] - m[a1][b2] * m[a2][b1]) * k; }
+    return r;
+}
+Matrix rough{}, mend{}, mend_sky{};                                 // the camera's direction as the game rounded it, and what turns that into the exact one
+struct Eye { Matrix turned, back; double at[3]; u32 picture; } now{}, was{};     // the camera; back: from the eye to the world
+struct Key { u32 owner, mesh, nth; bool operator==(const Key&) const = default; };
+struct Hash { size_t operator()(const Key& k) const { return (size_t(k.owner) * 0x9e3779b1u ^ k.mesh) * 31 + k.nth; } };
+struct Known { Past past; Matrix turned; double at[3]; float moved = 0; u32 picture = 0; Matrix step{}; float speed = 0; u32 steady = 0; };    // turned, at: its place in the world
+struct Place { s32 at[3]; float moved; u32 picture; float gone[3]; bool good; };
+std::unordered_map<Key, Known, Hash> known; std::unordered_map<Key, u32, Hash> counted; std::unordered_map<u32, Place> places; std::unordered_set<u32> waving;
+u32 picture = 8, owner = 0; bool world = false, cut = true; Matrix over; float shift[3]; float way = 0, angle = 0; u32 steps = 0;
+Key last{}; Past half;                                              // for things drawn only every second step
+std::FILE* file = nullptr; bool seen = false; u32 repeats = 0, jumps = 0, fresh = 0, jumped = 0, met = 0; float furthest = 0, off = 0;
+
+Matrix from_game(u32 a) { Matrix m; for (int i = 0; i < 9; ++i) m.m[i / 3][i % 3] = s16(r16(a + i * 2)) / 4096.0f; return m; }
+Matrix mending(const Matrix& rounded, const double* right) {
+    Matrix e; for (int i = 0; i < 9; ++i) e.m[i / 3][i % 3] = float(right[i]); const Matrix r = times(e, inverse(rounded));
+    for (int i = 0; i < 9; ++i) if (!(std::fabs(r.m[i / 3][i % 3] - (i % 4 == 0)) < 0.02f)) return {{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};       // not the same direction: then the game's
+    return r;
+}
+void mended(const Matrix& by, Camera& c) { Matrix m; std::memcpy(m.m, c.m, sizeof m.m); m = times(by, m); std::memcpy(c.m, m.m, sizeof m.m); float t[3]; turn(by, c.t, t); std::copy(t, t + 3, c.t); }
+float length(const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
+float degrees(const Matrix& r) { return std::acos(std::clamp((r.m[0][0] + r.m[1][1] + r.m[2][2] - 1) / 2, -1.0f, 1.0f)) * 57.29578f; }
+// Propellers, turning crystals: the animation is only a half, a quarter, ... of a turn, because the thing looks the same from there, and then starts again.
+// The game shows no jump, but moving the corners from the last pose to the first would sweep everything back in one step. So: something that turned
+// steadily for a while and now stands that much off, about the same axis, went on turning. The pose before is then given in the place that looks the same.
+bool starts_again(const Known& k, const Matrix& now_, Matrix& before) {
+    const Matrix step = times(now_, inverse(k.turned)); if (k.steady < 8 || k.speed < 0.5f || k.speed > 45 || degrees(step) < std::max(20.0f, 1.8f * k.speed)) return false;
+    const Matrix off = times(step, inverse(k.step)); const float by = degrees(off), room = std::clamp(0.4f * k.speed, 3.0f, 8.0f); float part = 0;
+    for (float n : {2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 8.0f}) if (by - 360 / n > -room && by - 360 / n < std::max(room, k.speed + 1)) part = 360 / n;     // it may also stand still for that step, or slow down
+    auto about = [](const Matrix& r, float* v) { const auto& m = r.m; v[0] = m[2][1] - m[1][2]; v[1] = m[0][2] - m[2][0]; v[2] = m[1][0] - m[0][1]; };
+    float a[3], to[3]; about(k.step, a); const float l = length(a); if (part == 0 || l < 1e-6f) return false;
+    for (float& v : a) v /= l; turn(off, a, to); if (a[0] * to[0] + a[1] * to[1] + a[2] * to[2] < 0.995f) return false;
+    about(off, to); const float angle_ = (a[0] * to[0] + a[1] * to[1] + a[2] * to[2] < 0 ? -part : part) / 57.29578f, c = std::cos(angle_), s = std::sin(angle_), d = 1 - c;
+    before = times({{{c + a[0] * a[0] * d, a[0] * a[1] * d - a[2] * s, a[0] * a[2] * d + a[1] * s}, {a[1] * a[0] * d + a[2] * s, c + a[1] * a[1] * d, a[1] * a[2] * d - a[0] * s}, {a[2] * a[0] * d - a[1] * s, a[2] * a[1] * d + a[0] * s, c + a[2] * a[2] * d}}}, k.turned);
+    return true;
+}
+u32 view() {
+    camera::build_view(); const u32 v = 0; if (!motion_wanted() && !file) return v;
+    was = now; now.picture = picture; rough = from_game(Rotation); mend = mending(rough, camera::exact.view); mend_sky = mending(from_game(SkyRotation), camera::exact.sky); now.turned = times(mend, rough);
+    for (int i = 0; i < 3; ++i) now.at[i] = s32(r32(CameraFine + i * 4)) / 1024.0;
+    now.back = inverse(now.turned); over = times(was.turned, now.back); float d[3]; for (int i = 0; i < 3; ++i) d[i] = float(now.at[i] - was.at[i]); turn(was.turned, d, shift);
+    // A cut: much further, or much more turned, than the step before. A normal run stays far below: 60 units and 5 degrees; vehicles 240 and 22.
+    float dot = 0, a = 0, b = 0; for (int k = 0; k < 3; ++k) { const float p = now.turned.m[2][k], q = was.turned.m[2][k]; dot += p * q; a += p * p; b += q * q; }
+    const float far = length(d), turned = a * b > 0 ? std::acos(std::clamp(dot / std::sqrt(a * b), -1.0f, 1.0f)) * 57.29578f : 180; const u32 step = r32(Steps);
+    cut = picture - was.picture > 2 || step - steps > 6 || far > 3 * way + 150 || turned > 3 * angle + 8; way = cut ? 0 : far; angle = cut ? 0 : turned; steps = step;
+    world = seen = true; motion_ready(); if (file) std::fprintf(file, "%s", cut ? "cut " : ""); return v;
+}
+template <u32 Bit> u32 jump() { jumps |= Bit; return wrapped(); }
+u32 shadow() { const u32 o = motion_object(arg(0) | 1); const u32 v = wrapped(); motion_object(o); return v; }
+u32 animate() { waving.insert(arg(0)); return wrapped(); }
+}
+
+bool motion_wanted() { static int read = -1; static bool on; if (read != settings_version) { read = settings_version; const std::string v = setting("frame_rate", "ATLANTIS_FRAME_RATE"); on = v != "original"; } return on; }
+u32 motion_object(u32 o) { const u32 before = owner; owner = o; return before; }
+void motion_flat() { world = false; }
+bool motion_waves(u32 mesh) { return waving.count(mesh) != 0; }
+
+Seen motion_still(const Seen& p, const float* moved) {
+    if (!world || cut) return p;
+    const u32* c = cpu->gte_ctrl; const float ox = s32(c[24]) / 65536.0f, oy = s32(c[25]) / 65536.0f, h = float(c[26] & 0xffff); if (h <= 0) return p;
+    const float q[3] = {(p.x - ox * p.z) / h, (p.y - oy * p.z) / h, p.z}; float r[3]; turn(over, q, r); for (int i = 0; i < 3; ++i) r[i] += shift[i];
+    if (moved) { float m[3]; turn(was.turned, moved, m); for (int i = 0; i < 3; ++i) r[i] += m[i]; }
+    return {r[0] * h + ox * r[2], r[1] * h + oy * r[2], r[2]};
+}
+
+static const FinePlace* exact_place = nullptr;
+void motion_exact(const FinePlace* p) { exact_place = motion_wanted() ? p : nullptr; }
+void motion_fine_turn(Camera& c, bool sky) { if (world && motion_wanted()) mended(sky ? mend_sky : mend, c); }
+static void place_finely(Camera& c) {
+    if (exact_place) { for (int i = 0; i < 9; ++i) c.m[i / 3][i % 3] = float(exact_place->m[i]); for (int i = 0; i < 3; ++i) c.t[i] = float(exact_place->t[i]); return; }
+    if (!world || !motion_wanted() || owner == SkyOwner) return;
+    float t[3]; auto seen_from = [&](double x, double y, double z) { const float d[3] = {float(x - now.at[0]), float(y - now.at[1]), float(z - now.at[2])}; turn(rough, d, t); };
+    auto close = [&](const float* a) { return std::fabs(t[0] - a[0]) < 3.5f && std::fabs(t[1] - a[1]) < 3.5f && std::fabs(t[2] - a[2]) < 3.5f; };
+    if (owner & 1) {                                    // a shadow: below its owner, at a height only the caller knows
+        const u32 b = owner & ~1u; const s32 z = s32(r32(b + (r32(b + 0x94) ? 8 : 0x84))); seen_from(s32(r32(b)) / 1024.0, s32(r32(b + 4)) / 1024.0, z / 1024.0); if (close(c.t)) std::copy(t, t + 3, c.t); return;
+    }
+    if (owner) {
+        const float root[3] = {float(s32(r32(Root))), float(s32(r32(Root + 4))), float(s32(r32(Root + 8)))}; seen_from(s32(r32(owner)) / 1024.0, s32(r32(owner + 4)) / 1024.0, s32(r32(owner + 8)) / 1024.0);
+        if (close(root)) for (int i = 0; i < 3; ++i) c.t[i] += t[i] - root[i];
+        return;
+    }
+    if (const u32 level = r32(LevelData); level && !std::memcmp(c.m, rough.m, sizeof c.m)) for (u32 i = 0, n = std::min<u32>(r16(level), 256); i < n; ++i) if (const u32 d = r32(level + i * 0x1c + 0x2c)) {
+        seen_from(s32(r32(d + 0x30)), s32(r32(d + 0x34)), s32(r32(d + 0x38))); if (close(c.t)) { std::copy(t, t + 3, c.t); return; }
+    }
+    const float part[3] = {float(now.at[0] - std::floor(now.at[0])), float(now.at[1] - std::floor(now.at[1])), float(now.at[2] - std::floor(now.at[2]))}; turn(rough, part, t); for (int i = 0; i < 3; ++i) c.t[i] += 0.5f - t[i];
+}
+void motion_fine(Camera& c) { place_finely(c); if (owner != SkyOwner) motion_fine_turn(c); }
+void motion_fine_world(Camera& c) {
+    if (!world || !motion_wanted()) return;
+    float d[3]; for (int i = 0; i < 3; ++i) d[i] = float(s32(r32(CameraWhole + i * 4)) - now.at[i]); turn(rough, d, c.t); motion_fine_turn(c);
+}
+
+const Past* motion_past(u32 mesh, const Camera& cam, s32 frame) {
+    if (!motion_wanted() && !file) return nullptr;
+    const Key first{owner, mesh, 0}; const Key key{owner, mesh, counted[first]++}; Known& k = known[key]; ++met;
+    Matrix m; std::memcpy(m.m, cam.m, sizeof m.m); Known next; next.turned = m; std::copy(cam.t, cam.t + 3, next.at); next.picture = picture;
+    if (world) { next.turned = times(now.back, m); float o[3]; turn(now.back, cam.t, o); for (int i = 0; i < 3; ++i) next.at[i] = o[i] + now.at[i]; }
+    const u32 age = picture - k.picture; const Past* result = nullptr; half = std::move(k.past);
+    if (k.picture && age && age <= 2 && !(world && cut)) {
+        float d[3]; for (int i = 0; i < 3; ++i) d[i] = float(next.at[i] - k.at[i]); const float far = length(d) / float(age);
+        const float most = owner == SkyOwner || !world ? 1e30f : owner ? 3 * k.moved + 250 : 8;     // the level stands still: anything else is another copy of the same mesh
+        if (far <= most) {
+            next.moved = far; result = &half;
+            if (age == 1) {
+                Matrix before = k.turned; const bool again = starts_again(k, next.turned, before); next.step = times(next.turned, inverse(before)); next.speed = degrees(next.step);
+                next.steady = again ? k.steady : next.speed > 0.5f && degrees(times(next.step, inverse(k.step))) < std::max(1.5f, 0.3f * k.speed) ? k.steady + 1 : 0;
+                if (again) { ++repeats; const Matrix seen_ = world ? times(was.turned, before) : before; std::memcpy(half.cam.m, seen_.m, sizeof seen_.m); }
+            }
+            if (file && !owner && world) { const Seen e = motion_still(cam.at(0, 0, 0)), f = half.cam.at(0, 0, 0); if (f.z > 200 && std::fabs(f.x / f.z - 256) < 300) off = std::max(off, std::fabs(e.x / e.z - f.x / f.z)); }
+            if (age == 2 && world) {                    // half way back, seen by the last camera
+                Matrix t; float o[3]; for (int i = 0; i < 9; ++i) t.m[i / 3][i % 3] = (next.turned.m[i / 3][i % 3] + k.turned.m[i / 3][i % 3]) / 2;
+                for (int i = 0; i < 3; ++i) o[i] = float((next.at[i] + k.at[i]) / 2 - was.at[i]);
+                t = times(was.turned, t); std::memcpy(half.cam.m, t.m, sizeof t.m); turn(was.turned, o, half.cam.t); half.frame = frame; half.corners.clear();
+            }
+        } else ++jumped;
+        if (owner) furthest = std::max(furthest, far);
+    } else ++fresh;
+    next.past.cam = cam; next.past.frame = frame; last = key; k = std::move(next); return result;
+}
+void motion_corners(u32 mesh, const std::vector<s16>& corners) { if (last.mesh == mesh) known[last].past.corners = corners; }
+bool motion_place(u32 thing, const s32* at, float* moved) {
+    if (!motion_wanted() && !file) return false;
+    Place& p = places[thing]; const u32 age = picture - p.picture; if (!age) { std::copy(p.gone, p.gone + 3, moved); return p.good; }      // asked again
+    for (int i = 0; i < 3; ++i) moved[i] = float(double(p.at[i]) - at[i]) / 1024 / float(std::max(age, 1u));
+    const float far = length(moved); const bool good = p.picture && age <= 2 && age && far <= 3 * p.moved + 100; p = {{at[0], at[1], at[2]}, good ? far : 0, picture, {moved[0], moved[1], moved[2]}, good}; return good;
+}
+
+void motion_shown() {
+    if (file) {
+        static const auto start = std::chrono::steady_clock::now(); const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        std::fprintf(file, "%.2f %u %u %d %.1f %.2f %x %u %u %u %.1f %.3f %u\n", ms, r32(Refreshes), r32(Steps), int(seen), way, angle, jumps, met, fresh, jumped, furthest, off, repeats); std::fflush(file);
+    }
+    seen = false; repeats = jumps = fresh = jumped = met = 0; furthest = off = 0; counted.clear(); world = false; owner = 0;
+    if (++picture % 256 == 0) { std::erase_if(known, [](auto& e) { return picture - e.second.picture > 8; }); std::erase_if(places, [](auto& e) { return picture - e.second.picture > 8; }); if (waving.size() > 4096) waving.clear(); }
+}
+void add_motion() {
+    if (const char* e = std::getenv("ATLANTIS_MOTION_LOG")) file = std::fopen(e, "w");
+    add("motion", "build_view_matrices", at(0x80041278, 0x80041438), view);
+    add("motion", "draw_actor_shadow", at(0x8005ed24, 0x8005efd4), shadow);
+    add("motion", "run_mesh_animators", at(0x80048a78, 0x80048c38), animate);
+    if (file) {
+        add("motion", "camera_jump_to", at(0x8002b554, 0x8002b748), jump<1>); add("motion", "camera_snap_current", at(0x800530e0, 0x800532d8), jump<2>);
+        add("motion", "camera_set_mode", at(0x80055ad0, 0x80055cc8), jump<4>); add("motion", "cutscene_camera_end", at(0x80055e34, 0x8005602c), jump<8>);
+    }
+}
+}

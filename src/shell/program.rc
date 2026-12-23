@@ -1,0 +1,17 @@
+// What Windows shows about our programs, and how it treats them (UTF-8 for file names, no blurry scaling). The icon comes from the player's disc: start/icon.h
+#include <winver.h>
+#include "version.h"
+1 24 "program.manifest"
+1 VERSIONINFO
+FILEVERSION ATLANTIS_VERSION_NUMBERS
+PRODUCTVERSION ATLANTIS_VERSION_NUMBERS
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo" BEGIN BLOCK "040904b0" BEGIN
+    VALUE "ProductName", "Atlantis: ReSurfaced"
+    VALUE "FileDescription", "Atlantis: ReSurfaced"
+    VALUE "FileVersion", ATLANTIS_VERSION
+    VALUE "ProductVersion", ATLANTIS_VERSION
+  END END
+  BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END
+END

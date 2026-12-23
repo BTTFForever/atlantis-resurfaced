@@ -1,0 +1,12 @@
+build/
+disc/
+saves/
+.cache/
+dist/
+*.mcr
+*.mcd
+*.atst
+*.ppm
+CLAUDE.md
+*.log
+__pycache__/

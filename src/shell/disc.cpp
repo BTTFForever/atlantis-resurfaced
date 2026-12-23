@@ -1,0 +1,51 @@
+#include "disc.h"
+#include <cstring>
+#include <filesystem>
+#include <strings.h>
+namespace fs = std::filesystem;
+namespace shell {
+static fs::path from_utf8(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+static fs::path data_track(const fs::path& p) {         // the first FILE of a .cue
+    if (strcasecmp(p.extension().string().c_str(), ".cue")) return p;
+    std::ifstream f(p); std::string l;
+    while (std::getline(f, l)) if (const size_t a = l.find('"'), b = l.rfind('"'); l.find("FILE") != l.npos && a != l.npos && b > a) {
+        const std::string name = l.substr(a + 1, b - a - 1); std::error_code e; fs::path q = p.parent_path() / from_utf8(name); if (fs::exists(q, e)) return q;
+        q = p.parent_path() / fs::path(name); return fs::exists(q, e) ? q : fs::path();
+    }
+    return {};
+}
+bool Disc::open(const std::string& utf8) {
+    file.close(); file.clear(); const fs::path p = data_track(from_utf8(utf8)); if (p.empty()) return false;
+    file.open(p, std::ios::binary); if (!file) return false;
+    static constexpr int kinds[][2] = {{2352, 24}, {2352, 16}, {2048, 0}, {2336, 8}}; uint8_t b[2048];
+    for (const auto& k : kinds) { bytes = k[0]; head = k[1]; if (data(16, 1, b) && !std::memcmp(b + 1, "CD001", 5)) return true; }
+    return false;
+}
+bool Disc::data(uint32_t sector, uint32_t count, void* to) {
+    std::vector<char> part; uint8_t* out = static_cast<uint8_t*>(to);
+    for (file.clear(); count;) {
+        const uint32_t n = count < 512 ? count : 512; part.resize(size_t(n) * bytes); file.seekg(std::streamoff(sector) * bytes); file.read(part.data(), std::streamsize(part.size()));
+        const auto got = file.gcount(); file.clear(); if (got < std::streamoff(n - 1) * bytes + head + 2048) return false;
+        for (uint32_t i = 0; i < n; ++i, out += 2048) std::memcpy(out, &part[size_t(i) * bytes + head], 2048);
+        sector += n; count -= n;
+    }
+    return true;
+}
+bool Disc::raw(uint32_t sector, uint8_t* to) {
+    if (bytes != 2352) return false;
+    file.clear(); file.seekg(std::streamoff(sector) * bytes); return bool(file.read(reinterpret_cast<char*>(to), 2352));
+}
+bool Disc::find(const char* name, uint32_t& sector, uint32_t& size) {
+    const auto word = [](const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24; };
+    uint8_t v[2048]; if (!data(16, 1, v)) return false;
+    const uint32_t all = word(v + 156 + 10); if (all > 1 << 20) return false;
+    std::vector<uint8_t> d((size_t(all) + 2047) / 2048 * 2048); if (!data(word(v + 156 + 2), uint32_t(d.size() / 2048), d.data())) return false;
+    for (size_t o = 0; o + 33 < d.size();) {
+        const uint8_t length = d[o], n = d[o + 32]; if (!length) { o = (o / 2048 + 1) * 2048; continue; } if (o + 33 + n > d.size()) break;
+        std::string s(reinterpret_cast<char*>(&d[o + 33]), n); s = s.substr(0, s.find(';'));
+        if (!strcasecmp(s.c_str(), name)) { sector = word(&d[o + 2]); size = word(&d[o + 10]); return true; }
+        o += length;
+    }
+    return false;
+}
+}
