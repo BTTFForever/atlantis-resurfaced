@@ -153,8 +153,8 @@ void draw_board(int page) {
     guest(at(0x800a6880, 0x800a70d4)); const auto fitting = [&](const std::string& s, float scale) { return std::min(scale, 200 / text_width(board, s)); };
     centred(FrontView, board, Middle, 48 + Shift, 0x40a0a0, p.title, fitting(p.title, 1));
     if (page == Top || page == Journal || page == Bindings) for (int i = 0; i < count; ++i) centred(FrontView, board, Middle, (count > 5 ? 71 : 74) + Shift + i * (count > 5 ? 19 : 23), rows[page] == i ? pulse() : 0xb0b080, p.rows[size_t(i)].name, fitting(p.rows[size_t(i)].name, 0.9f));
-    else for (int fit = std::min(count, 5), top = first_shown(page, fit), i = top; i < top + fit; ++i) {
-        const Row& r = p.rows[size_t(i)]; const bool on = rows[page] == i; const int y = 78 + Shift + (i - top) * (count > 4 ? 21 : 25);
+    else for (int fit = std::min(count, 6), top = first_shown(page, fit), i = top; i < top + fit; ++i) {
+        const Row& r = p.rows[size_t(i)]; const bool on = rows[page] == i; const int y = 78 + Shift + (i - top) * (count > 5 ? 18 : count > 4 ? 21 : 25);
         text_write(FrontView, board, LeftEdge, y, on ? pulse() : 0xb0b080, r.name, 0.57f); if (r.opens >= 0) continue;
         const bool binds = r.action >= 0; const int now = binds ? 0 : chosen(r), most = binds ? 0 : int(r.choices.size()) - 1;
         if (r.slider) { static const int knob[8] = {-2, 8, 17, 26, 35, 43, 52, 60}; const u32 f = r32(RoomFile); picture(f, RightEdge - 74, y - 5, 0x2fa, 0x50000ba); picture(f, RightEdge - 74 + knob[now & 7], y - 8, 0x2f8, 0x50000b9); continue; }
