@@ -1,6 +1,7 @@
 // The Load Game and Save Game pages, translated exactly from the console's code. Layout of a save, states and names are in fe_save.h; docs/MENUS.md explains the pages.
 // The card code runs once a step: it looks after the card (is there one, is it another one), reads the list and every file's icon, and writes a save.
 #include "fe_save.h"
+#include "draw.h"
 #include "maths.h"
 
 namespace atl {
@@ -377,7 +378,7 @@ void draw_page() {
     if (message) for (s32 i = 0; i < message->lines; ++i) line_of(message->y + i * 16, message->first + u32(i));
     if (exit) button(197, TriangleButton, exit == NoKeep ? 0x180 : 0x181);
     if (action) button(179, action == YesOverwrite ? SquareButton : CrossButton, 0x181u + action);
-    model(256, 120, 0x500, 0x2000224);                  // the room, with the board
+    { const Backdrop here; model(256, 120, 0x500, 0x2000224); }                 // the room, with the board
 }
 
 template <void (*F)()> u32 plain() { F(); return 0; }

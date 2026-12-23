@@ -1,7 +1,9 @@
 // The drawing of the front end's pages, translated exactly from the console's code. The names and layouts are in fe_pages.h.
 // Nothing here makes a packet: pictures, letters and models go through the main program's drawing functions, at one place each (picture, write, model, moving_model).
 #include "fe_pages.h"
+#include "draw.h"
 #include "journal.h"
+#include "fe_flow.h"
 #include <algorithm>
 #include <string>
 
@@ -42,7 +44,8 @@ enum Distance : int { Near = 0x2fa, Knob = 0x2f8, Strip = 0xf0, StripBack = 300,
 constexpr u32 Plain80 = 0xff808080, Dim = 0xff404040, Unscaled = 0x100;
 
 void picture(u32 file, u32 id, int x, int y, int distance = Near) { call(draw_sprite_2d, View, u32(x), u32(y + Low), u32(distance), file, id, 0, Unscaled, Unscaled, Plain80); }
-void model(u32 file, u32 id, int distance = Background, int x = 256, int y = 120) { call(icon_draw_model, View, u32(x), u32(y + Low), u32(distance), file, id, Dim, 0); }
+void model(u32 file, u32 id, int distance = Background, int x = 256, int y = 120) {
+    const bool before = backdrop; if (distance != Near) backdrop = backdrop_drawn = true; call(icon_draw_model, View, u32(x), u32(y + Low), u32(distance), file, id, Dim, 0); backdrop = before; }
 void moving_model(u32 file, u32 move, u32 frame, u32 parts, int x, int y) { call(icon_draw_animated, View, u32(x), u32(y), Figure, file, move, frame, Dim, parts); }     // the only one with the real height
 
 // The words of text_print: the top byte says what a word means. Colours are blue, green, red; 0x80 is the letter's own brightness.
@@ -118,9 +121,16 @@ void board_title(u32 number) { line(Board, 48, Yellow, number); }
 void room(u32 file = r32(RoomFile), u32 id = 0x2000212) { model(file, id); }
 
 void main_menu_draw() {
-    static constexpr u32 rows[5] = {0x15c, 0x15d, 0x15e, 0x2cc, 0x161}; const bool selector = r32(Unlocked) & 1; const u32 bright = grey(wave() + 0xd0);
-    for (int i = 0; i < (selector ? 5 : 4); ++i) line(ViewMiddle, 110 + i * 20, selected(i) ? bright : 0x306090, rows[i], Centred, in_order(MenuLetters));
-    font_small(); line(ViewMiddle, selector ? 208 : 195, Grey, 0x25a);
+    static constexpr u32 rows[5] = {0x15c, 0x15d, 0x15e, 0x2cc, 0x161}; const u32 bright = grey(wave() + 0xd0);
+    if (fe::asks_to_quit) {                             // ours, with the words of the level list's question
+        for (int i = 0; i < 2; ++i) write(ViewMiddle, 154 + i * 20, selected(i) ? bright : 0x306090, OnStack(i ? "NO" : "YES"), Centred, in_order(MenuLetters));
+        font_small(); line(ViewMiddle, 112, 0x80c0c0, 0x2d8, Centred, in_order(MenuLetters)); line(ViewMiddle, 128, 0x80c0c0, 0x2d9, Centred, in_order(MenuLetters));
+    } else {                                            // five rows as the original had them with its Level Selector; six are a little closer
+        const int count = int(fe::quit_row()) + 1, step = count > 5 ? 17 : 20;
+        for (int i = 0; i < count; ++i) { const int y = 110 + i * step; const u32 colour = selected(i) ? bright : 0x306090; if (i + 1 < count) line(ViewMiddle, y, colour, rows[i], Centred, in_order(MenuLetters)); else write(ViewMiddle, y, colour, OnStack("QUIT GAME"), Centred, in_order(MenuLetters)); }
+        font_small();
+    }
+    line(ViewMiddle, fe::quit_row() > 4 ? 212 : 208, Grey, 0x25a);
     model(r32(MainMenuFile), 0x20002cc, Near, 256, 50); room(r32(MainMenuFile), 0x200020e);      // the game's name; sea and pattern
 }
 void options_draw() {
@@ -180,7 +190,7 @@ void screen_adjust_draw() {
 void not_cleared() { w8(View + VIEW_FLAGS, r8(View + VIEW_FLAGS) & 0xfe); }            // the picture covers everything
 void logo_draw(int number) {
     const u32 file = r32(LogoFile); if (!file || word(file + 4) >= 0 || !guest(bank_is_loaded, file, 0x8000000u + u32(number))) return;
-    model(r32(LogoFile), 0x20002c3u + u32(number)); if (number == 3) not_cleared();
+    call(icon_draw_model, View, 256, 120 + Low, Background, r32(LogoFile), 0x20002c3u + u32(number), Dim, 0); if (number == 3) not_cleared();       // not model(): names on black have no sides to go on
 }
 
 
@@ -203,7 +213,7 @@ void leave_question_draw() {
     constexpr int Lower = Low; font_small();            // Europe has it lower still
     line(ViewMiddle, 76 + Lower, 0x80c0c0, 0x2d8); line(ViewMiddle, 94 + Lower, 0x80c0c0, 0x2d9); line(ViewMiddle, 130 + Lower, Grey, 0x2da); line(ViewMiddle, 148 + Lower, Grey, 0x2db);
 }
-void whole_strip() { for (int i = 0; i < 8; ++i) picture(r32(LevelListFile), r32(WholeStrip + u32(i) * 4), i * 64, 172, Strip); }      // a band over the full width
+void whole_strip() { const Backdrop also; for (int i = 0; i < 8; ++i) picture(r32(LevelListFile), r32(WholeStrip + u32(i) * 4), i * 64, 172, Strip); }      // a band over the full width
 bool is_open(s32 level) { return guest(level_unlocked, u32(level)) != 0; }
 void level_pieces(u32 number) {                         // the movie pieces found in this level
     auto piece = [](int i, int right = 0, u32 other = 0) { const u32 p = Pieces + u32(i) * PIECE_BYTES; picture(r32(LevelListFile), other ? other : r32(p + PIECE_PICTURE), word(p + PIECE_X) + right, word(p + PIECE_Y), Strip); };
@@ -259,7 +269,10 @@ void personnel_draw() {                                 // one full picture
     model(r32(PersonnelFile), r32(People + r32(part == 1 ? Shown : Item) * PERSON_BYTES));
 }
 constexpr int ArrowsY = at(195, 203);                   // Europe has them lower still
-void side_arrows(u32 file, bool left, bool right) { if (left) picture(file, 0x500013d, 20, ArrowsY); if (right) picture(file, 0x500013e, 464, ArrowsY); }
+void side_arrows(u32 file, bool left, bool right, bool at_sides = false) {
+    if (left) { const Pinned there(at_sides ? int(rec::PinLeft) : pin); picture(file, 0x500013d, 20, ArrowsY); }
+    if (right) { const Pinned there(at_sides ? int(rec::PinRight) : pin); picture(file, 0x500013e, 464, ArrowsY); }
+}
 void concept_art_draw() {
     const u32 file = r32(ArtFile); const s32 now = word(Shown); model(file, r32(Art + u32(now) * ART_BYTES + ART_MODEL));
     side_arrows(file, now > 0, word(Art + u32(now + 1) * ART_BYTES) != -1); picture(file, 0x5000148, 234, ArrowsY);
@@ -277,12 +290,15 @@ void number_movement(u32 file) {
 }
 void model_viewer_draw() {
     const s32 now = word(Viewed); const u32 file = r32(ViewerFile), viewed = ViewedModels + u32(now) * VIEWED_BYTES;
-    side_arrows(file, now > 0, r32(viewed + VIEWED_BYTES + VIEWED_FILE) != 0);
-    font_small(); if (lost_creatures) { write(ViewMiddle, 205, 0x40d0d0, OnStack(lost_creature[now].name)); write(20, 38, 0xc0c0c0, OnStack("]^ MOVE"), OwnWidths); } else write(ViewMiddle, 205, 0x40d0d0, guest(text_get, r32(viewed + VIEWED_NAME))); line(20, 22, 0xc0c0c0, 0x2d6, OwnWidths); line(416, 22, 0xc0c0c0, 0x2d7, OwnWidths);
+    // Ours: the only page with a real room round it. A wide picture shows more of it; behind the doors its sides turn into those of the other pages.
+    const bool wide = sides_filled() && view_side() > 0; if (wide) { world_drawn = true; sides_as = word(DoorState) == DoorsOpen ? 0 : 1 - float(std::clamp<s32>(word(Gap), 0, 150)) / 150; }
+    side_arrows(file, now > 0, r32(viewed + VIEWED_BYTES + VIEWED_FILE) != 0, wide);
+    font_small(); if (lost_creatures) { write(ViewMiddle, 205, 0x40d0d0, OnStack(lost_creature[now].name)); const Pinned there(wide ? int(rec::PinLeft) : pin); write(20, 38, 0xc0c0c0, OnStack("]^ MOVE"), OwnWidths); } else write(ViewMiddle, 205, 0x40d0d0, guest(text_get, r32(viewed + VIEWED_NAME)));
+    { const Pinned there(wide ? int(rec::PinLeft) : pin); line(20, 22, 0xc0c0c0, 0x2d6, OwnWidths); } { const Pinned there(wide ? int(rec::PinRight) : pin); line(416, 22, 0xc0c0c0, 0x2d7, OwnWidths); }
     number_movement(r32(ViewedFile)); s32 frame = word(ViewedFrame) + 1; if (frame >= word(ViewedFrames)) frame = 1; w32(ViewedFrame, u32(frame));       // the drawing moves it on
     const s32 y = word(viewed + VIEWED_Y);
     guest(icon_setup_camera, 28); guest(icon_set_position, 0, 256, r32(viewed + VIEWED_DISTANCE)); moving_model(r32(ViewedFile), 0x3000040, u32(frame), r32(ViewedParts), 256, at(y, y * 256 / 240)); guest(icon_set_position, 0, 0, 256);
-    guest(icon_setup_camera, 28); guest(icon_set_position, u32(-80), 32, 1536); model(file, 0x20002da); guest(icon_set_position, 0, 0, 256);
+    guest(icon_setup_camera, 28); guest(icon_set_position, u32(-80), 32, 1536); call(icon_draw_model, View, 256, 120 + Low, Background, file, 0x20002da, Dim, 0); guest(icon_set_position, 0, 0, 256);
 }
 
 // ---- The whole picture of the front end, except what lies behind it

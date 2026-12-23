@@ -631,11 +631,18 @@ void level_shutdown() {
     guest(DrawSync, 0); load_queue_cancel_all(); guest(stop_all_rumble); level_unload_files(); guest(allocate_primitive_memory); w32(CameraBody, 0); w32(PlayerBody, 0); w32(PlayerModel, 0);
 }
 void set_view_flags(bool on) { for (u32 v : {PictureView, FirstView}) w8(v + VIEW_FLAGS, on ? r8(v + VIEW_FLAGS) | 1u : r8(v + VIEW_FLAGS) & (v == PictureView ? 0xfeu : 0xf6u)); }
+bool loading_picture = false; u32 loading_since = 0;       // a loading picture is up, and since which refresh
 void loading_screen_load() {
+    loading_picture = false;
     if (byte(at(0x80095c1c, 0x80095f8c))) return;
     const u32 file = find_file(LoadingPicture); file_load(file, Wait); const u32 picture = r32(level_file(NextLevel) + LEVEL_PICTURE); if (!picture) return;
     const s32 i = s32(guest(model_index, file, picture)); if (i < 0) return;
-    const u32 m = r32(file + MEMORY); bank_request(file, r8(m + r32(m + MODELS) + u32(i) * 0x28 + 0x10), Wait); set_view_flags(false);
+    const u32 m = r32(file + MEMORY); bank_request(file, r8(m + r32(m + MODELS) + u32(i) * 0x28 + 0x10), Wait); set_view_flags(false); loading_picture = true;
+}
+// Ours, settings.ini: loading_screens. With "2s" a loading picture stays at least two seconds. The game stands still meanwhile, with all its counters, as while the console waited for its drive.
+void loading_screen_stay() {
+    if (!loading_picture || setting("loading_screens", "ATLANTIS_LOADING_SCREENS") != "2s") return;
+    loading_picture = false; while (guest(VSync, u32(-1)) - loading_since < u32(at(120, 100))) guest(VSync, 0);
 }
 void demo_save_options() {                              // a demo plays with its own
     w8(KeptLayout, r8(PadLayout)); w8(KeptRumble, r8(RumbleLevel)); w8(KeptEffects, r8(EffectsLevel)); w8(KeptMusic, r8(MusicLevel)); w8(EffectsLevel, 7); w8(PadLayout, 0); w8(RumbleLevel, 0); w8(MusicLevel, 4);
@@ -659,7 +666,7 @@ void level_load_update() {                              // the loading screen, a
         load_code_block(r8(level_file(NextLevel) + LEVEL_CODE)); guest(view_set_borders, PictureView, 0, 0); loading_screen_load();
         const s32 next = byte(NextLevel); if (next != TitleMenus && next != MapMenus && next != LastMenus) load_number(PlayerFile, 0);
         if (byte(NextLevel) > 22) w8(NextLevel, 0);
-        w8(LevelChanged, level() != byte(NextLevel)); w8(Level, r8(NextLevel)); guest(start_fade_in, 32); guest(set_display_mask, 1); w8(LoadStep, 2); break;
+        w8(LevelChanged, level() != byte(NextLevel)); w8(Level, r8(NextLevel)); guest(start_fade_in, 32); guest(set_display_mask, 1); w8(LoadStep, 2); loading_since = guest(VSync, u32(-1)); break;
     }
     case 2: if (!half(FadingIn)) w8(LoadStep, 3); break;
     case 3: {
@@ -667,7 +674,7 @@ void level_load_update() {                              // the loading screen, a
         if (file_load(file, InPieces)) w8(LoadStep, 4); break;
     }
     case 4: guest(world_setup_zones, file); level_start_normal(); w8(LoadStep, 5); break;
-    case 5: level_start_special(); guest(start_fade_out, 32); w8(LoadStep, 6); break;
+    case 5: level_start_special(); loading_screen_stay(); guest(start_fade_out, 32); w8(LoadStep, 6); break;
     case 6:
         if (byte(FadingNow)) break;
         go_to(r8(level_file(NextLevel) + LEVEL_MODE)); w8(LoadStep, 1); w8(LoadStepSeen, 1); if (byte(DemoState)) demo_load_recording();
@@ -692,11 +699,12 @@ void splash_update() {
     w32(GameOverTime, r32(GameOverTime) - 1);
 }
 void splash_draw() {
-    guest(view_set_borders, PictureView, 0, 0); guest(view_select, PictureView); guest(icon_setup_camera, 52);
+    guest(view_set_borders, PictureView, 0, 0); guest(view_select, PictureView); guest(icon_setup_camera, 52); const Backdrop here;
     call(icon_draw_model, PictureView, 256, at(120, 128), 0, find_file(EndPicture), s32(r32(ExitStep)) < 4 ? 0x2000220 : 0x2000221, 0xff404040, 0);
 }
 constexpr u32 MenuEntities = at(0x800966dc, 0x80096a5c), MenuEye = at(0x80096c50, 0x80096fd0), MenuMatrix = at(0x80096ba8, 0x80096f28);
 void front_end_draw_models() {
+    const Backdrop here;                                // the sea; the renderer leaves the book out
     w32(MenuEye, 0); w32(MenuEye + 8, 0); w32(MenuEye + 4, 0xffe00000);
     for (u32 e = r32(MenuEntities); e; e = r32(e + 0x48)) {
         guest(entity_update, e); guest(update_script_bones, e); guest(update_animation, e); const u32 body = r32(e + BODY); if ((r32(e) & 0x380) != 0x80 || !body) continue;
@@ -856,6 +864,10 @@ template <auto F> u32 h() {                             // the original's argume
 }
 u32 nothing() { return cpu->gpr[2]; }
 }
+
+// For main.cpp: may the screen go to sleep? In a level that is no demo somebody plays
+bool in_play() { return byte(ModeNow) == Playing && !byte(DemoState); }
+bool button_held() { return r32(Held) || std::abs(half(StickX)) > 0x30 || std::abs(half(StickY)) > 0x30; }
 
 void add_rest_system() {
     auto on = [](const char* name, u32 usa, u32 eu, Fn fn) { add("system", name, at(usa, eu), fn); };

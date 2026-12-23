@@ -883,7 +883,7 @@ void draw_backpack_mode() {
     begin_paused_picture(1); if (byte(PadMessage) > 0) { count_down_message(); return; }
     guest(view_select, LevelView); setup_camera(52); guest(update_world); const OnScratchpad fast; guest(hud_draw, InBackpack); guest(message_draw); check_backpack_opens();
 }
-void draw_loading() { const u32 file = guest(find_file, 0x1000082); if (!loaded(file)) return; setup_camera(52); model(LevelView, 0x100, tall(120), 2, file, r32(LoadingPictures + u32(byte(LevelNext)) * 16 + 8), Grey); }
+void draw_loading() { const Backdrop here; const u32 file = guest(find_file, 0x1000082); if (!loaded(file)) return; setup_camera(52); model(LevelView, 0x100, tall(120), 2, file, r32(LoadingPictures + u32(byte(LevelNext)) * 16 + 8), Grey); }
 
 // ---- The hooks: arguments from the registers, results to v0. backpack_find_slot, text_set_distance and hud_hide_items are called by the levels' own code only.
 s32 number(int i) { return s32(arg(i)); }
