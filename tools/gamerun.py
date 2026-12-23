@@ -74,9 +74,10 @@ def main():
     a.add_argument("--direct", action="store_true", help="our own controls with a virtual controller: pad:, keep:, press:, key:. Without it the game gets button presses directly")
     a.add_argument("--dualsense", action="store_true", help="with --direct: the controller says it is one")
     a.add_argument("--state", help="earlier OUT_DIR to take save states from")
-    a.add_argument("--arg", action="append", default=[]); a.add_argument("--disc", help="another .cue"); o = a.parse_args(); discs = "disc"
+    a.add_argument("--arg", action="append", default=[]); a.add_argument("--disc", help="another .cue"); o = a.parse_args(); discs = "disc"; o.port += int(os.environ.get("ATLANTIS_PORT_ADD", 0))      # several copies of the project testing at once
     if o.eu:
         global HEALTH; HEALTH = 0x80096AE2; CHEAT.update(EU); o.build = "eu/build/pc" if o.build == "build/pc" else o.build; o.exe, discs = "Atlantis-Europe.exe", "eu/disc"
+    if not os.path.isdir(discs): discs = "../port/" + discs     # a second working copy beside the first
     out = os.path.abspath(o.out); os.makedirs(os.path.join(out, "cards"), exist_ok=True)
     for q in glob.glob(os.path.join(o.state, "cards", "*.atst")) if o.state else []: shutil.copy(q, os.path.join(out, "cards"))
     disc = os.path.abspath(o.disc) if o.disc else next(os.path.abspath(os.path.join(discs, f)) for f in os.listdir(discs) if f.endswith(".cue"))

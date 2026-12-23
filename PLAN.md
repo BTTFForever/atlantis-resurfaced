@@ -51,7 +51,7 @@ Stages A to G are done: 1,327 functions native in the USA version, 1,330 in Euro
 native code, with no recompiled code, no OpenBIOS and no emulated chips, and psxrecomp has left the project.
 
 **Next**
-1. The first release, 0.1.0 (docs/BUILDING.md, "A release"): prepared; publishing needs the author's word.
+1. Version 0.2.0: docs/RELEASE_0.2.0.md. (0.1.0 came out on 23 December 2026.)
 2. Playing it from start to end, both regions; other graphics cards than NVIDIA.
 3. The Mini-Games page (docs/JOURNAL.md has the recipe), Strong vibration, widescreen menu backgrounds.
 4. H7: native functions call each other through the console's registers, stack and addresses; direct C++ calls, part by part. Changes nothing for the player.

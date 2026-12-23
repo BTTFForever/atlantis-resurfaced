@@ -8,6 +8,8 @@ Run everything from the repository's folder, in Git Bash or MSYS2:
     cmake -S src/shell -B build/pc -G Ninja && cmake --build build/pc -j 6                      # USA
     cmake -S src/shell -B eu/build/pc -G Ninja -DEUROPE=ON && cmake --build eu/build/pc -j 6    # Europe
     bash tools/start_build.sh                                                                   # the start program
+
+`python tools/build.py [usa] [eu] [start]` does the same, one build at a time however many copies of the project ask.
     bash tools/game_folder.sh build/game                                                        # all three together
 
 Your own disc images go in `disc/` (USA) and `eu/disc/` (Europe), as .cue with its .bin files. They are only needed for tests and for the
