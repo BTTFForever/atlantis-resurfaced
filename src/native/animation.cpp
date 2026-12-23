@@ -3,6 +3,7 @@
 // Where the original stops the game for good on bad data (its error printer is empty), this goes on without the step.
 #include "animation.h"
 #include "calls.h"
+#include "draw.h"
 #include <algorithm>
 #include <type_traits>
 #include <cmath>
@@ -216,7 +217,8 @@ u32 skeleton_with(u32 body, u32 skin) {                 // the body's skeleton, 
     if (const u32 s = r32(body + SKELETON)) { if (r32(s + 4) & MadeByScript) return 0; if (r32(s + 4) == skin) return s; to::skeleton_free(body); }
     return to::skeleton_create(body, skin) ? r32(body + SKELETON) : 0;
 }
-s32 eye_distance(u32 body) { return math::largest_axis(load_vector(body), load_vector(r32(Eye))) >> 10; }
+// Animations have simpler ones, with a plain model, for things far away. Full detail: everything is as if near, so also what the game reads from the pose (where a hand is that throws).
+s32 eye_distance(u32 body) { return full_detail() ? 0 : math::largest_axis(load_vector(body), load_vector(r32(Eye))) >> 10; }
 void set_frame(u32 body, u32 animation, s32 frame) {
     const u32 a = find_animation(r32(body + FILE_), animation, eye_distance(body), r16(body + VARIANT)), f = a ? frame_of(a, frame) : 0; if (!f) return;
     if (const u32 s = skeleton_with(body, r8(a + SKIN_CHOSEN))) apply_frame(body, s, f);

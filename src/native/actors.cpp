@@ -342,7 +342,7 @@ s32 surface_on_screen(Vector place) { set_vector(Place, place); return see(0, 0)
 void draw_one_model(u32 entity, u32 body) {             // without bones
     u32 number = u32(h16(body + PART)); if (s32(number) < 0) return;
     const u32 data = r32(NOW_DATA); u32 m = model_record(data, number);
-    if (r16(m + SIMPLER) && s32(r16(m + SIMPLER_FROM)) < h16(NOW_DISTANCE)) { number = r16(m + SIMPLER); m = model_record(data, number); }
+    if (!full_detail() && r16(m + SIMPLER) && s32(r16(m + SIMPLER_FROM)) < h16(NOW_DISTANCE)) { number = r16(m + SIMPLER); m = model_record(data, number); }
     const u32 kind = r32(m + MODEL_KIND); Matrix turn = load_matrix(Nodes); if (kind & Shiny) shine_from(turn, Reflection);
     if (r32(body + SCALE) != 0x4000400 || h16(body + SCALE + 4) != 0x400) scale(turn, low(r16(body + SCALE) * 4u), low(r16(body + SCALE + 2) * 4u), low(r16(body + SCALE + 4) * 4u));
     if (kind & FacesCamera) set_matrix(Turn, load_matrix(FacingView));

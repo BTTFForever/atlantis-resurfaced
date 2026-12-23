@@ -7,6 +7,7 @@
 - **Your disc is enough.** With the game disc in a CD or DVD drive, the first start makes a copy to play from (once, a few minutes, 330 MB), or plays straight **from the disc**. Scratches are often no problem. Disc images can also be **`.chd`**, and an **`.iso`** now has its films, and most of the speech and film sound.
 - **One program** for the USA and Europe releases. The `usa` and `europe` folders are gone.
 - **Smooth motion** for much that still moved in steps: the menus and the pause menu, fades, the HUD, lights and colours, reflections. Clouds and still objects no longer wobble as the camera moves.
+- **Creatures keep their textures** at any distance, with View Distance on Full.
 - **Controllers**: *Strong* vibration, triggers that steer the truck's and digger's speed part of the way, and for the DualSense a light bar that shows health and mood and triggers with resistance. The Steam Controller no longer moves the mouse while you play. All on a new page, Options, Controller, Feedback.
 - **Sound** follows Windows when you change the output device, and **Audio Delay: Low** shortens the wait on hardware that allows it.
 - **Taller pictures**: *Aspect Ratio* now goes the other way too (5:4, 3:4, 9:16, or a tall window with *Fit Window*): the same zoom, with more above and below.

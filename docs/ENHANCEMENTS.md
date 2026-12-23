@@ -25,7 +25,7 @@ reused, code is not (licences). Status here: **Done**, **Part**, **Planned** (al
 | Exact positions for camera, particles, shadows | Part | Levels, models and effects have exact corners; the camera itself is not done |
 | Work moved to the graphics card | Later | Only if speed needs it |
 | Split screen, two-player countdown | No | One-player game |
-| - | Done | Only here: steady geometry and straight textures (PS1 wobble), full detail and smooth fog in the distance |
+| - | Done | Only here: steady geometry and straight textures (PS1 wobble), full detail (levels, characters, objects) and smooth fog in the distance |
 
 ## Controls
 | RC Revenge Pro | Atlantis | Notes |
