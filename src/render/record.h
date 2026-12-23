@@ -30,7 +30,7 @@ enum Pin { PinLeft = 1, PinRight = 2, PinSides = 3, HudLayer = 4, MenuLayer = 8,
 // Deep: hidden where something else is clearly nearer (docs/DEPTH.md). Small: part of a thing, not of the level.
 // For pictures between two steps. Gone: no longer to be seen at the end of this one. OneSided: only seen from the side where its first three corners are wound as Wind says.
 enum FaceFlag : uint16_t { Textured = 1, SeeThrough = 2, Raw = 4, NoPage = 8, Effect = 16, Flat = 32, Whole = 64, Deep = 128, Small = 256, Front = 512,
-                         Gone = 1024, OneSided = 2048, Wind = 4096 };
+                         OneSided = 2048, Wind = 4096, Gone = 8192 };
                                                          // NoPage: leaves the page for what follows as it was. Effect: smoke, lights; Flat: 2D. Whole: from the left edge of the picture to the right, however wide it is
 struct FaceCorner { float x, y, z; uint32_t colour; uint16_t u, v; uint32_t fog = 0; float amount = 0; };   // position as in Place; colours 0xBBGGRR; amount of fog: 0 none, 1 all, may go beyond
 struct Face { uint32_t word; uint16_t count, page, palette, flags; uint8_t u0, v0, u1, v1; FaceCorner c[4]; float push = 0, spare[3] = {}; };   // two (a line), three or four corners, in strip order; page and palette as in Sony's packets
