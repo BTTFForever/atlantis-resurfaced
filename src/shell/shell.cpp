@@ -1,5 +1,6 @@
 #include "shell.h"
 #include "../native/native.h"
+#include "../native/sound.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -41,7 +42,10 @@ void run() {
 namespace {
 double seconds() { static const double each = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return 1.0 / double(f.QuadPart); }(); LARGE_INTEGER n; QueryPerformanceCounter(&n); return double(n.QuadPart) * each; }
 double zero = 0; uint32_t counted = 0, waited_last = 0;                // when refresh number 0 was
-uint32_t due() { return uint32_t((seconds() - zero) * Rate); }
+uint32_t due() {                                        // held up for longer than a second (the computer slept, the window was dragged): that time never was
+    if (!options.control_port) if (const double late = (seconds() - zero) * Rate - counted; late > Rate) zero += (late - 1) / Rate;
+    return uint32_t((seconds() - zero) * Rate);
+}
 void rest(double until) {
     static const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 2 /* high resolution */, TIMER_ALL_ACCESS);
     for (double left; (left = until - seconds()) > 0;) {
@@ -52,7 +56,7 @@ void go_to(uint32_t number) {
     while (int32_t(number - counted) > 0) {
         if (!in_a_hurry) rest(zero + (counted + 1) / Rate);
         if (options.control_port) { ++counted; if (in_a_hurry || due() > counted + 6) zero = seconds() - counted / Rate; } else counted = std::max(counted + 1, due());
-        write(Refreshes, counted); each_refresh();
+        write(Refreshes, counted); each_refresh(); snd::each_refresh();
     }
 }
 }

@@ -75,6 +75,7 @@ def main():
     a.add_argument("--direct", action="store_true", help="our own controls with a virtual controller: pad:, keep:, press:, key:. Without it the game gets button presses directly")
     a.add_argument("--dualsense", action="store_true", help="with --direct: the controller says it is one")
     a.add_argument("--pad", default="", help="with --direct: which controller it says it is: ps5 ps4 steam (2026) steam1 (2015). The log shows vibration, light and effects sent to it")
+    a.add_argument("--sound", default="dummy", help="SDL's sound driver: dummy, disk (what the device gets, in OUT_DIR/device.raw) or wasapi (the real device, but silence)")
     a.add_argument("--state", help="earlier OUT_DIR to take save states from")
     a.add_argument("--arg", action="append", default=[]); a.add_argument("--disc", help="another .cue"); o = a.parse_args(); discs = "disc"; o.port += int(os.environ.get("ATLANTIS_PORT_ADD", 0))      # several copies of the project testing at once
     if o.eu:
@@ -87,7 +88,7 @@ def main():
     with open(os.path.join(out, "log.txt"), "wb") as log:
         p = subprocess.Popen([exe, "--hidden-window", "--control-port", str(o.port), "--memcard-dir",
                               os.path.join(out, "cards"), "--disc", disc, *o.arg], cwd=os.path.dirname(exe),
-                             env={**os.environ, **QUIET, 'ATLANTIS_DATA': out, 'ATLANTIS_CONTROLS': 'virtual' + ('-ps5' if o.dualsense else '-' + o.pad if o.pad else '') if o.direct else 'console', **({'ATLANTIS_LOOK': out} if any(s.startswith('look') for s in o.steps) else {})}, stdout=log, stderr=log, creationflags=0x08000000)
+                             env={**os.environ, **QUIET, 'ATLANTIS_DATA': out, 'ATLANTIS_CONTROLS': 'virtual' + ('-ps5' if o.dualsense else '-' + o.pad if o.pad else '') if o.direct else 'console', **({} if o.sound == "dummy" else dict(SDL_AUDIODRIVER=o.sound, SDL_AUDIO_DRIVER=o.sound, SDL_AUDIO_DISK_OUTPUT_FILE=os.path.join(out, "device.raw"), **({"ATLANTIS_SILENT": "1"} if o.sound == "wasapi" else {}))), **({'ATLANTIS_LOOK': out} if any(s.startswith('look') for s in o.steps) else {})}, stdout=log, stderr=log, creationflags=0x08000000)
         g = Game(o.port, p)
         try:
             g.connect(30)

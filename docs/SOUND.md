@@ -302,3 +302,43 @@ has an optional GPL back end: do not switch that on. Write the decoders from pub
 - **Open:** whether 4 effects (909 to 912 of bank 0x19) should be half as loud; the documentation is unclear, we follow the emulator.
 - Still running for nothing: Sony's library start-up and its tick. They go with the emulated chip.
 - Tests: `ATLANTIS_SOUND`, `ATLANTIS_MIX_FILE` (32-bit samples), `wav:NAME,SECONDS` in `tools/gamerun.py`.
+
+## 9. The output: delay, devices, breaks (version 0.2.0)
+`src/native/sound.cpp` mixes everything (effects and music, speech, movies) into one stream for one device, asked for by the device itself.
+
+**How long a sound takes**, measured in the running game on Windows 11 with a USB sound device (48 kHz, blocks of 10 ms, the only size it offers), 1,100 effects each (`ATLANTIS_DELAY_LOG`):
+
+| Part | Normal | Low |
+|---|---|---|
+| The game asks -> its sound step, when the picture of that moment is shown | 33 ms (USA) | 33 ms |
+| -> mixed: the device asks for a block every 10 ms | 5 ms (0 to 11) | 5 ms |
+| -> its turn in the device's queue | 10 ms | 3.5 ms |
+| **From the picture to the end of Windows' queue** | **15 ms (at most 20)** | **9 ms (at most 14)** |
+
+- What follows (Windows' mixer, about one more block, and the device or a wireless link) is the same for both and was not measured. Speech was first mixed 1 to 6 ms after the game began it; it and movies share the queue.
+- The first 33 ms stay: the picture of the same moment waits just as long, so without them sounds would come before what makes them.
+- **Audio Delay** on the Sound page, Normal (as before) or Low, applies at once; music goes on where it was, after about 0.1 s of silence. Low asks for blocks of 256; where the device keeps
+  to larger ones, a block is mixed only 4 ms before it is needed, so what it holds is newer. Blocks under 10 ms could not be tried on this device.
+- Normal had no more delay to take away: 10 ms are the blocks Windows gives.
+
+**Breaks.** The line `[sound]` in the log at exit counts them. With 6 busy test processes there were 15 (Normal) to 23 (Low) in 30 s with a lock between game and sound thread: Windows put
+the game aside while it held it. Now they share none (orders in a ring, answers in atomic values), and there were none in 3 games at once, three rounds of 32 s, busy and not. One turned up in a round that wrote the delay log.
+
+**Another device.** SDL 3.4 moves the stream when Windows' default changes, whatever its rate and channels, and plays into nothing (at the right pace) while there is no device. Not covered by SDL, now done in
+`each_refresh()`: no device at the start and one later; a device that breaks down but stays the default, as after sleep (the sound system is started again); Windows without sound at all. While nobody asks for sound, the
+game's thread takes it by the clock, so speech and movies go on and effects end.
+- `tools/sound_check.cpp` plays 6 seconds through SDL's dummy devices that come, go and change (48 kHz with 8 channels, 96 kHz): never back, never more than 0.3 s still. In the game: `ATLANTIS_SOUND_TEST`, `--sound wasapi` in `tools/gamerun.py` (the real device, silent).
+- With the three movie runs (device lost, gone for 4 s, missing for the first 6 s) every picture was shown and the longest stop was 0.15 s.
+
+**After sleep or a long halt** the refresh count leapt by all the time that had passed; now anything over a second never was (`shell.cpp`).
+
+**Is the sound the same?** Speech and movies: the same bytes, old and new program. Music: 0.00 dB in six bands, Clean and Original; where the blocks fell alike, sample for sample. With effects both programs differ from
+themselves from run to run by up to about 0.1 dB, and by no more from each other. All 13 levels play the same steps in Europe, 12 in the USA (level 6 there also differs from itself).
+
+**For your ears** (none of this could be tested without a person)
+1. Play a level with Audio Delay at Low for ten minutes, also while something heavy runs. Any crackle? Then switch between Normal and Low in the pause menu: the music goes on where it was.
+2. During music, plug in headphones, pull them out, switch the output in Windows' sound settings, and switch an HDMI screen off. Sound should follow within a second or so.
+3. The same during speech and during a movie: lips and voice still together afterwards?
+4. Start the game with no output device, then plug one in.
+5. Let the computer sleep in the middle of a level and wake it: sound back, nothing leaps.
+6. Wireless headphones: how late are jumps and menu sounds?
