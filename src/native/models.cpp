@@ -27,17 +27,20 @@ void strips(u32 mesh, u32 packet, s32 frame, bool jointed) {
         const Seen s = cam.see(s16(x), s16(y), s16(z)); Point p{s}; if (smooth) { if (past) { const u32 q = back ? r32(where + u32(back)) : w; p.was = past->cam.see(s16(s32(s32(q) >> 2 << 22) >> shift), s16(s32(q << 10) >> shift), s16(s32(q) >> shift)); } else p.was = motion_still(s); }
         if (share) { at(next) = p; next += 8; } return p;
     };
+    const u32 start = packet;
     for (u32 w; (w = r32(v)) != 0xffffffff;) {
         bool wind = w & 1; Point c[3] = {see(v), see(v + 4)}; v += 8;
         for (;;) {
             w = r32(v); c[2] = see(v); v += 4; w32(packet, 0); const u8 kind = r8(packet + 0x1f);
-            if ((kind & 2) || negative(c[0], c[1], c[2]) == wind) {
-                const int z = int(float(depth(c[0].z) + depth(c[1].z) + depth(c[2].z)) * third) + bias;
-                if (const u32 slot = z > 0 ? place_in(slots, z, jointed ? 8 : 0x18, most) : 0) {
+            const bool shows = (kind & 2) || negative(c[0], c[1], c[2]) == wind, showed = smooth && ((kind & 2) || negative(c[0].was, c[1].was, c[2].was) == wind);      // showed: at the start of this step
+            if (shows || showed) {
+                const auto place = [&](float a, float b, float d) { const int z = int(float(depth(a) + depth(b) + depth(d)) * third) + bias; return z > 0 ? place_in(slots, z, jointed ? 8 : 0x18, most) : 0; };
+                u32 slot = place(c[0].z, c[1].z, c[2].z); const bool gone = !shows || !slot; if (!slot && showed) slot = place(c[0].was.z, c[1].was.z, c[2].was.z);      // gone: turned away, or went past the camera
+                if (slot && (!gone || showed)) {
                     Point p[3] = {c[0], c[1], c[2]}; if (surface) for (Point& q : p) for (Seen* s : {static_cast<Seen*>(&q), &q.was}) if (s->z > 0 && s->y > (surface + 1) * s->z) s->y = (surface + 1) * s->z;   // cut off at the water
                     const u32 first = packet + (kind & 1 ? 8 : 16), step = kind & 1 ? 12 : 8; Seen f[3];
-                    for (int i = 0; i < 3; ++i) { u32 xy = pixel(p[i]); if (surface && s16(xy >> 16) > surface) xy = (xy & 0xffff) | u32(surface) << 16; w32(first + i * step, xy); f[i] = p[i]; }
-                    const Seen before[3] = {p[0].was, p[1].was, p[2].was}; put_mesh(slot, packet, kind & 1 ? 9 : 8, {f, 3, rec::Deep | rec::Small, before, bias - Nearer});
+                    for (int i = 0; i < 3; ++i) { u32 xy = pixel(p[i]); if (surface && s16(xy >> 16) > surface) xy = (xy & 0xffff) | u32(surface) << 16; if (!gone) w32(first + i * step, xy); f[i] = p[i]; }
+                    const Seen before[3] = {p[0].was, p[1].was, p[2].was}; put_mesh(slot, packet, kind & 1 ? 9 : 8, {f, 3, rec::Deep | rec::Small | (shows == showed || !smooth ? 0u : u32(rec::OneSided)) | (wind ? u32(rec::Wind) : 0u) | (gone ? u32(rec::Gone) : 0u), before, bias - Nearer, nullptr, (packet - start) / 40});
                 }
             }
             packet += 40; if (w & 1) c[0] = c[2]; else { c[0] = c[1]; c[1] = c[2]; wind = !wind; }
@@ -51,7 +54,7 @@ void strips(u32 mesh, u32 packet, s32 frame, bool jointed) {
 u32 facing(u32 mesh, u32 packet) {
     Camera cam; motion_fine(cam); const Past* past = motion_past(mesh, cam); const bool smooth = motion_wanted(); const u32 slots = r32(0x1f800024), base = r32(0x1f800008); const int bias = s16(r16(0x1f80002c)); const u32 textures = base + r32(base + 0x18), pages = textures + 0x14 + r32(textures + 0x14);
     auto see = [&](u32 a) { const u32 xy = r32(a + 4); Point p{cam.see(s16(xy), s16(xy >> 16), s16(r32(a)))}; if (smooth) p.was = past ? past->cam.see(s16(xy), s16(xy >> 16), s16(r32(a))) : motion_still(p); return p; };
-    for (u32 v = mesh + 12 + r32(mesh + 12); r32(v) != 0xffffffff; v += 4) {
+    const u32 start = packet; for (u32 v = mesh + 12 + r32(mesh + 12); r32(v) != 0xffffffff; v += 4) {
         Point c[3] = {see(v), see(v + 16)};
         for (v += 32; r32(v) != 0xffffffff; v += 16, packet += 40, c[0] = c[1], c[1] = c[2]) {
             c[2] = see(v); for (int i = 0; i < 3; ++i) w32(packet + 4 + i * 12, r32(v - 32 + i * 16 + 8));
@@ -59,7 +62,7 @@ u32 facing(u32 mesh, u32 packet) {
             Seen f[3];
             for (int i = 0; i < 3; ++i) { w16(packet + 12 + i * 12, r16(v - 32 + i * 16 + 14) | r16(t)); w32(packet + 8 + i * 12, pixel(c[i])); f[i] = c[i]; }
             w16(packet + 14, r16(t + 12)); w16(packet + 26, r16(t + 2));
-            const int z = depth(c[2].z) + bias; if (const u32 slot = z > 0 ? place_in(slots, z, 0, 0x1000) : 0) { const Seen before[3] = {c[0].was, c[1].was, c[2].was}; put_mesh(slot, packet, 9, {f, 3, rec::Deep | rec::Small, before, bias - Nearer}); }
+            const int z = depth(c[2].z) + bias; if (const u32 slot = z > 0 ? place_in(slots, z, 0, 0x1000) : 0) { const Seen before[3] = {c[0].was, c[1].was, c[2].was}; put_mesh(slot, packet, 9, {f, 3, rec::Deep | rec::Small, before, bias - Nearer, nullptr, (packet - start) / 40}); }
         }
     }
     return packet;

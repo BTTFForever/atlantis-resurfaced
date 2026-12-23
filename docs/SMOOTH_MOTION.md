@@ -32,7 +32,35 @@ Camera on foot: up to 60 units and 5 degrees a step; truck 240 units; glider 144
 running, turning, jumping: 0 to 0.2% of the pixels differ, where a whole step changes up to 17%. More only where the game itself changes at once: explosions (level 6, up to 28%), a blinking
 character, trails, text. All levels in both regions: no unknown packets, no Vulkan problems.
 
-**Still in steps:** colours and lights, moving textures, 2D HUD and text, menus, movies. Not done: a third place for fast spinners (step 11), faces turned away during a step (step 9).
+**Also smooth since 0.2.0** (`t` = 1, the last picture of a step, is still exactly the game's own):
+
+| What | How |
+|---|---|
+| Colours, light and fog of scenery and models | Remembered by mesh and corner (triangle for models). A change of up to 96 of 255 in a channel glides, more is a switch and jumps |
+| Sprites: size, turn, colour; trails: colour | Remembered by address. A piece of a trail with more life left than before is a new one in old memory |
+| Fades to and from black, flashes | The box over the picture goes from its last darkness to the new one |
+| 2D pictures and texts: HUD rows, icons, menus, message boxes | See the rule below |
+| Models in menus, the backpack ring, the shaking doors | As in the world, but by how far they move on the screen (48 of 512 units when new, 200 for the ring) |
+| Pause menu over its kept picture | The kept picture is drawn again under each picture between two steps |
+| Reflections on crystals and hearts | Their texture slides over them as they turn: `u`, `v` of a step ago in `Place`, only for meshes the game treats as mirrors |
+| Copies of one mesh (ice splinters) | Known by order; when one of them ends, the rest are found again as the nearest of those still to come |
+| Faces that turn away, or pass the camera, during a step | Sent with `Gone`: drawn only before the end of the step. `OneSided` where the side changes: the reader sees when it turns |
+| Steps in which the game loads a texture | Were shown without blending; now the loading only breaks a picture it falls into |
+
+**The rule for 2D.** An item is one call of the game: a text (its letters, font and view) or a picture (its file and number); a shape drawn by itself counts by its texture and layer. The same item twice
+in a picture: by order. It starts from its earlier place only if it was drawn in the picture just before, and moved at most 6 units, or on in the same direction at most 3 times the last move + 6, or at most 24
+when it had been there for one picture only (the start of a slide). `Gliding` in the code marks what always slides: HUD rows, the item menu, the backpack ring, the crosshair, the doors of the menu (48 units). Every letter must move
+along with the whole, within 8 units. Everything else jumps, so nothing new slides in from another thing's place.
+
+**Meant to jump, left alone:** flip-book pictures, the radio's static, typed text, counters, the white flash and blinking after a hit, explosions that end at once, page and selection changes, camera cuts.
+
+**Finding what still jumps:** `tools/jumps.sh OUT WHAT...` plays levels and menu screens and compares the start of each step with the end of the one before (`ATLANTIS_STEP_CHECK=DIR`, `src/render/check.h`). It
+prints a table and keeps the worst steps as pictures: end before, start, end.
+
+With `ATLANTIS_CHECK_BETWEEN=1` the kept pictures show the end before, 25, 50, 75% and the end; `ATLANTIS_CHECK_FROM=S`, `ATLANTIS_CHECK_KEEP=N` choose them.
+
+**Not done:** a third place for fast spinners (step 11), movies. Things that turn 60 to 80 degrees a step exist in most levels, 120 in level 6 (the last two columns of `ATLANTIS_MOTION_LOG`: most degrees, mesh):
+their corners go straight, so they are a little smaller half way. Shiny surfaces shaded by palette still change in 16 steps.
 
 ## Short answer
 - The game does all its moving first and all its drawing after, once per step. Movement is fixed per step, not scaled by time.

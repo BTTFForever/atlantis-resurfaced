@@ -33,6 +33,7 @@ All of them run hidden, silent and without real controllers.
 | `tools/gamerun.py` | starts the game and plays a script of steps; its header lists them |
 | `tools/levels.sh load OUT` | saved states of every level, which the others start from |
 | `tools/same.sh OUT OLD NEW levels...` | do two builds play exactly the same? Compares every step |
+| `tools/jumps.sh OUT levels or screens...` | what still moves in steps between two pictures? Table and pictures (docs/SMOOTH_MOTION.md) |
 | `tools/own_sweep.sh OUT SEEDS` | plays every level by itself; looks for crashes and missing functions |
 | `tools/own_saves.sh OUT` | saves, saves over it, loads |
 | `tools/menus.sh OUT usa` | walks through every Options page |

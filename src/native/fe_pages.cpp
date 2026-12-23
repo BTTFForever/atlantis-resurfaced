@@ -1,5 +1,6 @@
 // The drawing of the front end's pages, translated exactly from the console's code. The names and layouts are in fe_pages.h.
 // Nothing here makes a packet: pictures, letters and models go through the main program's drawing functions, at one place each (picture, write, model, moving_model).
+#include "motion.h"
 #include "fe_pages.h"
 #include "draw.h"
 #include "journal.h"
@@ -103,6 +104,7 @@ void two_buttons(u32 cross) { button(255, 186, Cross, cross); button(380, 186, T
 void doors_draw() {
     int shake = 0; if (word(DoorState) == DoorsShaking) { shake = std::min(word(ShakeSize), 5); if (!(r32(Shake) & 2)) shake = -shake; }
     if (word(DoorState) == DoorsOpen) return;
+    const Gliding here(1);                              // smooth motion: also while they shake
     const int y = shake + 120, gap = word(Gap); const u32 file = r32(ButtonFile);
     model(file, 0x2000210, Door, 256, gap * 3 / 2 + y); model(file, 0x200021d, Door, 128 - gap, y - gap); model(file, 0x200021e, Door, 384 + gap, y - gap);
 }

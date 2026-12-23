@@ -241,7 +241,7 @@ void swap_in_mesh(u32 file, u32 model, u32 half, u32 other, u32 from, u32 to) {
 // Reflections: textures and palettes from the direction of the surface, after the strips have been linked in. The mesh says how far its texture reaches.
 void build_reflections(u32 mesh, u32 triangles) {
     const u32 stretch = r32(mesh + STRETCH); const s32 across = s32(stretch >> 8 & 15), down = s32(stretch >> 12 & 15); set_vector(Back, {0x100 << across, 0x100 << down, 0x100 << across});
-    Surface s{linked(mesh + SURFACES)}; u32 normal = linked(mesh + NORMALS); const u32 counts = r32(normal), shaded = counts & 0xffff; normal += 4; Triangle p{triangles}; const Matrix shine = matrix_now(Shine);
+    Surface s{linked(mesh + SURFACES)}; u32 normal = linked(mesh + NORMALS); const u32 counts = r32(normal), shaded = counts & 0xffff; normal += 4; Triangle p{triangles}; const Matrix shine = matrix_now(Shine); motion_reflects();
     if (shaded) {                                       // shaded by one of sixteen palettes
         const OnScreen o = see(0, 0); const s32 view = low(u32(angle_of((0x100 - o.x) / 2, o.y - 0x80)));
         for (u32 i = 0; i < shaded; ++i, normal += 4, s.a += 8, p = p.next()) {

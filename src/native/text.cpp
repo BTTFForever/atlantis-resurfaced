@@ -1,6 +1,7 @@
 // Text, flat pictures (icons, menu pieces), the message box, the fade and clip windows. The shapes are the original's to the byte;
 // letters and pictures that are drawn at another size also give our renderer their exact edges.
 #include "menu.h"
+#include "motion.h"
 #include <algorithm>
 
 namespace atl {
@@ -30,10 +31,10 @@ u32 picture_2d() {
     hud_picture(r32(sp + 0x14), x, y); if (!r32(view + 0x4c) || !room() || !file || s32(r32(file + 4)) >= 0) return 0;
     const u32 entry = find_picture(file, r32(sp + 0x14)), t = pictures(file), page = t + 0x14 + r32(t + 0x14) + (r16(entry + 8) + (r32(sp + 0x18) & 255)) * 16, slot = r32(view + 0x44) + arg(3) * 4; if (!r16(page + 12)) return 0;
     { const u32 id = r32(sp + 0x14); const int which = id == 0x50000bb ? 4 : id == 0x50000bc ? 5 : id >= 0x5000069 && id <= 0x500006c ? int(id - 0x5000069) : -1; if (which >= 0) prompt_picture(page, which, r16(entry + 12), r16(entry + 14)); }
-    const u32 op = colour >> 24 != 0xff ? 2 : 0; const int vx = s16(r16(view + 0x22)), vy = s16(r16(view + 0x24)), w = r16(entry + 12), h = r16(entry + 14);
-    if (vx == 0x100 && vy == 0x100 && wide == 0x100 && high == 0x100) { plain(slot, page, entry, (colour & 0xffffff) | (0x64 | op) << 24, x, y); return 0; }
+    motion_item(file * 31 + r32(sp + 0x14), float(x), float(y)); const u32 op = colour >> 24 != 0xff ? 2 : 0; const int vx = s16(r16(view + 0x22)), vy = s16(r16(view + 0x24)), w = r16(entry + 12), h = r16(entry + 14);
+    if (vx == 0x100 && vy == 0x100 && wide == 0x100 && high == 0x100) { plain(slot, page, entry, (colour & 0xffffff) | (0x64 | op) << 24, x, y); motion_item_ends(); return 0; }
     const int x0 = x * vx >> 8, y0 = y * vy >> 8; const float fx = x * vx / 256.0f, fy = y * vy / 256.0f, e[4] = {fx, fy, fx + float(w) * vx * wide / 65536, fy + float(h) * vy * high / 65536};
-    sized(slot, page, entry, (colour & 0xffffff) | (0x2c | op) << 24, x0, y0, x0 + (w * vx * wide >> 16) - 1, y0 + (h * vy * high >> 16) - 1, e); return 0;
+    sized(slot, page, entry, (colour & 0xffffff) | (0x2c | op) << 24, x0, y0, x0 + (w * vx * wide >> 16) - 1, y0 + (h * vy * high >> 16) - 1, e); motion_item_ends(); return 0;
 }
 
 // text(view, settings..., string): settings are words with their kind in the top byte. The string starts with the first word that has none.
@@ -56,6 +57,7 @@ u32 text() {
     auto page = [&](u8 c) { return pages + (letters + u8(c - 1)) * 16; };
     const bool small_font = r32(view + 0x2c) == SmallFont;
     u32 s = string, ahead = string; int done = 0;
+    u32 what = r32(view + 0x2c) ^ view; for (u32 i = string; const u8 c = r8(i); ++i) what = (what ^ c) * 0x01000193; motion_item(what, float(x), float(y)); const struct Ends { ~Ends() { motion_item_ends(); } } ends;      // a text is known by its letters
     for (;;) {                                          // a line
         int at = x;
         if (how & Lines) {
@@ -96,8 +98,9 @@ u32 message_box() {
     put(slot, {0xe1000200, 0, 0x2a000000, packed(x0, y0), packed(x1, y0), packed(x0, y1), packed(x1, y1)}); return 0;
 }
 u32 fade() {
-    const u32 view = arg(0), dark = r8(view + 0x1f); if (!r32(view + 0x4c) || !room() || !dark) return 0;
-    put(r32(r32(View) + 0x44), {0xe1000240, 0, dark * 0x10101 | 0x62000000, 0, at(0x00f00200, 0x01000200)}); return 0;       // the whole screen, taller in Europe
+    const u32 view = arg(0), dark = r8(view + 0x1f), before = motion_wanted() ? motion_colour(view, dark * 0x10101) : 0; if (!r32(view + 0x4c) || !room() || (!dark && !before)) return 0;      // smooth: also the last way from dark to clear
+    const u32 glow[4] = {before, before, before, before};
+    put(r32(r32(View) + 0x44), {0xe1000240, 0, dark * 0x10101 | 0x62000000, 0, at(0x00f00200, 0x01000200)}, {nullptr, 0, rec::Flat, nullptr, 0, motion_wanted() ? glow : nullptr}); return 0;       // the whole screen, taller in Europe
 }
 u32 clip_window() {                                     // left, top, right, bottom, place in the list
     if (!room()) return 0;
@@ -138,12 +141,14 @@ void text_write(u32 view, const Font& f, float x, int y, u32 colour, const std::
     const int d = f.away < 0x100 ? -0x4000 : f.away - 0x4100, deep = std::min(d * d >> 16, int(r16(view + 0x18)) - 1); if (deep > 0x1000) return;
     const u32 slot = r32(view + 0x48) - u32(deep) * 4; const float top = float(y) - float(f.high / 2) * scale;
     if (f.id == SmallFont) { const Letters own(f, f.id); for (int i = 0; i < 6; ++i) if (s.find(char(Pairs[i * 2])) != s.npos) if (const u32 l = own.of(char(Pairs[i * 2])), m = own.of(char(Pairs[i * 2 + 1])); l && m) prompt_letters(l, m, i); }
+    u32 what = f.id ^ view; for (char c : s) what = (what ^ u8(c)) * 0x01000193; motion_item(what, x, float(y));
     each_letter(f, s, scale, [&](u32 font, u32 g, float at, float k, bool raised) {
         if (!room()) return;
         const float left = x + at, up = top - (raised ? 5 * k : 0);
         if (k == 1) { plain(slot, g, font, colour | 0x64000000, int(left), int(up)); return; }
         const float e[4] = {left, up, left + r16(font + 12) * k, up + r16(font + 14) * k}; sized(slot, g, font, colour | 0x2c000000, int(e[0]), int(e[1]), int(e[2]), int(e[3]), e);
     });
+    motion_item_ends();
 }
 void flat_box(u32 view, int x0, int y0, int x1, int y1, u32 colour, bool see_through, int deep) {
     if (!r32(view + 0x4c) || !room()) return;
