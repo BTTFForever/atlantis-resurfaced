@@ -32,6 +32,7 @@
 | 2026-12-23 | 0.2.0: controllers, vibration, light bar, trigger effects, Steam Controller | Opus | 1 | 315,089 (55 tool uses, 17.5 min) | read and joined; own check: 6 levels in both regions the same as 0.1.0 at every step, Europe's truck level twice (it had differed once for the agent); a virtual DualSense in the truck gets light, vibration and trigger packets; nothing tried on real hardware |
 | 2026-12-23 | 0.2.0: Quit Game, screen awake, loading screens, filled menu sides | Opus | 1 | 206,996 (107 tool uses, 33.7 min) | read and joined; before/after sheet of 14 screens looked at; own check: 5 levels in both regions the same as 0.1.0 at every step |
 | 2026-12-23 | 0.2.0: sound output, audio delay, following Windows' device | Opus | 1 | 288,423 (61 tool uses, 39.8 min) | read and joined; own check: 4 levels in both regions the same at every step, a film byte for byte the same, 0 breaks at both delays on the real device, silent |
+| 2026-12-23 | 0.2.0: smooth motion leftovers | Opus | 1 | 135,534 (180 tool uses, 108.7 min) | joined; one conflict (a flag number); own check: 8 levels in both regions the same as 0.1.0 at every step |
 
 Own check of the five drawing parts of 23 December together (world, screens, particles, actors, hud): 56 plays in both regions, the same at every step but the truck
 level, which varies by itself (Europe's submarine level started in its other known way in some runs); 312,152 calls compared live, 4 different, all in the emulated drive's bytes; 32 runs of all levels and menus without a
