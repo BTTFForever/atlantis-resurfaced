@@ -149,6 +149,7 @@ void Reader::packet(const uint32_t* w, size_t n) {
             if (!need(2 + (textured ? 1 : 0) + (fixed ? 0 : 1))) return;
             int x = s11(q[1]) + dx, y = s11(q[1] >> 16) + dy; const uint32_t uv = textured ? q[2] : 0, size = fixed ? 0 : q[textured ? 3 : 2];
             int ww = fixed ? (fixed == 1 ? 1 : fixed * 8 - 8) : int(size & 1023), hh = fixed ? ww : int(size >> 16 & 511); if (!ww || !hh) continue;
+            if (!textured && x <= 0 && x + ww >= 511 && !(y & 255) && hh == int(lines) - 1) ++hh;      // likewise: the game empties the picture with a box as well
             const bool over = wide && !textured && x <= 0 && x + ww >= 511; if (over) { x -= extra(); ww += 2 * extra(); if (y <= dy && y + hh >= dy + lines - 4) { y -= higher(); hh += 2 * higher(); } }
             const uint32_t flags = blend | (page >> 5 & 3) << ModeShift | (textured ? uint32_t(Textured) | (op & 1 ? uint32_t(Raw) : 0) : 0) | filter[Flat] << FilterShift; Vertex v[4];
             const uint32_t u0 = uv & 255, v0 = uv >> 8 & 255, limits = u0 | v0 << 8 | std::min(u0 + ww - 1, 255u) << 16 | std::min(v0 + hh - 1, 255u) << 24;
@@ -217,6 +218,7 @@ void Reader::fill(int x, int y, int w, int h, uint32_t colour) {
     const uint16_t c = uint16_t((colour >> 3 & 31) | (colour >> 11 & 31) << 5 | (colour >> 19 & 31) << 10);
     if (!again) { for (int j = 0; j < h; ++j) std::fill_n(&store[(y + j) * 1024 + x], w, c); out.textures({x, y, w, h}); }
     if (x >= Screen) return;
+    if (x == 0 && w >= Screen && !(y & 255) && h == int(lines) - 1) ++h;     // the game empties all but the last line of the picture, as it draws all but that one: see clip()
     if (y < 256 && y + h > 256) { if (again) { fill(x, y, w, 256 - y, colour); fill(x, 256, w, y + h - 256, colour); } else { again = true; fill(x, y, w, 256 - y, colour); fill(x, 256, w, y + h - 256, colour); again = false; } return; }
     const int in = y >= 256, more = x == 0 && w >= Screen && y == in * 256 && h >= 240 ? int(above + 0.999f) : 0;      // a whole buffer: with what lies above and below
     Vertex v[6]; const bool all = x == 0 && w >= Screen; const int e = all ? int(side + 0.999f) : 0; const float x0 = float(x - e), y0 = float(y - more), x1 = float(std::min(x + w, Screen) + e), y1 = float(y + h + more);

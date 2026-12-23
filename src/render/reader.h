@@ -58,8 +58,8 @@ private:
     float side = 0, above = 0, lines = 240; struct Edge { int at = 0, in = -1; } up, down; bool wide = false, shut = false; struct Map { float ax = 1, bx = 0, ay = 1, by = 0; } map; int pin = 0;    // console units to where the layer drawn now goes
     int left = 0, right = 511, dx = 0, dy = 0; uint32_t page = 0; bool on = true;
     Box clip() const {                                  // the console's full width stands for all of ours
-        // The game's own window ends a line above the last one. A television hid that; here it was a black line.
-        Edge down = this->down; if (wide && left <= 0 && right >= 511 && down.at == int(lines) - 2 + (down.in >= 0 ? higher() : down.at >= 256 ? 256 : 0)) ++down.at;
+        // The game's own window ends a line above the last one. A television hid that; here it was a black line. What empties the picture goes as far: see fill().
+        Edge down = this->down; if (left <= 0 && right >= 511 && down.at == int(lines) - 2 + (down.in >= 0 ? higher() : down.at >= 256 ? 256 : 0)) ++down.at;
         const int e = extra(), l = left == 0 ? -e : left, r = right == 511 || right == 512 ? 511 + e : right; if (!wide || above <= 0) return {l, up.at, r - l + 1, down.at - up.at + 1};
         if (up.in >= 0) return {l, up.at, r - l + 1, down.at - up.at + 1, up.in};
         const int in = up.at >= 256, a = up.at - in * 256, b = down.at - in * 256, more = higher(); const bool view = left <= 0 && right >= 511 && a < 60 && b >= 180;      // the whole view, or that of a cutscene, whose bars go to the outer edges
