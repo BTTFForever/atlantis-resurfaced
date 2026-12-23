@@ -9,6 +9,21 @@ copy of the console. The USA (SCUS-94636) and Europe (SCES-03533) releases are b
 > **Made with AI, guided by a human.** The code and documents here were written by Anthropic's Claude. The project's author
 > directed the work, played it, and made the decisions. Details: [AI.md](AI.md).
 
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/images/temple.jpg" alt="Milo before a temple in Outer Atlantis"></td>
+    <td><img src="docs/images/lava.jpg" alt="Milo in the lava caves"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/stairs.jpg" alt="Milo on the steps of Inner Atlantis"></td>
+    <td><img src="docs/images/submarine.jpg" alt="On the bridge of the submarine Ulysses"></td>
+  </tr>
+</table>
+
+Taken in ReSurfaced, widescreen, with anti-aliasing. The game's art belongs to its owners.
+
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases) and unzip it anywhere.
