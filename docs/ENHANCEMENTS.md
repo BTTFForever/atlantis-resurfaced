@@ -33,12 +33,12 @@ reused, code is not (licences). Status here: **Done**, **Part**, **Planned** (al
 | Keyboard and full rebinding in the game's menus | Done | on foot, driving, flying and submarine, menus |
 | Menus keep a standard layout whatever is bound | Other | the user wanted them bindable too; arrows, Enter, Escape and Start always work |
 | Button prompts that match the controller | Done | prompts.cpp: Xbox, PlayStation, Nintendo, keyboard; they show what is bound |
-| Analog triggers | Part | Fits only the truck, submarine and flight levels; to study |
-| Light bar: state of the game in colour | New | Health, damage, level mood |
-| DualSense adaptive triggers | New | Vehicles and weapons only |
-| Menu haptics | New | |
-| - | Planned | "Strong" vibration: longer, firmer pulses. The game's own are weak: a usual hit is 32 of 255 for 0.07 s. After the native program |
-| Steam Controller: no mouse mode, sounds through the pads | New | |
+| Analog triggers | Done | Truck and digger; submarine and flight have nothing in between. docs/CONTROLS.md, Feedback |
+| Light bar: state of the game in colour | Done | Health, damage, level mood |
+| DualSense adaptive triggers | Done | Vehicles; on foot if a trigger is bound to Weapon or Look |
+| Menu haptics | Done | Off by default |
+| - | Done | "Strong" vibration: longer, firmer pulses. The game's own are weak: a usual hit is 32 of 255 for 0.07 s |
+| Steam Controller: no mouse mode, sounds through the pads | Part | No mouse mode, grips and pad clicks bindable; no sounds through the pads |
 | - | Done | Only here: camera speed and inversion, dead zone slider |
 
 ## Sound

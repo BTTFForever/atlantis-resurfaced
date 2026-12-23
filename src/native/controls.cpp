@@ -1,4 +1,5 @@
 #include "controls.h"
+#include "feedback.h"
 #include "menu.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -9,11 +10,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <tuple>
 #include <vector>
 
 namespace atl::controls {
 namespace {
-constexpr u32 ModeNow = at(0x80095c16, 0x80095f86), GameFlags = at(0x800999a8, 0x80099d28), DiggerDriven = at(0x800a1380, 0x800a17d0); constexpr int Playing = 2, InBackpack = 5;
+constexpr u32 ModeNow = at(0x80095c16, 0x80095f86), GameFlags = at(0x800999a8, 0x80099d28), Health = at(0x80096762, 0x80096ae2), DiggerDriven = at(0x800a1380, 0x800a17d0), DrillSteps = at(0x800a1454, 0x800a18a4); constexpr int Playing = 2, InBackpack = 5;
 
 // ---- Inputs: SDL's controller buttons (0 to 31), the triggers, the directions of both sticks, then the keys by scancode
 enum : int { TriggerLeft = 40, TriggerRight = 41, StickLeft, StickRight, StickUp, StickDown, RightLeft, RightRight, RightUp, RightDown, FirstKey = 64, Inputs = FirstKey + 512 };
@@ -55,12 +57,16 @@ int group(int a) { return a < Go ? 0 : a < Fire ? 1 : a < Accept ? 2 : 3; }     
 // ---- What is held
 std::vector<SDL_Gamepad*> pads; SDL_Gamepad* used = nullptr; std::atomic<bool> devices_changed{true}, unplugged{false}; std::atomic<int> last_style{Keys};
 std::mutex tapped_lock; Set tapped, down, muted;        // tapped: pressed since the last step, perhaps already let go. muted: held since before the menu opened or closed
+int pulled_in[2];                                       // the triggers, 0 to 256
 int pushed[8];                                          // how far the sticks are pushed in each of their directions, StickLeft and on: 0 to 128
 const bool testing = [] { const char* e = std::getenv("ATLANTIS_CONTROLS"); return e && !std::strncmp(e, "virtual", 7); }();
 
 void test_pad() {                                       // a controller of SDL's own making, held as the tests say
     static SDL_Joystick* made = [] {
-        SDL_VirtualJoystickDesc d; SDL_INIT_INTERFACE(&d); d.type = SDL_JOYSTICK_TYPE_GAMEPAD; d.naxes = SDL_GAMEPAD_AXIS_COUNT; d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT; d.name = "Test pad"; if (std::strstr(std::getenv("ATLANTIS_CONTROLS"), "ps")) { d.vendor_id = 0x054c; d.product_id = 0x0ce6; } d.Rumble = [](void*, Uint16 large, Uint16 small) { std::fprintf(stderr, "vibration: large %d small %d at %d ms\n", large / 257, small / 257, int(SDL_GetTicks())); return true; }; return SDL_OpenJoystick(SDL_AttachVirtualJoystick(&d));
+        SDL_VirtualJoystickDesc d; SDL_INIT_INTERFACE(&d); d.type = SDL_JOYSTICK_TYPE_GAMEPAD; d.naxes = SDL_GAMEPAD_AXIS_COUNT; d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT; d.name = "Test pad"; const char* const as = std::getenv("ATLANTIS_CONTROLS"); for (const auto& [name, vendor, product] : {std::tuple{"ps5", 0x054c, 0x0ce6}, {"ps4", 0x054c, 0x09cc}, {"steam", 0x28de, 0x1302}, {"steam1", 0x28de, 0x1102}}) if (!std::strcmp(as + 7 + (as[7] == '-'), name)) { d.vendor_id = Uint16(vendor); d.product_id = Uint16(product); }
+        d.SetLED = [](void*, Uint8 r, Uint8 g, Uint8 b) { std::fprintf(stderr, "light: %02x%02x%02x at %d ms\n", r, g, b, int(SDL_GetTicks())); return true; };
+        d.SendEffect = [](void*, const void* p, int n) { std::fprintf(stderr, "effect at %d ms:", int(SDL_GetTicks())); for (int i = 0; i < std::min(n, 32); ++i) std::fprintf(stderr, " %02x", static_cast<const Uint8*>(p)[i]); std::fprintf(stderr, " (%d)\n", n); return true; };
+        d.Rumble = [](void*, Uint16 large, Uint16 small) { std::fprintf(stderr, "vibration: large %d small %d at %d ms\n", large / 257, small / 257, int(SDL_GetTicks())); return true; }; return SDL_OpenJoystick(SDL_AttachVirtualJoystick(&d));
     }();
     if (!made) return;
     if (const char* d = std::getenv("ATLANTIS_DATA")) if (std::FILE* f = std::fopen((std::string(d) + "/pull").c_str(), "r")) { std::fclose(f); const SDL_JoystickID id = SDL_GetJoystickID(made); SDL_CloseJoystick(made); SDL_DetachVirtualJoystick(id); made = nullptr; return; }
@@ -69,29 +75,41 @@ void test_pad() {                                       // a controller of SDL's
     for (int i = 0; i < 16; ++i) if (which[i] >= 0) SDL_SetJoystickVirtualButton(made, which[i], !(bits >> i & 1));
     for (int i = 0; i < 4; ++i) SDL_SetJoystickVirtualAxis(made, i, s16(s[i] * 257 - 32768));
     SDL_SetJoystickVirtualAxis(made, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, s16((!(bits & 0x100) ? 255 : 0) * 257 - 32768)); SDL_SetJoystickVirtualAxis(made, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, s16((!(bits & 0x200) ? 255 : 0) * 257 - 32768));
+    if (const char* d = std::getenv("ATLANTIS_DATA")) if (std::FILE* f = std::fopen((std::string(d) + "/squeeze").c_str(), "r")) { int l = 0, r = 0, more = 0; if (std::fscanf(f, "%d %d %d", &l, &r, &more) >= 2) { for (int i = SDL_GAMEPAD_BUTTON_MISC1; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) SDL_SetJoystickVirtualButton(made, i, more >> i & 1); SDL_SetJoystickVirtualAxis(made, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, s16(l * 257 - 32768)); SDL_SetJoystickVirtualAxis(made, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, s16(r * 257 - 32768)); } std::fclose(f); }
     SDL_UpdateGamepads();
 }
 Style style_of(SDL_Gamepad* g);
+// Valve's controllers type keys and move the mouse until a program tells them not to. SDL does that for the one of 2015 and the Deck. On the one of 2026 it stops the mouse but
+// not the keys of its buttons: that is the first report here, the same SDL sends to the older one (names from SDL's controller_constants.h). The second gives the keys back.
+bool newest_steam(SDL_Gamepad* g) { const int p = SDL_GetGamepadProduct(g); return SDL_GetGamepadVendor(g) == 0x28de && p >= 0x1302 && p <= 0x1305; }
+void steam_keys(SDL_Gamepad* g, bool on) {
+    static const bool leave = std::getenv("ATLANTIS_STEAM_KEYS") != nullptr; if (leave || !newest_steam(g)) return;
+    Uint8 report[64] = {1, Uint8(on ? 0x85 : 0x81)}; const bool ok = SDL_SendGamepadEffect(g, report, sizeof report); std::fprintf(stderr, "[controls] Steam Controller: its own keys %s%s\n", on ? "on again" : "off", ok ? "" : " (refused)");
+}
+bool touch_only(SDL_Gamepad* g, int button) {           // Valve's grips and sticks also feel a hand that only rests there: no press
+    return button >= SDL_GAMEPAD_BUTTON_MISC3 && button <= SDL_GAMEPAD_BUTTON_MISC6 && (newest_steam(g) || (SDL_GetGamepadVendor(g) == 0x28de && SDL_GetGamepadProduct(g) == 0x1205));
+}
+void leave_pads() { for (SDL_Gamepad* g : pads) if (SDL_GamepadConnected(g)) { give_back(g); steam_keys(g, true); SDL_CloseGamepad(g); } pads.clear(); used = nullptr; }      // the game ends
 void find_pads() {
-    static int wait = 0; if (!devices_changed.exchange(false) && ++wait < 60) return; wait = 0;
-    for (size_t i = pads.size(); i--;) if (!SDL_GamepadConnected(pads[i])) { if (pads[i] == used) { used = nullptr; if (last_style != Keys) unplugged = true; } SDL_CloseGamepad(pads[i]); pads.erase(pads.begin() + long(i)); }
+    static const int at_end = std::atexit(leave_pads); (void)at_end; static int wait = 0; if (!devices_changed.exchange(false) && ++wait < 60) return; wait = 0;
+    for (size_t i = pads.size(); i--;) if (!SDL_GamepadConnected(pads[i])) { if (pads[i] == used) { used = nullptr; if (last_style != Keys) unplugged = true; } give_back(pads[i]); SDL_CloseGamepad(pads[i]); pads.erase(pads.begin() + long(i)); }
     int n = 0; SDL_JoystickID* ids = SDL_GetGamepads(&n);
-    for (int i = 0; i < n; ++i) { const auto same = [&](SDL_Gamepad* g) { return SDL_GetGamepadID(g) == ids[i]; }; if (std::none_of(pads.begin(), pads.end(), same)) if (SDL_Gamepad* g = SDL_OpenGamepad(ids[i])) { if (pads.empty() && !used) last_style = style_of(g); pads.push_back(g); } }
+    for (int i = 0; i < n; ++i) { const auto same = [&](SDL_Gamepad* g) { return SDL_GetGamepadID(g) == ids[i]; }; if (std::none_of(pads.begin(), pads.end(), same)) if (SDL_Gamepad* g = SDL_OpenGamepad(ids[i])) { if (pads.empty() && !used) last_style = style_of(g); steam_keys(g, false); pads.push_back(g); } }
     SDL_free(ids);
 }
 Style style_of(SDL_Gamepad* g) {
     switch (SDL_GetGamepadType(g)) {
     case SDL_GAMEPAD_TYPE_PS3: case SDL_GAMEPAD_TYPE_PS4: case SDL_GAMEPAD_TYPE_PS5: return PlayStation;
     case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: return Nintendo;
-    default: return Xbox;
+    default: return newest_steam(g) || (SDL_GetGamepadVendor(g) == 0x28de && SDL_GetGamepadProduct(g) == 0x1205) ? Steam : SDL_GetGamepadVendor(g) == 0x28de ? SteamFirst : Xbox;
     }
 }
 void gather() {
-    find_pads(); const Set before = down; { std::lock_guard l(tapped_lock); down = tapped; tapped.reset(); } int x_ = 0, y_ = 0, right_x_ = 0, right_y_ = 0, farthest = 0, farthest_right = 0;
+    find_pads(); const Set before = down; { std::lock_guard l(tapped_lock); down = tapped; tapped.reset(); } int x_ = 0, y_ = 0, right_x_ = 0, right_y_ = 0, farthest = 0, farthest_right = 0; pulled_in[0] = pulled_in[1] = 0;
     for (SDL_Gamepad* g : pads) {
         bool busy = false; const auto axis = [g](SDL_GamepadAxis a) { return int(SDL_GetGamepadAxis(g, a)); };
-        for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT && i < 32; ++i) if (SDL_GetGamepadButton(g, SDL_GamepadButton(i))) down[size_t(i)] = busy = true;
-        for (int i = 0; i < 2; ++i) { const size_t t = size_t(TriggerLeft + i); if (axis(i ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > (before[t] ? 6000 : 9000)) down[t] = busy = true; }
+        for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT && i < 32; ++i) if (SDL_GetGamepadButton(g, SDL_GamepadButton(i)) && !touch_only(g, i)) down[size_t(i)] = busy = true;
+        for (int i = 0; i < 2; ++i) { const size_t t = size_t(TriggerLeft + i); const int far = axis(i ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER); if (far > (before[t] ? 6000 : 9000)) { down[t] = busy = true; pulled_in[i] = std::max(pulled_in[i], std::clamp((far - 5000) * 256 / 24000, 1, 256)); } }
         const int x = axis(SDL_GAMEPAD_AXIS_LEFTX) >> 8, y = axis(SDL_GAMEPAD_AXIS_LEFTY) >> 8, rx = axis(SDL_GAMEPAD_AXIS_RIGHTX) >> 8, ry = axis(SDL_GAMEPAD_AXIS_RIGHTY) >> 8, far = x * x + y * y, far_right = rx * rx + ry * ry;
         if (far > farthest) { farthest = far; x_ = x; y_ = y; } if (far_right > farthest_right) { farthest_right = far_right; right_x_ = rx; right_y_ = ry; }
         if (busy || std::max(far, far_right) > 40 * 40) { used = g; last_style = style_of(g); }
@@ -126,12 +144,15 @@ void listen_step() {                                    // first everything must
     }
 }
 const char* pad_name(int i, Style s) {
-    static constexpr const char *face[3][4] = {{"A", "B", "X", "Y"}, {"Cross", "Circle", "Square", "Triangle"}, {"B", "A", "Y", "X"}}, *more[3][10] = {
-        {"LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "", ""}, {"L1", "R1", "L2", "R2", "Create", "Options", "L3", "R3", "", ""}, {"L", "R", "ZL", "ZR", "Minus", "Plus", "LS", "RS", "", ""}};
-    const int k = s == PlayStation ? 1 : s == Nintendo ? 2 : 0;
+    static constexpr const char *face[3][4] = {{"A", "B", "X", "Y"}, {"Cross", "Circle", "Square", "Triangle"}, {"B", "A", "Y", "X"}}, *more[5][10] = {
+        {"LB", "RB", "LT", "RT", "Back", "Start", "LS", "RS", "", ""}, {"L1", "R1", "L2", "R2", "Create", "Options", "L3", "R3", "", ""}, {"L", "R", "ZL", "ZR", "Minus", "Plus", "LS", "RS", "", ""}, {"L1", "R1", "L2", "R2", "View", "Menu", "L3", "R3", "", ""}, {"LB", "RB", "LT", "RT", "Back", "Start", "Stick Click", "Pad Click", "", ""}};
+    const int k = s == PlayStation ? 1 : s == Nintendo ? 2 : 0, m = s == Steam ? 3 : s == SteamFirst ? 4 : k;
+    if (s == Steam) switch (i) { case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return "L4"; case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return "R4"; case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2: return "L5"; case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return "R5";
+                                 case SDL_GAMEPAD_BUTTON_TOUCHPAD: return "Left Pad"; case SDL_GAMEPAD_BUTTON_MISC2: return "Right Pad"; case SDL_GAMEPAD_BUTTON_MISC1: return "Quick Access"; default: break; }
+    if (s == SteamFirst) switch (i) { case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return "Left Grip"; case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return "Right Grip"; case RightLeft: return "R Pad Left"; case RightRight: return "R Pad Right"; case RightUp: return "R Pad Up"; case RightDown: return "R Pad Down"; default: break; }
     switch (i) {
-    case A: return face[k][0]; case B: return face[k][1]; case X: return face[k][2]; case Y: return face[k][3]; case LB: return more[k][0]; case RB: return more[k][1]; case TriggerLeft: return more[k][2]; case TriggerRight: return more[k][3];
-    case Select: return more[k][4]; case Start: return more[k][5]; case SDL_GAMEPAD_BUTTON_LEFT_STICK: return more[k][6]; case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return more[k][7];
+    case A: return face[k][0]; case B: return face[k][1]; case X: return face[k][2]; case Y: return face[k][3]; case LB: return more[m][0]; case RB: return more[m][1]; case TriggerLeft: return more[m][2]; case TriggerRight: return more[m][3];
+    case Select: return more[m][4]; case Start: return more[m][5]; case SDL_GAMEPAD_BUTTON_LEFT_STICK: return more[m][6]; case SDL_GAMEPAD_BUTTON_RIGHT_STICK: return more[m][7];
     case StickLeft: return "Stick Left"; case StickRight: return "Stick Right"; case StickUp: return "Stick Up"; case StickDown: return "Stick Down"; case RightLeft: return "R Stick Left"; case RightRight: return "R Stick Right"; case RightUp: return "R Stick Up"; case RightDown: return "R Stick Down";
     case PadUp: return "D-Pad Up"; case PadDown: return "D-Pad Down"; case PadLeft: return "D-Pad Left"; case PadRight: return "D-Pad Right";
     case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1: return "Paddle L1"; case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2: return "Paddle L2"; case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1: return "Paddle R1"; case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2: return "Paddle R2";
@@ -141,6 +162,12 @@ const char* pad_name(int i, Style s) {
 const std::vector<int> layouts[4][7] = {                // jump, punch, weapon, search, look, item, backpack
     {{A}, {X}, {B}, {Y}, {LB}, {RB}, {Select}}, {{A}, {X}, {B}, {Y}, {RB}, {LB}, {Select}}, {{B}, {A}, {Y}, {X}, {RB}, {LB}, {Select}}, {{X}, {B}, {A}, {RB}, {Y}, {LB}, {Select}}};
 enum Vehicle { None, Truck, Digger, Flies };
+Pull feels(int trigger, Vehicle in) {                    // by what the player bound to it
+    const auto has = [trigger](int a) { return std::count(bound[a].begin(), bound[a].end(), trigger) != 0; }; static int drilled = 0, drills = 0;
+    if (in == Digger) { const int now = r16(DrillSteps); if (now != drilled) drills = 6; else if (drills) --drills; drilled = now; } else drills = 0;
+    if (in == Truck || in == Digger) return has(Go) ? drills ? Grinds : Pedal : has(Brake) ? BrakePedal : Slack;
+    if (in == Flies) return has(Fire) ? Gun : Slack; return has(Weapon) ? Gun : has(Look) ? Aim : Slack;
+}
 Vehicle vehicle() { return block_loaded(Block(16)) || block_loaded(Block(20)) ? Flies : block_loaded(Block(17)) ? Truck : block_loaded(Block(21)) && r32(DiggerDriven) ? Digger : None; }
 }
 
@@ -150,7 +177,7 @@ bool direct() {
         const char* e = std::getenv("ATLANTIS_CONTROLS"); return !(e && !std::strcmp(e, "console")) && !std::getenv("ATLANTIS_PLAY") && !std::getenv("ATLANTIS_WALK");
     }(); return d;
 }
-Raw read() {
+static Raw read_all() {
     if (testing) test_pad();
     read_bindings(); gather(); if (waiting_for >= 0) { listen_step(); return {}; }
     const int mode = r8(ModeNow); static int mode_before = -1; if (mode != mode_before) { mode_before = mode; muted = down; } muted &= down;
@@ -175,6 +202,13 @@ Raw read() {
     press(0x400, does(TurnLeft)); press(0x800, does(TurnRight)); press(0x100, on(TriggerLeft)); press(0x200, on(TriggerRight));
     return r;
 }
+Raw read() {
+    const Raw r = read_all(); const bool playing = r8(ModeNow) == Playing && !(r32(GameFlags) & 1) && s16(r16(Health)) > 0 && waiting_for < 0 && (testing || SDL_GetKeyboardFocus()); const Vehicle in = playing ? vehicle() : None;
+    const Pull left = playing ? feels(TriggerLeft, in) : Slack, right = playing ? feels(TriggerRight, in) : Slack; feel({used, last_style == Keys, left, right}); return r;
+}
+int push(Action a) {
+    if (!direct()) return 256; int most = 0; for (int i : bound[a]) if (on(i)) most = std::max(most, i == TriggerLeft || i == TriggerRight ? pulled_in[i - TriggerLeft] : 256); return most ? most : 256;
+}
 u32 actions(u32 menu) {
     if (r8(ModeNow) != Playing || waiting_for >= 0) return menu;
     const Vehicle in = vehicle(); u32 all = 0; const int from = in == Flies ? int(Fire) : int(Go), to = in == Flies ? int(Accept) : int(Fire);
@@ -184,17 +218,13 @@ u32 actions(u32 menu) {
     return menu | all;
 }
 bool take_unplugged() { return unplugged.exchange(false); }
-void rumble(u32 small, u32 large) {
-    static SDL_Gamepad* shaking = nullptr; if (last_style == Keys) small = large = 0;
-    if (shaking && (shaking != used || !(small | large))) { if (std::count(pads.begin(), pads.end(), shaking)) SDL_RumbleGamepad(shaking, 0, 0, 0); shaking = nullptr; }
-    if (used && (small | large)) { SDL_RumbleGamepad(used, Uint16(std::min(large, 255u) * 257), small ? 0xffff : 0, 250); shaking = used; }
-}
+void rumble(u32 small, u32 large) { shake(last_style == Keys ? nullptr : used, small, large); }
 bool event(const SDL_Event& e) {
     if (!direct()) return true;
     const auto tap = [](int i) { std::lock_guard l(tapped_lock); tapped[size_t(i)] = true; };
     switch (e.type) {
     case SDL_EVENT_GAMEPAD_ADDED: case SDL_EVENT_GAMEPAD_REMOVED: devices_changed = true; return false;
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: if (e.gbutton.button < 32) tap(e.gbutton.button); return false;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: if (e.gbutton.button < 32) if (SDL_Gamepad* g = SDL_GetGamepadFromID(e.gbutton.which); !g || !touch_only(g, e.gbutton.button)) tap(e.gbutton.button); return false;
     case SDL_EVENT_GAMEPAD_BUTTON_UP: case SDL_EVENT_GAMEPAD_AXIS_MOTION: return false;
     case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: {
         const int s = int(e.key.scancode); if ((s >= SDL_SCANCODE_F1 && s <= SDL_SCANCODE_F12) || s <= 0 || s >= 512) return true;
@@ -220,7 +250,8 @@ Mark mark(int which) {
         for (const auto& p : brief) if (n == p.first) n = p.second; n = n.substr(0, 3); for (char& c : n) c = char(std::toupper(u8(c))); return {n, 1, false, false};
     }
     if (s == PlayStation && i <= Y) { static const char* const shape[4] = {"X", "O", "S", "T"}; return {shape[i], i == A ? 12 : i == B ? 10 : i == X ? 1 : 8, true, false}; }
-    std::string n = pad_name(i, s); if (i <= Y) return {n, s == Nintendo ? 1 : i == A ? 8 : i == B ? 10 : i == X ? 12 : 14, true, false};
+    std::string n = pad_name(i, s); if (i <= Y) return {n, s == Nintendo || s == Steam ? 1 : i == A ? 8 : i == B ? 10 : i == X ? 12 : 14, true, false};
+    static const std::pair<const char*, const char*> brief[] = {{"View", "VW"}, {"Menu", "MN"}, {"Left Pad", "LP"}, {"Right Pad", "RP"}, {"Quick Access", "QA"}, {"Left Grip", "LG"}, {"Right Grip", "RG"}}; for (const auto& p : brief) if (n == p.first) n = p.second;
     if (n.size() > 3) n = is_stick(i) ? (i < RightLeft ? "LS" : "RS") : n.substr(0, 1) == "D" ? "PAD" : n.substr(0, 3); for (char& c : n) c = char(std::toupper(u8(c))); return {n, 1, false, false};
 }
 void listen(Action a) { waiting_for = a; let_go = false; }

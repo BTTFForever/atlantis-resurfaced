@@ -10,14 +10,18 @@ enum Action { Forward, Backward, Left, Right, Jump, Punch, Weapon, Search, Look,
               Fire, FlyUp, FlyDown, FlyLeft, FlyRight,  // submarine, flight
               Accept, Back, MenuUp, MenuDown, MenuLeft, MenuRight, Overwrite, TurnLeft, TurnRight, Actions };
 struct Raw { int x, y, right_x, right_y; u32 buttons; };       // sticks: -128 to 127, up and right positive; buttons: for the menus, as the console's bits
-enum Style { Keys, Xbox, PlayStation, Nintendo };
+enum Style { Keys, Xbox, PlayStation, Nintendo, Steam, SteamFirst };      // Steam: the 2026 controller and the Deck; SteamFirst: the one of 2015
 
 extern bool escape_starts;                               // films and logos: Escape is Start
 bool direct();                                          // off: button presses from the tests. ATLANTIS_CONTROLS=console
 Raw read();                                             // once a game step
 u32 actions(u32 menu_actions);                          // what the bindings make of it, in the game's bits (the table in docs/CONTROLS.md)
+int push(Action a);                                     // how far its trigger is pulled, 1 to 256; buttons and keys: 256
 bool take_unplugged();                                  // the controller in use has gone; true once
-void rumble(u32 small, u32 large);
+void rumble(u32 small, u32 large);                      // the game's motors, every step
+void ask_rumble(int steps, int strength);               // what an event asked for, before the game's own setting: for "Strong"
+void forget_rumble();                                   // the game stops all vibration
+void menu_sound(u32 id);                                // menu haptics follow the menus' sounds
 bool event(const SDL_Event& e);                         // false: not for us
 double camera_speed();                                  // 1: the original's
 

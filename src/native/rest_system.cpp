@@ -746,6 +746,7 @@ void rumble_at_position(u32 motor, s32 time, u32 strength, u32 where) {
         strength = strength * u32(0x1000 - far) >> 12;
     }
     const u32 slot = RumbleTimes + motor * 4; if (s32(r32(slot)) < 0) { guest(start_rumble, motor, u32(time), strength); return; }
+    if (!motor) controls::ask_rumble(time, s32(strength));
     const u32 much = r8(RumbleLevel); if (strength * much / 3) w32(slot, u32(std::max(s32(r32(slot)), std::clamp(math::times(time, s32(much)) / 3, 3, 128))));
 }
 void init_pads() {

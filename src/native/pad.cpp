@@ -74,7 +74,7 @@ u32 read_pad() {
 s32 third(u32 v) { return s32(v * r8(rumble_level)) / 3; }
 u32 frames(s32 n) { return n < 3 ? 3 : n > 0x80 ? 0x80 : n; }
 u32 start_rumble() {
-    const u32 pad = arg(0);
+    const u32 pad = arg(0); if (!pad && r8(rumble_level)) controls::ask_rumble(s32(arg(1)), s32(arg(2)));
     if (!r8(rumble_level) || r8(rumble_rest + pad) || s32(r32(rumble_time + pad * 4)) >= 0) return 0;
     const u32 strength = third(arg(2)), m = motors + pad * 16; if (!strength) return 0;
     w32(rumble_time + pad * 4, frames(third(arg(1))));
@@ -82,6 +82,7 @@ u32 start_rumble() {
     return 0;
 }
 u32 stop_rumble_of(u32 pad) {
+    if (!pad) controls::forget_rumble();
     const u32 t = rumble_time + pad * 4;
     if (r8(rumble_level) && s32(r32(t)) > 1) w32(t, 1);
     return 0;
@@ -100,6 +101,8 @@ u32 update_rumble() {
 }
 u32 stop_all_rumble() { stop_rumble_of(0); stop_rumble_of(1); return update_rumble(); }
 
+u32 menu_sound() { controls::menu_sound(arg(0)); return wrapped(); }
+
 // What is left of Sony's library for code that still asks it.
 u32 pad_open() { for (u32 b : {arg(0), arg(1)}) { w8(b, 0xff); w8(b + 1, 0); } return 0; }
 u32 pad_nothing() { return 0; }
@@ -109,6 +112,7 @@ u32 pad_info() { return arg(0) || !(controls::direct() || shell::test_pad().ther
 }
 
 void add_pad() {
+    add("pad", "sfx_play", at(0x8002869c, 0x800287c0), menu_sound);       // around the one that plays it
     add("pad", "read_pad", at(0x800684b8, 0x80068790), read_pad);
     add("pad", "detect_analogue_pad", at(0x80068bc8, 0x80068ea0), detect);
     add("pad", "start_rumble", at(0x800687c4, 0x80068a9c), start_rumble);

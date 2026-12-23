@@ -22,7 +22,7 @@ The same pages open from the main menu (on Whitmore's blackboard) and from the p
 | HUD | HUD Size, Menu Size | 100 down to 50 |
 | | HUD Shape | Corrected, Stretched |
 | Sound | Audio Mode, Sound Quality, SFX Volume, Speech Volume, Music Volume | the original page, a speech slider, and clean or original sound |
-| Controller | Bindings (On Foot, Driving, Flying and Submarine, Menus, Reset All), Layout, Vibration, Dead Zone, Camera Speed, Invert Camera X, Y | docs/CONTROLS.md |
+| Controller | Bindings (On Foot, Driving, Flying and Submarine, Menus, Reset All), Layout, Feedback (Vibration, Menu Haptics, Light Bar, Trigger Effects), Dead Zone, Camera Speed, Invert Camera X, Y | docs/CONTROLS.md |
 
 Decided:
 1. Every change counts at once and is kept. Triangle only goes back. (The original's Triangle takes changes back.)
@@ -35,7 +35,7 @@ Decided:
 
 How it is built:
 - A page is one table (rows, choices, the line in `settings.ini`); one routine runs it, two draw it: on the blackboard and in the pause panel.
-- In the front end our pages are screens 0x40 to 0x45. The original's Options screen is swapped for ours as soon as it is entered. In the pause menu the whole menu is ours.
+- In the front end our pages are screens 0x40 and up. The original's Options screen is swapped for ours as soon as it is entered. In the pause menu the whole menu is ours.
 - `change()` keeps a setting and applies it with the next picture. A new aspect ratio also reshapes the window (same height). While paused, the picture behind is
   enlarged to fill a wider shape; the real wider view appears when play goes on.
 - `hold_options()` puts the volumes, vibration and layout from `settings.ini` into the game's own options each step, except in the attract demo.

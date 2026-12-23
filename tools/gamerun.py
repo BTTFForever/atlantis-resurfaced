@@ -4,6 +4,7 @@
 Steps, in order:  wait:N     N game frames (vblanks)
                   BTN[:N]    press for N frames (default 6): start cross circle square triangle up down left right select l1 r1 l2 r2
                   press:BITS,FRAMES[,X,Y]  key:SCANCODE[+SCANCODE],FRAMES  pull  vram:NAME  with --direct: a controller's buttons, a keyboard's keys
+                  squeeze:L,R[,BITS]  with --direct: the triggers held at 0 to 255, for good; BITS: SDL's buttons from MISC1 (bit 15) on, paddles and touch
                   pad:X,Y,N  (keep:X,Y: for good) with --direct: a controller's left stick
                   stick:X,Y,N  left stick to X,Y (0-255, 128 middle) for N frames
                   unplug  replug  controller 1 gone / back
@@ -73,6 +74,7 @@ def main():
     a.add_argument("--eu", action="store_true", help="the Europe game: eu/disc, its own addresses")
     a.add_argument("--direct", action="store_true", help="our own controls with a virtual controller: pad:, keep:, press:, key:. Without it the game gets button presses directly")
     a.add_argument("--dualsense", action="store_true", help="with --direct: the controller says it is one")
+    a.add_argument("--pad", default="", help="with --direct: which controller it says it is: ps5 ps4 steam (2026) steam1 (2015). The log shows vibration, light and effects sent to it")
     a.add_argument("--state", help="earlier OUT_DIR to take save states from")
     a.add_argument("--arg", action="append", default=[]); a.add_argument("--disc", help="another .cue"); o = a.parse_args(); discs = "disc"; o.port += int(os.environ.get("ATLANTIS_PORT_ADD", 0))      # several copies of the project testing at once
     if o.eu:
@@ -85,7 +87,7 @@ def main():
     with open(os.path.join(out, "log.txt"), "wb") as log:
         p = subprocess.Popen([exe, "--hidden-window", "--control-port", str(o.port), "--memcard-dir",
                               os.path.join(out, "cards"), "--disc", disc, *o.arg], cwd=os.path.dirname(exe),
-                             env={**os.environ, **QUIET, 'ATLANTIS_DATA': out, 'ATLANTIS_CONTROLS': ('virtual-ps' if o.dualsense else 'virtual') if o.direct else 'console', **({'ATLANTIS_LOOK': out} if any(s.startswith('look') for s in o.steps) else {})}, stdout=log, stderr=log, creationflags=0x08000000)
+                             env={**os.environ, **QUIET, 'ATLANTIS_DATA': out, 'ATLANTIS_CONTROLS': 'virtual' + ('-ps5' if o.dualsense else '-' + o.pad if o.pad else '') if o.direct else 'console', **({'ATLANTIS_LOOK': out} if any(s.startswith('look') for s in o.steps) else {})}, stdout=log, stderr=log, creationflags=0x08000000)
         g = Game(o.port, p)
         try:
             g.connect(30)
@@ -116,6 +118,7 @@ def main():
                     while True:                         # the game may be reading it
                         try: os.remove(q); break
                         except PermissionError: time.sleep(0.005)
+                elif k == "squeeze": q = os.path.join(out, "squeeze"); open(q + "~", "w").write(v.replace(",", " ")); os.replace(q + "~", q)      # both triggers part of the way
                 elif k == "pull": open(os.path.join(out, "pull"), "w").close()      # the controller goes
                 elif k == "vram":                       # NAME: the whole megabyte of pictures, as OUT/NAME.vram
                     with open(os.path.join(out, v + ".vram"), "wb") as f:

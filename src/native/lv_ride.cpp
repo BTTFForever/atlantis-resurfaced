@@ -2,6 +2,7 @@
 // Code of other parts is called with guest(), in the original's order: it sees the same memory at each call.
 #include "lv_ride.h"
 #include "maths.h"
+#include "controls.h"
 #include <algorithm>
 
 namespace atl {
@@ -666,7 +667,7 @@ struct Truck {
         aside += sine(half(truck + WOBBLE) * 60) >> 8;
         const Vector v = math::rotate_by_pitch_yaw({0, 0, s16(0u - r16(truck + TRUCK_HEADING))}, {aside, -(speed() >> 10), 0}); w32(body + SPEED, u32(left(v.x, 10))); w32(body + SPEED + 4, u32(times(v.y, -1024)));
         const s32 slowest = half(placement + OPT_B) * 1024, push = half(placement + OPT_C), fastest = half(placement + OPT_D) * 1024, pitch = half(body + PITCH);
-        if (runs() && drives) { if (has(Held, Brake) && slowest < speed()) add_to(truck, -push); if (has(Held, Fire) && speed() < fastest) add_to(truck, push); }
+        if (runs() && drives) { if (has(Held, Brake) && slowest < speed()) add_to(truck, -(push * controls::push(controls::Brake) / 256)); if (has(Held, Fire) && speed() < slowest + (fastest - slowest) * controls::push(controls::Go) / 256) add_to(truck, push); }      // a trigger part of the way: a softer brake, a speed in between
         w32(truck, u32(times(speed(), drives ? 0x3e1 : 0x3f5) >> 10));
         if (pitch < 0 && runs()) add_to(truck, -sine4(pitch));                          // downhill
         if (speed() < slowest && runs()) add_to(truck, push);
