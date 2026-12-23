@@ -108,9 +108,9 @@ namespace {
 static bool wall_wanted() { static int seen = -1; static bool on = true; if (seen != settings_version) { seen = settings_version; on = setting("menu_border", "ATLANTIS_MENU_BORDER") != "black"; } return on; }
 namespace {
 void set_width() {                                       // between pictures: is the next one wide, and how wide are they now?
-    static rec::Side_ said{0, 0}; static int shut = 0; const u8 dark = r8(at(0x8008a313, 0x8008a683)); shut = doors_shut ? shut + 1 : 0;      // the front view's fade, 255: black
+    static rec::Side_ said{0, 0}; static int shut = 0; static bool world = false, page = false; if (nothing_new && !world_drawn && !menu_page) { world_drawn = world; menu_page = page; } world = world_drawn; page = menu_page; const u8 dark = r8(at(0x8008a313, 0x8008a683)); shut = doors_shut ? shut + 1 : 0;      // the front view's fade, 255: black
     rec::Side_ now{view_side(), world_drawn}; if (menu_page && !world_drawn && wall_wanted()) { now.wall = float(255 - dark) / 255; now.was = said.wall < 0 ? now.wall : said.wall; now.shut = shut > 1; } now.above = view_above(); now.lines = at(240, 256);     // > 1: they have arrived, also between two steps
-    world_drawn = menu_page = doors_shut = false; if (std::memcmp(&now, &said, sizeof now)) { said = now; emit(rec::Side, &said, sizeof said); }
+    world_drawn = menu_page = doors_shut = nothing_new = false; if (std::memcmp(&now, &said, sizeof now)) { said = now; emit(rec::Side, &said, sizeof said); }
     side = int(now.side + 0.999f); above = int(now.above + 0.999f);
 }
 u32 last_step = 0;
@@ -122,7 +122,7 @@ u32 flip() {                                            // everything of the pic
 static Was before(const rec::FaceCorner* c, u32 count, u32 kind, const Seen* was) {
     Was w{}; for (u32 i = 0; i < count; ++i) { const Seen n{c[i].x, c[i].y, c[i].z}, s = was ? was[i] : kind & rec::Flat ? n : motion_still(n); w[i] = {s.x, s.y, s.z, c[i].colour, c[i].amount}; } return w;
 }
-bool hud_running = false, menu_page = false, doors_shut = false;
+bool hud_running = false, menu_page = false, doors_shut = false, nothing_new = false;
 bool room() { return r32(Next) != 0; }
 static Shape shape(const Exact& e) { Shape s{e.count, pin, e.kind, {}, {}, e.push}; if (hud_running || ((pin & rec::Layers) != 0 && (pin & rec::Layers) != rec::MenuLayer)) s.kind |= rec::Front; for (u32 i = 0; i < e.count; ++i) { s.c[i].x = e.c[i].x; s.c[i].y = e.c[i].y; s.c[i].z = e.c[i].z; } if (smooth) s.was = before(s.c, e.count, e.kind, e.was); return s; }
 static void own(u32 place, lists::Item::Sort sort, u32 packet, const rec::Face& f, const Was& was, const u32* w = nullptr, u32 n = 0) {

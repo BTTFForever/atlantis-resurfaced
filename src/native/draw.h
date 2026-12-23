@@ -25,6 +25,7 @@ extern int above;                                       // as side: lines added 
 extern int side, pin;                                   // widescreen (wide.cpp): added left and right of the console's 512; which layer is drawn now, and where it is pinned: rec::Pin
 extern bool hud_running;                                // what is drawn now lies over the whole world, whatever its distance
 extern bool menu_page, doors_shut;                      // this picture is a page of the menus, so a wall stands round it (settings.ini: menu_border, not "black"); of which only the closed doors are seen
+extern bool nothing_new;                                // the game draws nothing on this step (another mode begins): the last picture stays, and so does its shape
 extern bool world_drawn;                                // this picture shows the 3D world, so it may be wide
 int message_place(); void hud_picture(u32 id, int x, int y);
 float view_above();                                     // the same above and below; only one of the two is ever more than 0

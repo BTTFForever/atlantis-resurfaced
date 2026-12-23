@@ -864,7 +864,7 @@ void draw_picture(u32 tint_number) {
 void enter_pause() { if (!r8(ModeIsNew)) return; if (!r8(RadioOpen)) to::tidy_memory(1, 0); to::stop_all_rumble(); guest(pause_grab_screen); w32(KeepPicture, 0); }
 void begin_paused_picture(u32 tint) {
     constexpr u32 LevelFlags = LevelView + ViewFlags, OtherFlags = LevelFlags - 0x50; const u32 level_flags = r8(LevelFlags), other_flags = r8(OtherFlags);
-    if (r8(ModeIsNew)) w8(ModeIsNew, 0);
+    if (r8(ModeIsNew)) { w8(ModeIsNew, 0); nothing_new = true; }
     else { w8(LevelFlags, level_flags & 0xfe); w8(OtherFlags, other_flags & 0xf6); guest(pause_draw_background, tint); to::views_begin_frame(!r8(Buffer)); }
     w8(OtherFlags, other_flags); w8(LevelFlags, level_flags);
 }

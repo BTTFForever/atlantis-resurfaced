@@ -801,7 +801,7 @@ void run_mode(bool drawn) {                             // not drawn: a step to 
     to::view_select(UpdateView); w8(ModeBefore, r8(ModeNow)); update_mode();
     if (!drawn && (byte(ModeNext) || byte(ModeNow) != Playing)) { w8(CatchingUp, 0); to::view_select(PictureView); to::reset_primitive_memory(); drawn = true; }
     for (u32 i = 0; i < 4; ++i) w16(0x1f800034 + i * 2, 0);
-    if (r32(DrawingOn) && byte(ModeNow) == byte(ModeBefore)) { if (drawn) draw_mode(); to::update_fade(); }
+    if (r32(DrawingOn) && byte(ModeNow) == byte(ModeBefore)) { if (drawn) draw_mode(); to::update_fade(); } else nothing_new = true;
 }
 void finish_picture() { const FastStack fast; to::views_draw_fades(); to::views_compact_ordering_tables(); }
 // Waits until the picture has been up for two fields. If the last one took longer, a level makes the next step at once, without a picture.

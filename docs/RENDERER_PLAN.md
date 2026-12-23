@@ -216,6 +216,8 @@ behaviour. Its design is reused, not its code (NOTES.md, Licences).
    reaches over them. Sky windows, which may start there, have their own form of the clip packets (record.h). Checked: the same places with all culling switched off (12 USA and 5 Europe
    levels, 9:16) show nothing more; play is the same as before; pause, backpack, fades, a cutscene, a shape changed while paused. The levels do end somewhere: the view can go past
    what the game's camera was meant to show, such as the open top of a room. The game's own window stopped one line above the last; that black line is gone in every shape.
+   On a step where the game changes its mode (pause, backpack, a level begins) it draws nothing and the last picture stays: `nothing_new` keeps that picture's shape too, or it
+   showed for one step as 4:3 with black round it.
 
    **Screen settings, built 22 December 2026** (lines in `settings.ini`, until there are menus for them):
    | Line | Values | Default |
