@@ -3,6 +3,7 @@
 #include "lv_place.h"
 #include "enemies.h"
 #include "maths.h"
+#include "controls.h"
 #include "objects.h"
 
 namespace atl {
@@ -460,13 +461,15 @@ void tracks_turn(const Digger& d) {                     // the track on the outs
     turn_bone(d, 2, 0x0c, 0x0e, 0x16); turn_bone(d, 2, 0x0c, 0x0c, 0x16); turn_bone(d, 3, 0x18, 0x0e, 0x22); turn_bone(d, 3, 0x18, 0x0c, 0x22);
 }
 void lurch(u32 e) { const s32 n = chance(30); sound(n >= 20 ? 0x354 : n < 10 ? 0x352 : 0x353, e, 255, 0xf000, 0x32000); }
+// A trigger pulled part of the way asks for that part of the top speed; above it the digger rolls out as if let go. Pulled all the way, or with a button, it is the original's.
 void throttle(const Digger& d) {                        // no way back while it follows its path
-    const bool lives = half(PlayerHealth) > 0;
+    const bool lives = half(PlayerHealth) > 0; const s32 go = controls::push(controls::Go), back = controls::push(controls::Brake);
     if (has(Held, ButtonGo) && lives) {
-        if (d.speed() >= MostSpeed) return;
-        d.speed(d.speed() + SpeedStep); if (!r32(Forwards)) lurch(d.e); w32(Forwards, 1); return;
+        const s32 most = MostSpeed * go / 256; if (go < 256 && d.speed() > most) return d.speed(std::max(most, times(d.speed(), 993) >> 10));
+        if (d.speed() >= most) return;
+        d.speed(go < 256 ? std::min(d.speed() + SpeedStep, most) : d.speed() + SpeedStep); if (!r32(Forwards)) lurch(d.e); w32(Forwards, 1); return;
     }
-    if (!r32(FollowsPath) && has(Held, ButtonBack) && lives && d.speed() > MostBack) { d.speed(d.speed() - SpeedStep); if (r32(Forwards)) lurch(d.e); w32(Forwards, 0); }
+    if (!r32(FollowsPath) && has(Held, ButtonBack) && lives && d.speed() > MostBack * back / 256) { d.speed(d.speed() - SpeedStep); if (r32(Forwards)) lurch(d.e); w32(Forwards, 0); }
     d.speed(times(d.speed(), 993) >> 10);
 }
 void hits_things(const Digger& d, bool on) {            // list 10: what can hurt monsters. Only while it moves

@@ -16,7 +16,7 @@ struct Row { const char *name, *key, *variable; std::vector<Choice> choices; int
 Row binds(const char* name, int action) { Row r{name, "", "", {}}; r.action = action; return r; }
 Row leads(const char* name, int page) { Row r{name, "", "", {}}; r.opens = page; return r; }
 struct Page { const char* title; std::vector<Row> rows; };
-enum { Top, Display, Graphics, Hud, Sound, Controller, Journal, CheatPage, Developer, Bindings, OnFoot, Driving, Flying, InMenus, Pages, LostCreatures, NextCheckpoint, ResetControls };   // the last three are not pages, but done at once
+enum { Top, Display, Graphics, Hud, Sound, Controller, Journal, CheatPage, Developer, Bindings, Feedback, OnFoot, Driving, Flying, InMenus, Pages, LostCreatures, NextCheckpoint, ResetControls };   // the last three are not pages, but done at once
 const std::vector<Choice> Sizes = {{"50", "0.5"}, {"60", "0.6"}, {"70", "0.7"}, {"80", "0.8"}, {"90", "0.9"}, {"100", "1.0"}}, Steps = {{"0", "0"}, {"1", "1"}, {"2", "2"}, {"3", "3"}, {"4", "4"}, {"5", "5"}, {"6", "6"}, {"7", "7"}};
 const std::vector<Choice> OffOn = {{"Off", "off"}, {"On", "on"}};
 const Page pages[Pages] = {
@@ -34,7 +34,7 @@ const Page pages[Pages] = {
     {"HUD", {{"HUD Size", "hud_scale", "ATLANTIS_HUD_SCALE", Sizes, 5}, {"Menu Size", "menu_scale", "ATLANTIS_MENU_SCALE", Sizes, 5}, {"HUD Shape", "hud", "ATLANTIS_HUD", {{"Corrected", "corrected"}, {"Stretched", "stretched"}}}}},
     {"Sound", {{"Audio Mode", "audio", "ATLANTIS_AUDIO", {{"Mono", "mono"}, {"Stereo", "stereo"}}, 1}, {"Sound Quality", "sound", "ATLANTIS_SOUND", {{"Original", "original"}, {"Clean", "clean"}}, 1}, {"SFX Volume", "sfx_volume", "ATLANTIS_SFX_VOLUME", Steps, 7, true}, {"Speech Volume", "speech_volume", "ATLANTIS_SPEECH_VOLUME", Steps, 7, true}, {"Music Volume", "music_volume", "ATLANTIS_MUSIC_VOLUME", Steps, 5, true}}},
     {"Controller", {{"Bindings", "", "", {}, 0, false, Bindings}, {"Layout", "@layout", "", {{"Standard", ""}, {"PS1 A", ""}, {"PS1 B", ""}, {"PS1 C", ""}, {"Custom", ""}}},
-                    {"Vibration", "vibration", "ATLANTIS_VIBRATION", {{"Off", "0"}, {"Low", "1"}, {"Medium", "2"}, {"High", "3"}}, 2},
+                    leads("Feedback", Feedback),
                     {"Dead Zone", "dead_zone", "ATLANTIS_DEAD_ZONE", {{"10", "10"}, {"15", "15"}, {"20", "20"}, {"25", "25"}, {"30", "30"}, {"35", "35"}, {"40", "40"}, {"45", "45"}, {"50", "50"}, {"Original", "57"}}, 9},
                     {"Camera Speed", "camera_speed", "ATLANTIS_CAMERA_SPEED", {{"50", "50"}, {"75", "75"}, {"100", "100"}, {"125", "125"}, {"150", "150"}}, 2}, {"Invert Camera X", "invert_x", "ATLANTIS_INVERT_X", OffOn}, {"Invert Camera Y", "invert_y", "ATLANTIS_INVERT_Y", OffOn}}},
     {"Extras", {{"Cheats", "", "", {}, 0, false, CheatPage}, {"Developer", "", "", {}, 0, false, Developer}, {"Lost Creatures", "", "", {}, 0, false, LostCreatures}}},
@@ -42,6 +42,8 @@ const Page pages[Pages] = {
     {"Developer", {{"Camera", "camera_distance", "ATLANTIS_CAMERA", {{"Farther", "-1"}, {"Far", "0"}, {"Normal", "1"}, {"Close", "2"}, {"Closer", "3"}}, 2}, {"Show Speed", "show_speed", "ATLANTIS_SHOW_SPEED", {{"Off", "off"}, {"On", "on"}}},
                    {"Picture", "picture", "ATLANTIS_CORNERS", {{"Steady", "steady"}, {"PS1", "ps1"}}}, {"Next Checkpoint", "", "", {}, 0, false, NextCheckpoint}}},
     {"Bindings", {leads("On Foot", OnFoot), leads("Driving", Driving), leads("Flying and Submarine", Flying), leads("Menus", InMenus), leads("Reset All", ResetControls)}},
+    {"Feedback", {{"Vibration", "vibration", "ATLANTIS_VIBRATION", {{"Off", "0"}, {"Low", "1"}, {"Medium", "2"}, {"High", "3"}, {"Strong", "4"}}, 2}, {"Menu Haptics", "menu_haptics", "ATLANTIS_MENU_HAPTICS", OffOn},
+                  {"Light Bar", "light_bar", "ATLANTIS_LIGHT_BAR", OffOn, 1}, {"Trigger Effects", "trigger_effects", "ATLANTIS_TRIGGER_EFFECTS", OffOn, 1}}},
     {"On Foot", {binds("Forward", controls::Forward), binds("Backward", controls::Backward), binds("Left", controls::Left), binds("Right", controls::Right), binds("Jump / Swim", controls::Jump), binds("Punch", controls::Punch), binds("Weapon / Dive", controls::Weapon),
                  binds("Search / Talk", controls::Search), binds("Look / Aim", controls::Look), binds("Use Item", controls::Item), binds("Backpack", controls::Pack), binds("Camera Left", controls::CameraLeft), binds("Camera Right", controls::CameraRight),
                  binds("Camera Up", controls::CameraUp), binds("Camera Down", controls::CameraDown)}},
@@ -55,7 +57,7 @@ int cheat_of(const Row& r) { return std::strncmp(r.key, "cheat", 5) ? -1 : r.key
 int rows_of(int page) {                                 // a last row that only makes sense in the main menu, or only in a level, is left out elsewhere
     const int all = int(pages[page].rows.size()); return (page == Journal && !front_end()) || (page == Developer && (front_end() || !has_next_checkpoint())) ? all - 1 : all;
 }
-int above(int page) { return page >= OnFoot && page <= InMenus ? int(Bindings) : page == Bindings ? int(Controller) : page == CheatPage || page == Developer ? int(Journal) : int(Top); }
+int above(int page) { return page >= OnFoot && page <= InMenus ? int(Bindings) : page == Bindings || page == Feedback ? int(Controller) : page == CheatPage || page == Developer ? int(Journal) : int(Top); }
 int chosen(const Row& r) {
     if (const int c = cheat_of(r); c >= 0) return cheat_on[c];
     if (!std::strcmp(r.key, "@layout")) return controls::preset_now();
@@ -217,7 +219,7 @@ int speech_volume() {
 void hold_options() {
     if (r8(at(0x80095c1f, 0x80095f8f))) return;          // the attract demo plays with its own
     constexpr u32 Options = at(0x80098eb8, 0x80099238); static int seen = -1; static u32 want[5];
-    if (seen != settings_version) { seen = settings_version; const auto &s = pages[Sound].rows, &c = pages[Controller].rows; want[0] = 0; want[1] = u32(chosen(c[2])); want[2] = u32(chosen(s[0])); want[3] = u32(chosen(s[2])); want[4] = u32(chosen(s[4])); }
+    if (seen != settings_version) { seen = settings_version; const auto &s = pages[Sound].rows, &f = pages[Feedback].rows; want[0] = 0; want[1] = u32(std::min(chosen(f[0]), 3)); want[2] = u32(chosen(s[0])); want[3] = u32(chosen(s[2])); want[4] = u32(chosen(s[4])); }
     if (r8(Options + 1) != want[0]) w8(Options + 1, want[0]); if (r8(Options + 2) != want[1]) w8(Options + 2, want[1]); if (r32(Options + 4) != want[2]) w32(Options + 4, want[2]);
     if (r8(Options + 8) != want[3]) w8(Options + 8, want[3]); if (r8(Options + 9) != want[4]) w8(Options + 9, want[4]);
 }
