@@ -211,6 +211,12 @@ behaviour. Its design is reused, not its code (NOTES.md, Licences).
    place each. Not tried: a window resized by hand, full screen, the backpack, whole levels. Side effect: things at the sides now count as in view for the game too.
    Frame rate and smooth motion: SMOOTH_MOTION.md.
 
+   **Higher than 4:3, built 23 December 2026**: the same upwards and downwards (`above`, in lines; Side carries it). The width stays that of 4:3, so the zoom does too. In the
+   screen picture each of the two buffers gets `above` lines before its first and after its last one (`Size.top`, `Size.half`); a clip window that covers a whole buffer
+   reaches over them. Sky windows, which may start there, have their own form of the clip packets (record.h). Checked: the same places with all culling switched off (12 USA and 5 Europe
+   levels, 9:16) show nothing more; play is the same as before; pause, backpack, fades, a cutscene, a shape changed while paused. The levels do end somewhere: the view can go past
+   what the game's camera was meant to show, such as the open top of a room. The game's own window stopped one line above the last; that black line is gone in every shape.
+
    **Screen settings, built 22 December 2026** (lines in `settings.ini`, until there are menus for them):
    | Line | Values | Default |
    |---|---|---|

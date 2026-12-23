@@ -33,7 +33,7 @@ struct Eye : Camera {
     void end(u32 mesh) { if (smooth) motion_corners(mesh, corners, colours); }
     template <class P> bool outside(const P* c, int n) const {        // all beyond the same edge of the picture, with some room
         int l = 0, r = 0, u = 0, d = 0, b = 0;
-        for (int i = 0; i < n; ++i) { const float z = std::max(c[i].z, 0.0f); l += c[i].x < -(16 + side) * z; r += c[i].x > (2 * ox + 16 + side) * z; u += c[i].y < -16 * z; d += c[i].y > (2 * oy + 16) * z; b += c[i].z <= 0; }
+        for (int i = 0; i < n; ++i) { const float z = std::max(c[i].z, 0.0f); l += c[i].x < -(16 + side) * z; r += c[i].x > (2 * ox + 16 + side) * z; u += c[i].y < -(16 + above) * z; d += c[i].y > (2 * oy + 16 + above) * z; b += c[i].z <= 0; }
         return l == n || r == n || u == n || d == n || b == n;
     }
 };

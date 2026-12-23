@@ -40,7 +40,7 @@ Everything is set in the game's own menus, under **Options**, in the main menu a
 - A Vulkan renderer that draws the game's scene from its own data: steady geometry and straight textures, a depth buffer, and
   your window's or monitor's full resolution.
 - Smooth motion at any frame rate. The game itself still runs its 30 steps a second (Europe 25); its speed is unchanged.
-- Widescreen (16:9, 16:10, 21:9, or the window's own shape) that shows more instead of stretching, with the HUD kept in its corners.
+- Widescreen (16:9, 16:10, 21:9), tall (5:4, 3:4, 9:16) or the window's own shape, that shows more instead of stretching, with the HUD kept in its corners.
 - Anti-aliasing (FXAA, 2x, 4x), texture filters for the world, effects and text, V-Sync, variable refresh, borderless full screen.
 
 **Controls**

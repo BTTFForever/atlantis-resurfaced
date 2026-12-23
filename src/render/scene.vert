@@ -1,6 +1,6 @@
 #version 450
-// Positions are in the console's screen units (512 x 512 holds both screen buffers; a wide picture has "side" more left and right); "to_clip" turns them into the target's.
-layout(push_constant) uniform Push { vec2 to_clip; vec2 nudge; float side; };
+// Positions are in the console's screen units (512 x 512 holds both screen buffers; a wide picture has "side" more left and right, a high one "above" more above and below); "to_clip" turns them into the target's.
+layout(push_constant) uniform Push { vec2 to_clip; vec2 nudge; float side, above; };
 layout(location = 0) in vec3 pos;                              // times the distance, and the distance: textures stay straight
 layout(location = 1) in vec4 colour;
 layout(location = 2) in uvec2 uv;
@@ -19,6 +19,6 @@ layout(location = 4) out vec4 o_fog;
 layout(location = 5) flat out uint o_limits;
 layout(location = 6) flat out uint o_slide;
 void main() {
-    gl_Position = vec4((pos.xy + (nudge + vec2(side, 0.0)) * pos.z) * to_clip - pos.z, depth, pos.z);
+    gl_Position = vec4((pos.xy + (nudge + vec2(side, above)) * pos.z) * to_clip - pos.z, depth, pos.z);
     o_colour = colour.rgb; o_uv = vec2(uv); o_tex = tex; o_flags = flags; o_fog = vec4(fog.rgb, amount); o_limits = limits; o_slide = slide;
 }

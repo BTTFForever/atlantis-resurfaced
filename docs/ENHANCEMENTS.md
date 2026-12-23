@@ -9,7 +9,8 @@ reused, code is not (licences). Status here: **Done**, **Part**, **Planned** (al
 | Native Vulkan renderer, the default | Done | The only one: no emulated graphics chip underneath |
 | Fallback when Vulkan can't start | No | The game says so and ends; there is no other renderer |
 | Resolution follows the window or monitor | Done | Drawn at the window's exact size |
-| Widescreen 4:3, 16:9, 16:10, 21:9, Auto up to 32:9 | Done | Setting in a file until the menus exist |
+| Widescreen 4:3, 16:9, 16:10, 21:9, Auto up to 32:9 | Done | |
+| Shapes higher than 4:3 (5:4, 3:4, 9:16, any window down to 9:21) | Done | Same zoom, more above and below |
 | HUD pinned to its corners, menus in shape, movies 4:3 | Done | With the "Stretched" choice |
 | HUD scale, menu scale 1.0x to 0.5x | Done | HUD, message boxes, pause menu, main menu; not the blackboard pages |
 | Anti-aliasing Off, FXAA, 2x, 4x | Done | In the settings file until the menus exist |

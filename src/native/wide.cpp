@@ -1,5 +1,6 @@
 // Widescreen: the 3D view gets wider, nothing is stretched. The game decides what is in view with one rectangle, handed from section to section
 // through the doorways between them; a wider first one widens everything that follows. The HUD's items are pinned to the picture's sides.
+// A picture higher than 4:3 gets more above and below in the same way: "above", in lines; the zoom stays that of 4:3.
 // "side" is what is added left and right, in the console's units (its picture is 512 across). 0: the game's own view, to the byte.
 #include "menu.h"
 #include "calls.h"
@@ -7,12 +8,15 @@
 #include <algorithm>
 
 namespace atl {
-int side = 0, pin = 0; bool world_drawn = false;
+int side = 0, above = 0, pin = 0; bool world_drawn = false;
 namespace {
 constexpr u32 Zone = at(0x80049878, 0x80049a38), Marks = at(0x800967a8, 0x80096b28);
 constexpr int Tall = at(0xf0, 0x100); struct Window { int l, t, r, b; };
 Window window(u32 a) { return {s16(r16(a)), s16(r16(a + 2)), s16(r16(a + 4)), s16(r16(a + 6))}; }
-void widen(u32 a) { if (side && r32(a) == 0 && r16(a + 4) == 0x1ff) { w16(a, u32(-side)); w16(a + 4, u32(0x1ff + side)); } }
+void widen(u32 a) {
+    if (r32(a) || r16(a + 4) != 0x1ff) return;
+    if (side) { w16(a, u32(-side)); w16(a + 4, u32(0x1ff + side)); } if (above && r16(a + 6) == Tall - 1) { w16(a + 2, u32(-above)); w16(a + 6, u32(Tall - 1 + above)); }
+}
 
 u32 visit() { world_drawn = true; if (arg(2) == 1) widen(arg(1)); return wrapped(); }      // section, window, how many doorways away
 
@@ -40,7 +44,7 @@ u32 portal() {
     }
     if (!front || !close) return 0;
     if (front == 4) {
-        Window w{0x200 + side, Tall, -side, 0};
+        Window w{0x200 + side, Tall + above, -side, -above};
         for (auto& c : v) {
             cpu->gte_data[0] = c[0]; cpu->gte_data[1] = u32(s32(s16(c[1]))); vector_unit(0x180001); const u32 p = cpu->gte_data[14]; const int x = s16(p), y = s16(p >> 16);
             w.l = std::min(w.l, x); w.r = std::max(w.r, x); w.t = std::min(w.t, y); w.b = std::max(w.b, y);
@@ -52,8 +56,8 @@ u32 portal() {
         const Window in = window(from); w = {std::max(in.l, w.l), std::max(in.t, w.t), std::min(in.r, w.r), std::min(in.b, w.b)};
         w16(out, u32(w.l)); w16(out + 2, u32(w.t)); w16(out + 4, u32(w.r)); w16(out + 6, u32(w.b)); if (w.l >= w.r || w.t >= w.b) return 0;
     } else {                                            // partly behind the camera: open unless all of it is beyond the same side
-        int l = 0, r = 0, u = 0, d = 0; const int across = 3 + (3 * side + 255) / 256;
-        for (auto& e : at_eye) { const s64 z = e[2]; l += e[0] < -across * z; r += e[0] > across * z; u += e[1] < -3 * z; d += e[1] > 3 * z; }
+        int l = 0, r = 0, u = 0, d = 0; const int across = 3 + (3 * side + 255) / 256, down = 3 + (3 * above + 119) / 120;
+        for (auto& e : at_eye) { const s64 z = e[2]; l += e[0] < -across * z; r += e[0] > across * z; u += e[1] < -down * z; d += e[1] > down * z; }
         for (u32 i = 0; i < 8; i += 2) w16(out + i, r16(from + i));
         if (l == 4 || r == 4 || u == 4 || d == 4) { const u32 mark = u32(s16(r16(door)) * 10) + r32(Marks); if (!r8(mark)) w8(mark, u32(-s32(away))); return 0; }
     }

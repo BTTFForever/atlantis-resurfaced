@@ -21,11 +21,13 @@ void pass_on(rec::Type t, const void* data, size_t bytes);   // straight to the 
 std::string setting(const char* name, const char* variable);
 bool full_detail();                                     // nothing simplified in the distance (level.cpp)
 void add_level(); void add_models(); void add_effects(); void add_text(); void add_pause(); void add_wide();
+extern int above;                                       // as side: lines added above and below, when the picture is higher than 4:3
 extern int side, pin;                                   // widescreen (wide.cpp): added left and right of the console's 512; which layer is drawn now, and where it is pinned: rec::Pin
 extern bool hud_running;                                // what is drawn now lies over the whole world, whatever its distance
 extern bool menu_page, doors_shut;                      // this picture is a page of the menus, so a wall stands round it (settings.ini: menu_border, not "black"); of which only the closed doors are seen
 extern bool world_drawn;                                // this picture shows the 3D world, so it may be wide
 int message_place(); void hud_picture(u32 id, int x, int y);
+float view_above();                                     // the same above and below; only one of the two is ever more than 0
 float view_side();                                      // added left and right of the picture by the shape the player chose
 struct Pinned { int before; explicit Pinned(int as) : before(pin) { pin = as; } ~Pinned() { pin = before; } };       // what is put in the meantime belongs there
 int low_menu(int y);                                    // the pin for something at this height: the buttons a menu names stay at the bottom
@@ -53,7 +55,7 @@ inline u32 pixel(const Seen& p) {                             // as the maths un
 inline int depth(float z) { return z <= 0 ? 0 : z >= 65535 ? 65535 : int(z); }
 inline u32 place_in(u32 slots, int z, int least, int most) { const int d = z - 0x4000, slot = d * d >> 16; return slot > 0x1000 || slot < least || slot > most ? 0 : slots - u32(slot) * 4; }     // the place in the depth list for this distance, or 0
 inline bool off_screen(const Seen* c, int count) {      // all of it beyond one edge, or behind the camera
-    int all = 31; for (int i = 0; i < count; ++i) all &= (c[i].x < -side * c[i].z) | (c[i].x >= (512 + side) * c[i].z) << 1 | (c[i].y < 0) << 2 | (c[i].y >= 256 * c[i].z) << 3 | (c[i].z <= 0) << 4; return all;
+    int all = 31; for (int i = 0; i < count; ++i) all &= (c[i].x < -side * c[i].z) | (c[i].x >= (512 + side) * c[i].z) << 1 | (c[i].y < -above * c[i].z) << 2 | (c[i].y >= (256 + above) * c[i].z) << 3 | (c[i].z <= 0) << 4; return all;
 }
 constexpr u32 Next = at(0x80096c48, 0x80096fc8), Limit = at(0x80096b58, 0x80096ed8), View = at(0x80096018, 0x80096384);   // drawing memory: next free word, end; the view being drawn
 // Which way a triangle is wound on the screen. Right even when a corner is behind the camera.

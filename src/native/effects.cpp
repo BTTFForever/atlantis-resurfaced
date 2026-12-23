@@ -88,7 +88,7 @@ bool sprite(u32 s, const Camera& cam) {                 // false: not to be seen
     const u16 how = r16(s + 0x42); int p[3]; for (int i = 0; i < 3; ++i) p[i] = s32(r32(s + 8 + i * 4) - r32(CameraFine + i * 4)) >> 10;
     cpu->gte_data[0] = packed(p[0], p[1]); cpu->gte_data[1] = u32(p[2] & 0xffff); vector_unit(0x180001);   // the game's own rule, so with the game's own numbers
     const u32 z = cpu->gte_data[19] & 0xffff, middle = cpu->gte_data[14], file = r32(s + 0x20), slots = r32(0x1f800024); const int mx = s16(middle), my = s16(middle >> 16);
-    if (z - 1 > r32(at(0x800963e8, 0x8009676c)) - 1 || u32(mx + 0x40 + side) > u32(0x280 + 2 * side) || u32(my + 0x20) > at(0x130, 0x140) || !file || s32(r32(file + 4)) >= 0 || !room()) return false;
+    if (z - 1 > r32(at(0x800963e8, 0x8009676c)) - 1 || u32(mx + 0x40 + side) > u32(0x280 + 2 * side) || u32(my + 0x20 + above) > at(0x130, 0x140) + 2 * above || !file || s32(r32(file + 4)) >= 0 || !room()) return false;
     const u32 t = r32(file + 4) + r32(r32(file + 4) + 0x18), entry = t + 0x1c + r16(s + 0x2e) * 0x18u; int w = r16(entry + 12), h = r16(entry + 14); const int size = s16(r16(s + 0x44));
     if (size != 0x400) { w = w * size >> 10; h = h * size >> 10; }
     const s32 at_[3] = {s32(r32(s + 8)), s32(r32(s + 12)), s32(r32(s + 16))}; float gone[3]; const float* moved = motion_place(s, at_, gone) ? gone : nullptr;

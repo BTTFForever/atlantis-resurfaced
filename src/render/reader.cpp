@@ -31,18 +31,23 @@ void Reader::take(rec::Type t, const void* data, size_t bytes) {
     case rec::Clear: { uint32_t c; std::memcpy(&c, b + sizeof r, 4); fill(r.x, r.y, r.w, r.h, c); break; }
     case rec::Display: { rec::Display_ d; std::memcpy(&d, data, sizeof d); if (shut) out.stone(d.area.y); out.picture({d.area.x, d.area.y, d.area.w, d.area.h}, d.rgb24, on); fresh(); break; }
     case rec::Show: { uint32_t v; std::memcpy(&v, data, 4); on = v != 0; break; }
-    case rec::Side: { rec::Side_ s; std::memcpy(&s, data, sizeof s); side = s.side; wide = s.wide != 0; out.width(side, wide); out.wall(s.wall < 0 || s.was < 0 ? s.wall : s.was + (s.wall - s.was) * blend); shut = s.shut != 0; break; }
+    case rec::Side: { rec::Side_ s; std::memcpy(&s, data, sizeof s); side = s.side; above = s.above; lines = s.lines; wide = s.wide != 0; out.width(side, above, lines, wide); out.wall(s.wall < 0 || s.was < 0 ? s.wall : s.was + (s.wall - s.was) * blend); shut = s.shut != 0; break; }
     case rec::Keep: out.keep({r.x, r.y, r.w, r.h}); break;
     case rec::Copy: { int16_t to[2]; std::memcpy(to, b + sizeof r, 4); out.copy({r.x, r.y, r.w, r.h}, to[0], to[1]); break; }
     case rec::Kept: { uint32_t c; std::memcpy(&c, b + 4, 4); out.kept(r.x, r.y, c); break; }
     }
 }
 
+float Reader::moved_by(int as) const {
+    const int layer = as & rec::Layers, line = as >> 8 & 255; if (!wide || above <= 0) return 0;
+    if (layer == rec::HudLayer) return as & rec::PinBottom ? above : -above;
+    return layer != rec::TextLayer ? 0 : line >= 160 ? above : line <= 80 ? -above : 0;        // the menus stay in the middle
+}
 // Pinned things keep their distance to their corner; everything else its distance to the middle.
 void Reader::place(int as) {
     pin = as; map = {}; const int layer = as & rec::Layers, sides = as & rec::PinSides; const float s = layer == rec::MenuLayer ? menu_scale : layer ? hud_scale : 1, e = wide ? side : 0;
     map.ax = s * (stretched ? (512 + 2 * e) / 512 : 1); map.bx = sides == 1 ? -e : sides == 2 ? 512 + e - 512 * map.ax : 256 - 256 * map.ax;
-    map.ay = s; map.by = layer == rec::TextLayer ? float(as >> 8) * (1 - s) : as & rec::PinBottom ? 240 - 240 * s : layer == rec::MenuLayer ? 120 - 120 * s : 0;
+    map.ay = s; map.by = layer == rec::TextLayer ? float(as >> 8) * (1 - s) : as & rec::PinBottom ? 240 - 240 * s : layer == rec::MenuLayer ? 120 - 120 * s : 0; map.by += moved_by(as);
 }
 
 // The game scrolls a texture by moving it up or down in the store, with what leaves at one end coming back at the other (scroll in src/native/screens.cpp). Between two steps it is drawn part of the way.
@@ -98,6 +103,7 @@ void Reader::face(const rec::Face& f, const rec::Place* old) {
     if (show_depth) { if (!(v[0].flags & DepthWrite)) return; for (int i = 0; i < f.count; ++i) v[i].flags |= ShowDepth; }
     if (shut && (f.flags & (rec::Whole | rec::SeeThrough | rec::Textured)) == (rec::Whole | rec::SeeThrough)) { out.stone(dy); shut = false; }     // before a fade darkens them
     if (f.flags & rec::Whole && wide) for (int i = 0; i < f.count; ++i) v[i].x = f.c[i].x <= 0 ? float(-extra()) : float(512 + extra());
+    if (f.flags & rec::Whole && higher()) { float y0 = 1e9f, y1 = -1e9f; for (int i = 0; i < f.count; ++i) { y0 = std::min(y0, f.c[i].y); y1 = std::max(y1, f.c[i].y); } if (y0 <= 0 && y1 >= lines - 4) for (int i = 0; i < f.count; ++i) v[i].y = float(dy) + (f.c[i].y <= 0 ? -above - 1 : lines + above + 1); }
     if (const uint32_t s = slide(f)) for (int i = 0; i < f.count; ++i) v[i].slide = s;
     if (f.u1 | f.v1) for (int i = 0; i < f.count; ++i) v[i].limits = f.u0 | f.v0 << 8 | f.u1 << 16 | uint32_t(f.v1) << 24; else set_limits(v, f.count);
     if (f.count == 2) { if (v[0].w <= 0 || v[1].w <= 0) return; if (exact) for (int i = 0; i < 2; ++i) { v[i].x /= v[i].w; v[i].y /= v[i].w; v[i].depth /= v[i].w; v[i].w = 1; } line(v[0], v[1]); return; }
@@ -105,6 +111,7 @@ void Reader::face(const rec::Face& f, const rec::Place* old) {
 }
 
 void Reader::packet(const uint32_t* w, size_t n) {
+    const auto edge = [](uint32_t c) { return c >> 21 & 1 ? Edge{int(c >> 10 & 1023) - 512, int(c >> 22 & 1)} : Edge{int(c >> 10 & 511), -1}; };
     for (size_t i = 0; i < n;) {
         const uint32_t c = w[i], op = c >> 24; const uint32_t* q = w + i;
         auto need = [&](size_t k) { if (i + k > n) { ++unknown; i = n; return false; } i += k; return true; };
@@ -122,7 +129,7 @@ void Reader::packet(const uint32_t* w, size_t n) {
             set_limits(pt, count); for (int k = 0; k < count; ++k) { pt[k].tex = tex; pt[k].flags = flags | filter[Flat] << FilterShift; }
             bool over = false; if (wide && !textured && count == 4) {                          // a plain box over the whole width (tints, fades): over all of ours
                 bool all = true; for (Vertex& k : pt) all &= k.x <= 0 || k.x >= 511; const auto [x0, x1] = std::minmax({pt[0].x, pt[1].x, pt[2].x, pt[3].x});
-                if (all && x0 <= 0 && x1 >= 511) { over = true; for (Vertex& k : pt) k.x += k.x <= 0 ? -extra() : extra(); }
+                if (all && x0 <= 0 && x1 >= 511) { over = true; const auto [y0, y1] = std::minmax({pt[0].y, pt[1].y, pt[2].y, pt[3].y}); const bool high = y0 <= dy && y1 >= dy + lines - 4; const float m = (y0 + y1) / 2; for (Vertex& k : pt) { k.x += k.x <= 0 ? -extra() : extra(); if (high) k.y += k.y < m ? -higher() : higher(); } }
             }
             if (!over && moves(true)) for (int k = 0; k < count; ++k) { Vertex& v = pt[k]; v.x = (v.x - dx) * map.ax + map.bx + dx; v.y = (v.y - dy) * map.ay + map.by + dy; }
             triangle(pt[0], pt[1], pt[2]); if (count == 4) triangle(pt[1], pt[2], pt[3]);
@@ -140,9 +147,9 @@ void Reader::packet(const uint32_t* w, size_t n) {
         } else if (op >= 0x60 && op < 0x80) {           // upright rectangles
             const bool textured = op & 4; const int fixed = op >> 3 & 3;
             if (!need(2 + (textured ? 1 : 0) + (fixed ? 0 : 1))) return;
-            int x = s11(q[1]) + dx; const int y = s11(q[1] >> 16) + dy; const uint32_t uv = textured ? q[2] : 0, size = fixed ? 0 : q[textured ? 3 : 2];
+            int x = s11(q[1]) + dx, y = s11(q[1] >> 16) + dy; const uint32_t uv = textured ? q[2] : 0, size = fixed ? 0 : q[textured ? 3 : 2];
             int ww = fixed ? (fixed == 1 ? 1 : fixed * 8 - 8) : int(size & 1023), hh = fixed ? ww : int(size >> 16 & 511); if (!ww || !hh) continue;
-            const bool over = wide && !textured && x <= 0 && x + ww >= 511; if (over) { x -= extra(); ww += 2 * extra(); }
+            const bool over = wide && !textured && x <= 0 && x + ww >= 511; if (over) { x -= extra(); ww += 2 * extra(); if (y <= dy && y + hh >= dy + lines - 4) { y -= higher(); hh += 2 * higher(); } }
             const uint32_t flags = blend | (page >> 5 & 3) << ModeShift | (textured ? uint32_t(Textured) | (op & 1 ? uint32_t(Raw) : 0) : 0) | filter[Flat] << FilterShift; Vertex v[4];
             const uint32_t u0 = uv & 255, v0 = uv >> 8 & 255, limits = u0 | v0 << 8 | std::min(u0 + ww - 1, 255u) << 16 | std::min(v0 + hh - 1, 255u) << 24;
             for (int k = 0; k < 4; ++k) {
@@ -157,8 +164,8 @@ void Reader::packet(const uint32_t* w, size_t n) {
             ++i;
             if (op == 0xe1) page = c & 0x1ff;
             else if (op == 0xe8) place(int(c & 0xffff));
-            else if (op == 0xe3) { left = int(c & 1023) - (c >> 20 & 1 ? 1024 : 0); top = c >> 10 & 511; }
-            else if (op == 0xe4) { right = int(c & 1023) - (c >> 20 & 1 ? 1024 : 0); bottom = c >> 10 & 511; }
+            else if (op == 0xe3) { left = int(c & 1023) - (c >> 20 & 1 ? 1024 : 0); up = edge(c); shift = int(std::lround(moved_by(pin))); }
+            else if (op == 0xe4) { right = int(c & 1023) - (c >> 20 & 1 ? 1024 : 0); down = edge(c); }
             else if (op == 0xe5) { dx = s11(c); dy = s11(c >> 11); }
             else if (op == 0xe2 ? (c & 0xfffff) != 0 : op == 0xe6 ? (c & 3) != 0 : op > 1) ++unknown;   // never seen in this game
         }
@@ -210,9 +217,11 @@ void Reader::fill(int x, int y, int w, int h, uint32_t colour) {
     const uint16_t c = uint16_t((colour >> 3 & 31) | (colour >> 11 & 31) << 5 | (colour >> 19 & 31) << 10);
     if (!again) { for (int j = 0; j < h; ++j) std::fill_n(&store[(y + j) * 1024 + x], w, c); out.textures({x, y, w, h}); }
     if (x >= Screen) return;
-    Vertex v[6]; const bool all = x == 0 && w >= Screen; const int e = all ? int(side + 0.999f) : 0; const float x0 = float(x - e), y0 = float(y), x1 = float(std::min(x + w, Screen) + e), y1 = float(y + h);
+    if (y < 256 && y + h > 256) { if (again) { fill(x, y, w, 256 - y, colour); fill(x, 256, w, y + h - 256, colour); } else { again = true; fill(x, y, w, 256 - y, colour); fill(x, 256, w, y + h - 256, colour); again = false; } return; }
+    const int in = y >= 256, more = x == 0 && w >= Screen && y == in * 256 && h >= 240 ? int(above + 0.999f) : 0;      // a whole buffer: with what lies above and below
+    Vertex v[6]; const bool all = x == 0 && w >= Screen; const int e = all ? int(side + 0.999f) : 0; const float x0 = float(x - e), y0 = float(y - more), x1 = float(std::min(x + w, Screen) + e), y1 = float(y + h + more);
     const float at[6][2] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y0}, {x0, y1}, {x1, y1}};
     for (int i = 0; i < 6; ++i) v[i] = {at[i][0], at[i][1], 1, show_depth ? 0 : colour, 0, 0, 0, 0};
-    out.draw(v, 6, {-e, 0, Screen + 2 * e, 512}, false);
+    out.draw(v, 6, {-e, y - in * 256 - more, Screen + 2 * e, h + 2 * more, in}, false);
 }
 }

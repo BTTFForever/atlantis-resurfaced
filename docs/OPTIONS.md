@@ -12,7 +12,7 @@ The same pages open from the main menu (on Whitmore's blackboard) and from the p
 | Page | Row | Choices (default first) |
 |---|---|---|
 | Display | Screen | Window, Fullscreen |
-| | Aspect Ratio | 4:3, 16:9, 16:10, 21:9, Fit Window |
+| | Aspect Ratio | 4:3, 16:10, 16:9, 21:9, Fit Window, 9:16, 3:4, 5:4 |
 | | V-Sync | On, Off, Adaptive |
 | | Variable Refresh | Off, On |
 | | Frame Rate | Original, 60, 90, 120, 144, 165, 240, Screen |
@@ -50,6 +50,8 @@ and HUD row while paused, the attract demo, the original menus. Not tried: loadi
 ## Loading Screens, Menu Border, and the screen that stays awake
 - **Loading Screens** (`loading_screens = fast` or `2s`): with 2 Seconds every loading picture stays at least two seconds. The game waits before the picture fades and counts no step, as it
   waited for the drive. Compared step by step over 261 steps after a level change: the same play as with Fast. The Game Over picture has its own five seconds.
+- **Aspect Ratio** (`aspect = W:H` or `auto`): a wide shape shows more at the sides, one higher than 4:3 (5:4, 3:4, 9:16, or a high window with Fit Window) more above and below at the
+  same zoom. The HUD keeps to the corners, message boxes to the bottom, a cutscene's bars to the outer edges. From 9:21 to 32:9; black bars beyond.
 - **Menu Border** (`menu_border = doorway` or `black`): what stands round the 4:3 menu pages in a window of another shape. See MENUS.md. No difference at 4:3, or with HUD Shape Stretched.
 - **The screen stays awake** in a level. It may sleep when the window is minimised, or after ten minutes without a button in a menu, in pause or during the demo. No setting.
   `ATLANTIS_SLEEPY=seconds` shortens the ten minutes for tests. Not tested: a minimised window, and a real screen going dark.

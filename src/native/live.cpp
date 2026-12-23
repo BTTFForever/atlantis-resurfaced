@@ -7,7 +7,7 @@
 //   ATLANTIS_FRAME_RATE=60  instead of the "frame_rate" line: original (a picture for each of the game's steps), screen, or pictures a second. ATLANTIS_BLEND=0.5, for tests: this moment of each step;
 //   ATLANTIS_PACE_LOG=FILE  a line for each picture: when it was begun and handed over, the game's step, how far into it
 //   ATLANTIS_STEP_CHECK=DIR  measures what jumps between two steps (src/render/check.h, tools/jumps.py)
-//   ATLANTIS_ASPECT=16:9  instead of the "aspect" line in settings.ini (4:3, 16:9, 16:10, 21:9, auto; in %APPDATA%\\Atlantis or ATLANTIS_DATA)
+//   ATLANTIS_ASPECT=16:9  instead of the "aspect" line in settings.ini (9:16, 4:3, 16:9, 16:10, 21:9, any other from 9:21 to 32:9, auto; in %APPDATA%\\Atlantis or ATLANTIS_DATA)
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -67,13 +67,15 @@ double clock_ms() { static const auto start = std::chrono::steady_clock::now(); 
 std::atomic<float> screen_rate{60}; int steps_waiting = 0;        // the screen's refreshes a second; pictures in the queue that are complete
 std::mutex lock; std::condition_variable more, room; std::deque<Job> jobs; int waiting = 0; bool quit = false;
 float shape = 4.0f / 3; bool automatic = false;          // width : height of the picture; automatic: the window's own
-std::atomic<float> added{0};
+std::atomic<float> added{0}, added_above{0};       // left and right; above and below
+constexpr float Tallest = 3.0f / 7, Widest = 32.0f / 9; constexpr float Lines = at(240, 256);
+int as_high(int high) { return int(high * (Lines + 2 * added_above) / Lines + 0.5f); }
 std::atomic<bool> failed{false}, finished{false}; std::thread worker; HWND panel, parent; SDL_Window* window = nullptr; std::string tests;
 
 void look(gfx::Vulkan& vk) {
     std::FILE* f = std::fopen((tests + "/look").c_str(), "r"); if (!f) return;
     char name[260] = ""; const bool ok = std::fscanf(f, "%259[^\n]", name) == 1; std::fclose(f); std::remove((tests + "/look").c_str());
-    std::vector<uint8_t> p; int wide = int(1280 * (512 + 2 * added) / 512 + 0.5f), high = 960; if (const char* e = std::getenv("ATLANTIS_LOOK_SIZE")) std::sscanf(e, "%dx%d", &wide, &high); if (!ok || !vk.grab(wide, high, p)) return;
+    std::vector<uint8_t> p; int wide = int(1280 * (512 + 2 * added) / 512 + 0.5f), high = as_high(960); if (const char* e = std::getenv("ATLANTIS_LOOK_SIZE")) std::sscanf(e, "%dx%d", &wide, &high); if (!ok || !vk.grab(wide, high, p)) return;
     const std::string part = std::string(name) + "~"; f = std::fopen(part.c_str(), "wb"); if (!f) return;
     std::fprintf(f, "P6 %d %d 255\n", wide, high); for (size_t i = 0; i < p.size(); i += 4) std::fwrite(&p[i], 1, 3, f);
     std::fclose(f); std::rename(part.c_str(), name);
@@ -121,11 +123,11 @@ struct Smooth {
         }
     }
     void measure(bool smooth) {                         // tests: the end of this step and its start
-        const int wide = int(640 * (512 + 2 * added) / 512 + 0.5f); std::vector<uint8_t> end, start; draw(1, false); present(); vk.grab(wide, 480, end);
-        if (smooth) { reader.moved = true; draw(0, true); present(); vk.grab(wide, 480, start); check.between.clear();
-            if (check.wants_between) for (float t : {0.25f, 0.5f, 0.75f}) { draw(t, true); present(); check.between.emplace_back(); vk.grab(wide, 480, check.between.back()); }
+        const int wide = int(640 * (512 + 2 * added) / 512 + 0.5f), high = as_high(480); std::vector<uint8_t> end, start; draw(1, false); present(); vk.grab(wide, high, end);
+        if (smooth) { reader.moved = true; draw(0, true); present(); vk.grab(wide, high, start); check.between.clear();
+            if (check.wants_between) for (float t : {0.25f, 0.5f, 0.75f}) { draw(t, true); present(); check.between.emplace_back(); vk.grab(wide, high, check.between.back()); }
             draw(1, true); present(); reader.moved = false; }
-        held.clear(); shown = true; check.step(steps, smooth, smooth ? start : end, std::move(end), wide, 480);
+        held.clear(); shown = true; check.step(steps, smooth, smooth ? start : end, std::move(end), wide, high);
     }
     void step(const Job& j) {
         rec::Step_ s; std::memcpy(&s, j.data.data(), sizeof s); ++steps;
@@ -256,12 +258,12 @@ bool place_panel() {                                    // on the thread that ow
 void read_settings() {
     hud_size = size_of("hud_scale", "ATLANTIS_HUD_SCALE"); menu_size = size_of("menu_scale", "ATLANTIS_MENU_SCALE"); stretched = setting("hud", "ATLANTIS_HUD") == "stretched";
     const std::string v = setting("aspect", "ATLANTIS_ASPECT");
-    int w = 0, h = 0; automatic = v == "auto"; if (!automatic) shape = 4.0f / 3; if (std::sscanf(v.c_str(), "%d:%d", &w, &h) == 2 && w > 0 && h > 0) shape = std::clamp(v == "21:9" ? 64.0f / 27 : float(w) / h, 4.0f / 3, 32.0f / 9);   // "21:9" screens are 64:27
+    int w = 0, h = 0; automatic = v == "auto"; if (!automatic) shape = 4.0f / 3; if (std::sscanf(v.c_str(), "%d:%d", &w, &h) == 2 && w > 0 && h > 0) shape = std::clamp(v == "21:9" ? 64.0f / 27 : float(w) / h, Tallest, Widest);   // "21:9" screens are 64:27
 }
 void follow_window() {
     RECT r, now; GetClientRect(parent, &r); GetClientRect(panel, &now);
-    if (automatic && r.right > 0 && r.bottom > 0) shape = std::clamp(float(r.right) / r.bottom, 4.0f / 3, 32.0f / 9);
-    added = 256 * (shape * 3 / 4 - 1);
+    if (automatic && r.right > 0 && r.bottom > 0) shape = std::clamp(float(r.right) / r.bottom, Tallest, Widest);
+    added = std::max(256 * (shape * 3 / 4 - 1), 0.0f); added_above = std::max(Lines / 2 * (4 / (shape * 3) - 1), 0.0f);
     if (r.right != now.right || r.bottom != now.bottom) SetWindowPos(panel, HWND_TOP, 0, 0, r.right, r.bottom, SWP_NOACTIVATE);
 }
 
@@ -290,6 +292,7 @@ void change(const std::string& name, const std::string& value) {
     save_setting(name, value); ++settings_version; read_settings(); if (name == "aspect") reshape();
     std::lock_guard l(lock); jobs.push_back({Changed, {}}); more.notify_one();
 }
-bool layered() { return !live_failed() && panel && (added > 0 || hud_size != 1 || menu_size != 1); }
+bool layered() { return !live_failed() && panel && (added > 0 || added_above > 0 || hud_size != 1 || menu_size != 1); }
 float view_side() { return failed || !panel ? 0 : added.load(); }
+float view_above() { return failed || !panel ? 0 : added_above.load(); }
 }

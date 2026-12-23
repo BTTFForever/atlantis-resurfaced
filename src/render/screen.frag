@@ -78,7 +78,7 @@ void main() {
     if (kind == 0) { result = vec4(average() * shadow(), 1.0); return; }
     if (kind == 4) { result = vec4(smoothed(area.xy + at * area.zw) * shadow(), 1.0); return; }
     if (kind == 3) {
-        vec2 p = area.x < 4096.0 ? vec2(0.5, 0.46875) + (at - vec2(0.5, 0.46875)) * area.x / 4096.0 : at;     // 0.46875: the middle of the 240 lines seen of 256
+        vec2 p = area.x < 4096.0 ? vec2(0.5, strip) + (at - vec2(0.5, strip)) * area.x / 4096.0 : at;     // strip: the middle of the 240 lines seen of 256
         float grey = dot(texture(aside, p).rgb, vec3(3.0, 4.0, 2.0) / 9.0);       // the game's own weights
         result = vec4(min(grey * vec3(tint & 255u, tint >> 8 & 255u, tint >> 16 & 255u) / 128.0, 1.0), 1.0); return;
     }

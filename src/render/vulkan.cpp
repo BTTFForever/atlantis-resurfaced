@@ -4,6 +4,7 @@
 #define VK_USE_PLATFORM_WIN32_KHR
 #include "vulkan.h"
 #include "carvings.h"
+#include <cmath>
 #include <windows.h>
 #include <vulkan/vulkan.h>
 #include <algorithm>
@@ -43,7 +44,7 @@ void check(VkResult r, const char* what) { if (r < 0) throw std::runtime_error(s
 struct Image { VkImage image{}; VkDeviceMemory memory{}; VkImageView view{}; int w = 0, h = 0; };
 struct Buffer { VkBuffer buffer{}; VkDeviceMemory memory{}; uint8_t* at = nullptr; size_t size = 0, used = 0; };
 struct Frame { VkCommandBuffer cmd{}; bool timed = false; VkFence done{}; VkSemaphore acquired{}; Buffer vertices, staging; };
-struct ScenePush { float to_clip[2], nudge[2], side; };
+struct ScenePush { float to_clip[2], nudge[2], side, above; };
 struct ScreenPush { float area[4]; int32_t kind; uint32_t tint; float strip = 0, shape = 0, as = 0; };       // strip to as: the sides of a menu
 
 class Impl final : public Vulkan {
@@ -76,28 +77,31 @@ public:
 
     void show_store(const Box& a) override {
         open(); send_textures(); begin_pass();
-        const Box p = pixels(a, view_side); quad(to_screen, a, 2, {float(p.x), float(p.y), float(p.w), float(p.h), 0, 1});
+        for (int k = 0; k < 2; ++k) {                   // the two buffers don't lie side by side in a higher picture
+            const Box b{a.x, std::max(a.y, k * 256), a.w, std::min(a.y + a.h, k * 256 + 256) - std::max(a.y, k * 256)}; if (b.h <= 0) continue;
+            const Box p = pixels(b, view_side); quad(to_screen, b, 2, {float(p.x), float(p.y), float(p.w), float(p.h), 0, 1});
+        }
     }
 
-    void width(float side, bool wide) override {
-        const bool other = side != view_side; last_wide = wide; if (!other) return;
-        const float was = view_side; view_side = side; resize(wanted(), was);
+    void width(float side, float above, float lines, bool wide) override {
+        const bool other = side != view_side || above != view_above || lines != view_lines; last_wide = wide; if (!other) return;
+        const float was = view_side, was_above = view_above; view_side = side; view_above = above; view_lines = lines; if (was != side || was_above != above) resize(wanted(), was, was_above);
     }
     void wall(float bright) override { wall_bright = bright; }
     void stone(int y) override { stone_now(y); }
-    void keep(const Box& a) override { aside_side = view_side; open(); end_pass(); copy_image(screen, aside, a, a.x, 0); }
+    void keep(const Box& a) override { aside_side = view_side; aside_above = view_above; open(); end_pass(); copy_image(screen, aside, a, a.x, 0); }
     void copy(const Box& a, int x, int y) override { open(); end_pass(); copy_image(screen, screen, a, x, y); }
     void kept(int x, int y, uint32_t tint) override {
         open(); flush_batch(); begin_pass();
-        const int zoom = aside_side < view_side ? int(4096 * (512 + 2 * aside_side) / (512 + 2 * view_side)) : 4096;      // the picture was made wider since: enlarged to fill it
-        quad(to_screen, {zoom, 0, 512, 256}, 3, {float(int(x * size.sx + 0.5f)), float(row(y)), float(aside.w), float(aside.h), 0, 1}, tint);
+        const float high = 240 + 2 * view_above; const int zoom = int(4096 * std::min({1.f, (512 + 2 * aside_side) / (512 + 2 * view_side), (240 + 2 * aside_above) / high}));      // the picture was made wider since: enlarged to fill it
+        quad(to_screen, {zoom, 0, 512, 256}, 3, {float(int(x * size.sx + 0.5f)), float(y >= 256 ? size.half : 0), float(aside.w), float(aside.h), 0, 1}, tint, nullptr, (120 + view_above) / (256 + 2 * view_above));
     }
 
     void picture(const Box& area, bool rgb24, bool on) override {
         open(); flush_batch(); send_textures(); end_pass(); last = area; last_kind = rgb24 ? 1 : 0; last_on = on; if (silent) return; ++st.pictures;
         submit(true); gauge();
         const Size w = wanted(); if (w == size) { still = 0; return; }
-        still = w == next ? still + 1 : 0; next = w; if (still >= 2) { resize(w, view_side); still = 0; }     // the same for three pictures: not at every step while a window is dragged
+        still = w == next ? still + 1 : 0; next = w; if (still >= 2) { resize(w, view_side, view_above); still = 0; }     // the same for three pictures: not at every step while a window is dragged
     }
     void sync(int how, bool variable) override { set.sync = how; set.variable = variable; swap_stale = true; }
     void stretch(bool on) override { set.stretched = on; }
@@ -125,9 +129,9 @@ private:
     VkPipelineLayout pipe_layout{}; VkPipeline scene{}, scene_subtract{}, in_screen{}, to_screen{}, to_window{};      // in_screen: as to_screen, among the shapes
     Frame frames[2]; int current = 0; bool recording = false, in_pass = false;
     std::vector<Box> dirty; int batch_first = 0, batch_count = 0; Box batch_clip{}; bool batch_subtract = false;
-    Box last{}; int last_kind = 0; bool last_on = true, last_wide = false, silent = false; float view_side = 0, aside_side = 0, wall_bright = -1; bool has_stone = false, has_carved = false;    // aside_side: the sides of the picture put aside
+    Box last{}; int last_kind = 0; bool last_on = true, last_wide = false, silent = false; float view_side = 0, aside_side = 0, view_above = 0, aside_above = 0, view_lines = 240, wall_bright = -1; bool has_stone = false, has_carved = false;    // aside_side: the sides of the picture put aside
     // The drawing's size: sx and sy pixels for each console unit, so that the picture fits the window exactly (times the smoothing's factor).
-    struct Size { float sx = 0, sy = 0; int w = 0, half = 0; bool operator==(const Size&) const = default; };     // w: with the sides; half: the height of one of the two screen buffers
+    struct Size { float sx = 0, sy = 0; int w = 0, half = 0, top = 0; bool operator==(const Size&) const = default; };     // w: with the sides; half: the height of one of the two screen buffers; top: what lies above the console's first line in it
     Size size, next; int still = 0, lowered = 0, slow = 0, fast = 0; VkQueryPool clocks{}; double gpu_ms = 0; unsigned timed = 0; std::chrono::steady_clock::time_point since = std::chrono::steady_clock::now();
     VkSwapchainKHR swap{}; VkFormat swap_format = VK_FORMAT_B8G8R8A8_UNORM; VkExtent2D swap_size{}; bool swap_stale = true;
     std::vector<VkImage> swap_images; std::vector<VkImageView> swap_views; std::vector<VkSemaphore> swap_ready;
@@ -211,21 +215,28 @@ private:
     void end_pass() { flush_batch(); if (in_pass) { vkCmdEndRendering(frames[current].cmd); in_pass = false; everything(frames[current].cmd); } }
     void flush_batch() {
         if (!batch_count) return;
-        begin_pass(); VkCommandBuffer c = frames[current].cmd; const float wide = 512 + 2 * view_side;
-        const VkViewport v{0, batch_clip.y >= 256 ? size.half - 256 * size.sy : 0, float(screen.w), 512 * size.sy, 0, 1}; vkCmdSetViewport(c, 0, 1, &v);     // the second buffer starts on a whole pixel too
+        begin_pass(); VkCommandBuffer c = frames[current].cmd; const float wide = 512 + 2 * view_side, above = size.top / size.sy, high = 512 + 2 * above;
+        const VkViewport v{0, float(second(batch_clip) ? size.half - 256 * size.sy : 0), float(screen.w), high * size.sy, 0, 1}; vkCmdSetViewport(c, 0, 1, &v);     // the second buffer starts on a whole pixel too
         const Box b = pixels(batch_clip, view_side); const VkRect2D r{{b.x, b.y}, {uint32_t(b.w), uint32_t(b.h)}}; vkCmdSetScissor(c, 0, 1, &r);
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, batch_subtract ? scene_subtract : scene); vkCmdSetDepthTestEnable(c, batch_deep & DepthTest ? VK_TRUE : VK_FALSE); vkCmdSetDepthWriteEnable(c, batch_deep & DepthWrite ? VK_TRUE : VK_FALSE);
-        const ScenePush p{{2.0f / wide, 2.0f / 512}, {0.5f / size.sx, 0.5f / size.sy}, view_side};   // the console tests the corner of a pixel, graphics cards its middle
+        const ScenePush p{{2.0f / wide, 2.0f / high}, {0.5f / size.sx, 0.5f / size.sy}, view_side, above};   // the console tests the corner of a pixel, graphics cards its middle
         vkCmdPushConstants(c, pipe_layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof p, &p);
         vkCmdDraw(c, batch_count, 1, batch_first, 0); batch_count = 0; ++st.batches;
     }
     // Sizes and places
-    int row(int y) const { return y >= 256 ? size.half + int((y - 256) * size.sy + 0.5f) : int(std::max(y, 0) * size.sy + 0.5f); }
+    static bool second(const Box& a) { return a.in >= 0 ? a.in == 1 : a.y >= 256; }
+    int row(int y) const { return size.top + (y >= 256 ? size.half + int((y - 256) * size.sy + 0.5f) : int(std::max(y, 0) * size.sy + 0.5f)); }
+    Box rows(Box a) const {                             // a whole screen buffer: with what lies above and below
+        if (size.top && a.in < 0 && a.x <= 0 && a.x + a.w >= 512 && (a.y == 0 || a.y == 256) && a.h >= 240 && a.h <= 256) { const int more = int(view_above + 0.999f); a.in = a.y / 256; a.y = -more; a.h += 2 * more; } return a;
+    }
     Box pixels(const Box& a, float side) const {        // console units to pixels of the screen picture; the console's full width stands for all of ours
         const bool all = a.x <= 0 && a.x + a.w >= 512; const auto col = [&](int x) { return std::clamp(int((x + side) * size.sx + 0.5f), 0, size.w); };
-        const int x0 = all ? 0 : col(a.x), x1 = all ? size.w : col(a.x + a.w), y0 = std::clamp(row(a.y), 0, size.half * 2), y1 = std::clamp(a.y < 256 && a.y + a.h == 256 ? size.half : row(a.y + a.h), y0, size.half * 2); return {x0, y0, std::max(x1 - x0, 0), y1 - y0};
+        const int x0 = all ? 0 : col(a.x), x1 = all ? size.w : col(a.x + a.w);
+        if (a.in >= 0) { const auto line = [&](int y) { return a.in * size.half + std::clamp(size.top + int(std::floor(y * size.sy + 0.5f)), 0, size.half); }; const int from = line(a.y); return {x0, from, std::max(x1 - x0, 0), std::max(line(a.y + a.h) - from, 0)}; }
+        const int y0 = std::clamp(row(a.y), 0, size.half * 2), y1 = std::clamp(a.y < 256 && a.y + a.h == 256 ? size.half - size.top : row(a.y + a.h), y0, size.half * 2); return {x0, y0, std::max(x1 - x0, 0), y1 - y0};
     }
-    float shape(bool wide) const { return 4.0f / 3 * (512 + 2 * (wide ? view_side : 0)) / 512; }
+    float taller() const { return last_wide ? 1 + 2 * view_above / view_lines : 1; }
+    float shape(bool wide) const { return 4.0f / 3 * (512 + 2 * (wide ? view_side : 0)) / 512 / taller(); }
     static void fit(float shape, float& w, float& h) { if (w > h * shape + 1) w = float(int(h * shape + 0.5f)); else if (w < h * shape - 1) h = float(int(w / shape + 0.5f)); }
     static constexpr float Factors[6] = {2, 1.41421f, 1, 1, 0.75f, 0.5f};      // 4x, 2x, FXAA, off, and two for cards that are still too slow
     int level() const { return std::min(std::clamp(3 - set.smoothing, 0, 3) + lowered, 5); }
@@ -233,20 +244,20 @@ private:
         const float k = Factors[level()], units = 512 + 2 * view_side, most = float(props.limits.maxImageDimension2D); float w = float(set.wide), h = float(set.high);
         if (!set.scale && !(w > 0 && h > 0)) { RECT r{}; if (set.window) GetClientRect(static_cast<HWND>(set.window), &r); w = float(r.right); h = float(r.bottom); if ((w < 1 || h < 1) && size.w) return size; }    // minimised: as it was
         Size s; if (set.scale) { s.sx = s.sy = set.scale * k; }
-        else { fit(shape(last_wide || set.stretched), w, h); s.sx = float(int(w * k + 0.5f)) / (last_wide ? units : 512); s.sy = float(int(h * k + 0.5f)) / 240; }
-        s.sx = std::clamp(s.sx, 1.0f, most / units - 0.01f); s.sy = std::clamp(s.sy, 1.0f, most / 512 - 0.01f);
-        s.w = int(units * s.sx + 0.5f); s.half = int(256 * s.sy + 0.5f); return s;
+        else { fit(shape(last_wide || set.stretched), w, h); s.sx = float(int(w * k + 0.5f)) / (last_wide ? units : 512); s.sy = float(int(h * k + 0.5f)) / 240 / taller(); }
+        s.sx = std::clamp(s.sx, 1.0f, most / units - 0.01f); s.sy = std::clamp(s.sy, 1.0f, most / (516 + 4 * view_above) - 0.01f);
+        s.w = int(units * s.sx + 0.5f); s.top = int(view_above * s.sy + 0.5f); s.half = int(256 * s.sy + 0.5f) + 2 * s.top; return s;
     }
-    void resize(const Size& s, float was) {             // was: the sides of the pictures there are; what they show stays (a pause screen, while the window changes)
-        open(); end_pass(); Image a = make_screen(s.w, s.half * 2), b = make_screen(s.w, s.half), deep = make_depth(s); VkCommandBuffer c = frames[current].cmd; const float m = std::min(was, view_side);
+    void resize(const Size& s, float was, float was_above) {             // was: the sides of the pictures there are; what they show stays (a pause screen, while the window changes)
+        open(); end_pass(); Image a = make_screen(s.w, s.half * 2), b = make_screen(s.w, s.half), deep = make_depth(s); VkCommandBuffer c = frames[current].cmd; const float m = std::min(was, view_side), n = std::min(was_above, view_above);
         for (const Image& i : {a, b}) { layout(c, i.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL); begin(c, i.view, i.w, i.h, true); vkCmdEndRendering(c); }
-        everything(c); auto part = [&](VkOffset3D (&o)[2], const Size& z, float side, int h) { o[0] = {std::clamp(int((side - m) * z.sx + 0.5f), 0, z.w - 1), 0, 0}; o[1] = {std::clamp(int((side + 512 + m) * z.sx + 0.5f), o[0].x + 1, z.w), h, 1}; };
-        for (int k = 1; k <= 2; ++k) {
-            VkImageBlit r{}; r.srcSubresource = r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; part(r.srcOffsets, size, was, size.half * k); part(r.dstOffsets, s, view_side, s.half * k);
-            vkCmdBlitImage(c, k == 2 ? screen.image : aside.image, VK_IMAGE_LAYOUT_GENERAL, k == 2 ? a.image : b.image, VK_IMAGE_LAYOUT_GENERAL, 1, &r, VK_FILTER_LINEAR);
+        everything(c); auto part = [&](VkOffset3D (&o)[2], const Size& z, float side, float above, int k) { o[0] = {std::clamp(int((side - m) * z.sx + 0.5f), 0, z.w - 1), k * z.half + std::max(int((above - n) * z.sy + 0.5f), 0), 0}; o[1] = {std::clamp(int((side + 512 + m) * z.sx + 0.5f), o[0].x + 1, z.w), std::min(k * z.half + int((above + 256 + n) * z.sy + 0.5f), (k + 1) * z.half), 1}; };
+        for (int k = 0; k < 3; ++k) {                   // the picture put aside, then the two buffers
+            VkImageBlit r{}; r.srcSubresource = r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}; part(r.srcOffsets, size, was, was_above, k / 2); part(r.dstOffsets, s, view_side, view_above, k / 2);
+            vkCmdBlitImage(c, k ? screen.image : aside.image, VK_IMAGE_LAYOUT_GENERAL, k ? a.image : b.image, VK_IMAGE_LAYOUT_GENERAL, 1, &r, VK_FILTER_LINEAR);
         }
-        everything(c); submit(false); check(vkQueueWaitIdle(queue), "vkQueueWaitIdle"); drop(screen); drop(aside); drop(depth); depth = deep; depth_used = false; screen = a; aside = b; size = s; aside_side = std::min(aside_side, view_side); bind_images();
-        if (set.window) { std::fprintf(stderr, "[vulkan] drawing at %d x %d for each picture (%s)\n", s.w, int(240 * s.sy + 0.5f), Names[level()]); }
+        everything(c); submit(false); check(vkQueueWaitIdle(queue), "vkQueueWaitIdle"); drop(screen); drop(aside); drop(depth); depth = deep; depth_used = false; screen = a; aside = b; size = s; aside_side = std::min(aside_side, view_side); aside_above = std::min(aside_above, view_above); bind_images();
+        if (set.window) { std::fprintf(stderr, "[vulkan] drawing at %d x %d for each picture (%s)\n", s.w, int((240 + 2 * view_above) * s.sy + 0.5f), Names[level()]); }
     }
     static constexpr const char* Names[6] = {"anti-aliasing 4x", "anti-aliasing 2x", "FXAA", "no anti-aliasing", "three quarters of the size", "half the size"};
     // A graphics card that can't keep up gets less to do, and more again when there is plenty of room. The player's setting is the most it gets.
@@ -258,7 +269,7 @@ private:
         if (lowered != before) { slow = fast = 0; if (level() >= 1) std::fprintf(stderr, "[vulkan] the graphics card is busy %d%% of the time: now %s\n", int(busy * 100), Names[level()]); }
     }
     void copy_image(const Image& from, const Image& to, const Box& a, int x, int y) {
-        VkCommandBuffer c = frames[current].cmd; const Box p = pixels(a, view_side), q = pixels({x, y, a.w, a.h}, view_side); VkImageCopy r{}; r.srcSubresource = r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        VkCommandBuffer c = frames[current].cmd; const Box p = pixels(rows(a), view_side), q = pixels(rows({x, y, a.w, a.h}), view_side); VkImageCopy r{}; r.srcSubresource = r.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         const int w = std::min(p.w, q.w), h = std::min({p.h, q.h, to.h - q.y}); if (w <= 0 || h <= 0) return;
         r.srcOffset = {p.x, p.y, 0}; r.dstOffset = {q.x, q.y, 0}; r.extent = {uint32_t(w), uint32_t(h), 1};
         vkCmdCopyImage(c, from.image, VK_IMAGE_LAYOUT_GENERAL, to.image, VK_IMAGE_LAYOUT_GENERAL, 1, &r); everything(c);
@@ -278,7 +289,7 @@ private:
         open(); flush_batch(); send_textures(); end_pass(); const Box a{0, y, 512, last.h}; const float part[4] = {view_side * size.sx, float(row(y)), 512 * size.sx, a.h * size.sy};
         VkCommandBuffer c = frames[current].cmd; begin(c, stones.view, StoneWide, StoneHigh, false); quad(to_screen, a, 0, {0, 0, float(StoneWide), float(StoneHigh), 0, 1}, 0, part); vkCmdEndRendering(c); everything(c); has_stone = true;
     }
-    std::array<float, 4> whole(float more) const { return {(last.x + view_side - more) * size.sx, float(row(last.y)), (last.w + 2 * more) * size.sx, last.h * size.sy}; }
+    std::array<float, 4> whole(float more) const { const int up = last_wide && last_kind == 0 && last.x == 0 && last.w == 512 ? size.top : 0; return {(last.x + view_side - more) * size.sx, float(row(last.y) - up), (last.w + 2 * more) * size.sx, last.h * size.sy + 2 * up}; }
     // The finished picture as large as it fits, in its own shape, with black round it. A menu or movie is 4:3 inside a wide one.
     void shown(VkPipeline p, int w, int h, bool fill = false) {
         const bool wide = last_wide && last_kind == 0 && last.x == 0 && last.w == 512; const float more = wide ? view_side : 0;

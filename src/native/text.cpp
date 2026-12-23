@@ -43,7 +43,13 @@ u32 picture_2d() {
 u32 clip_window() {                                     // left, top, right, bottom, place in the list
     if (!room()) return 0;
     const u32 v = r32(View), slot = r32(cpu->gpr[29] + 0x10); auto s = [&](u32 o) { return int(s16(r16(v + o))); };
-    const int e = s(0x10) == 0 && s(0x14) == 0x200 ? side : 0, x0 = std::max(s32(arg(0)) * s(0x22) >> 8, s(0x10) - e), y0 = std::max(s32(arg(1)) * s(0x24) >> 8, s(0x12)), x1 = std::min(s32(arg(2)) * s(0x22) >> 8, s(0x10) + s(0x14) - 1 + e), low = std::min(s32(arg(3)) * s(0x24) >> 8, s(0x12) + s(0x16) - 1);
+    const int e = s(0x10) == 0 && s(0x14) == 0x200 ? side : 0, x0 = std::max(s32(arg(0)) * s(0x22) >> 8, s(0x10) - e), top = s32(arg(1)) * s(0x24) >> 8, x1 = std::min(s32(arg(2)) * s(0x22) >> 8, s(0x10) + s(0x14) - 1 + e), bottom = s32(arg(3)) * s(0x24) >> 8;
+    if (above && world_drawn) {                         // lines above the picture and below it, which the console's packets have no room for: see record.h
+        const int up = std::max(top <= 0 ? std::min(top, -above) : top, s(0x12) - above), down = std::min(bottom >= int(at(240, 256)) ? bottom + above : bottom, s(0x12) + s(0x16) - 1 + above) - 1; if (down <= up) return 0;
+        const u32 second = r8(at(0x800964c8, 0x8009684c)) ? 1u << 22 : 0; const auto corner = [&](int x, int y) { return u32(x & 0x3ff) | (x < 0 ? 1u << 20 : 0) | u32(y + 512) << 10 | second | 1u << 21; };
+        put(slot, {corner(x0, up) | 0xe3000000, corner(x1, down) | 0xe4000000}); put(slot, {0x1000000}); return 1;
+    }
+    const int y0 = std::max(top, s(0x12)), low = std::min(bottom, s(0x12) + s(0x16) - 1);
     const int y1 = std::min(low - 1, 0xff), page = r8(at(0x800964c8, 0x8009684c)) ? 0x100 : 0; if (y0 >= 0x100 || y1 - 1 < y0) return 0;
     auto edge = [](int x) { return u32(x & 0x3ff) | (x < 0 ? 1u << 20 : 0); };       // see record.h
     put(slot, {edge(x0) | u32(y0 + page) * 0x400 | 0xe3000000, edge(x1) | u32(y1 + page) * 0x400 | 0xe4000000}); put(slot, {0x1000000});

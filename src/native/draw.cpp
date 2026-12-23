@@ -109,9 +109,9 @@ static bool wall_wanted() { static int seen = -1; static bool on = true; if (see
 namespace {
 void set_width() {                                       // between pictures: is the next one wide, and how wide are they now?
     static rec::Side_ said{0, 0}; static int shut = 0; const u8 dark = r8(at(0x8008a313, 0x8008a683)); shut = doors_shut ? shut + 1 : 0;      // the front view's fade, 255: black
-    rec::Side_ now{view_side(), world_drawn}; if (menu_page && !world_drawn && wall_wanted()) { now.wall = float(255 - dark) / 255; now.was = said.wall < 0 ? now.wall : said.wall; now.shut = shut > 1; }     // > 1: they have arrived, also between two steps
+    rec::Side_ now{view_side(), world_drawn}; if (menu_page && !world_drawn && wall_wanted()) { now.wall = float(255 - dark) / 255; now.was = said.wall < 0 ? now.wall : said.wall; now.shut = shut > 1; } now.above = view_above(); now.lines = at(240, 256);     // > 1: they have arrived, also between two steps
     world_drawn = menu_page = doors_shut = false; if (std::memcmp(&now, &said, sizeof now)) { said = now; emit(rec::Side, &said, sizeof said); }
-    side = int(now.side + 0.999f);
+    side = int(now.side + 0.999f); above = int(now.above + 0.999f);
 }
 u32 last_step = 0;
 u32 flip() {                                            // everything of the picture just made is on its way

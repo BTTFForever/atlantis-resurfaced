@@ -23,7 +23,7 @@ const std::vector<Choice> OffOn = {{"Off", "off"}, {"On", "on"}};
 const Page pages[Pages] = {
     {"Options", {{"Display", "", "", {}, 0, false, Display}, {"Graphics", "", "", {}, 0, false, Graphics}, {"HUD", "", "", {}, 0, false, Hud}, {"Sound", "", "", {}, 0, false, Sound}, {"Controller", "", "", {}, 0, false, Controller}, {"Extras", "", "", {}, 0, false, Journal}}},
     {"Display", {{"Screen", "screen", "ATLANTIS_SCREEN", {{"Window", "window"}, {"Fullscreen", "fullscreen"}}},
-                 {"Aspect Ratio", "aspect", "ATLANTIS_ASPECT", {{"4:3", "4:3"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"Fit Window", "auto"}}},
+                 {"Aspect Ratio", "aspect", "ATLANTIS_ASPECT", {{"9:16", "9:16"}, {"3:4", "3:4"}, {"5:4", "5:4"}, {"4:3", "4:3"}, {"16:10", "16:10"}, {"16:9", "16:9"}, {"21:9", "21:9"}, {"Fit Window", "auto"}}, 3},
                  {"V-Sync", "vsync", "ATLANTIS_VSYNC", {{"Off", "off"}, {"On", "on"}, {"Adaptive", "adaptive"}}, 1},
                  {"Variable Refresh", "variable_refresh", "ATLANTIS_VARIABLE_REFRESH", {{"Off", "off"}, {"On", "on"}}},
                  {"Frame Rate", "frame_rate", "ATLANTIS_FRAME_RATE", {{"Original", "original"}, {"60", "60"}, {"90", "90"}, {"120", "120"}, {"144", "144"}, {"165", "165"}, {"240", "240"}, {"Screen", "screen"}}, 7},
