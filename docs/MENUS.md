@@ -275,3 +275,12 @@ from the same pairs. Not run. Europe differs in: the third Options row and Scree
   They end exactly at the sides of a 4:3 picture. In a wide window they need black sides, a fill or a wider picture; the model viewer's room (0x20002da) is real 3D and fills it.
 - Writing, figure and buttons of a page belong on its painted board and must move with it. Free to go to a corner: Quit on the level list, Rotate, Quit and the arrows of the model viewer.
 - The model 0x200020e the main menu asks for is not in its file in either region: that call draws nothing. The sea comes from front_end_draw.
+
+## Ours: Quit Game and the sides of the pages
+- **Quit Game** is the last row of the main menu: row 4, or 5 when the Level Selector is there (six rows stand 17 apart instead of 20). It asks with the level list's own question
+  (0x2d8, 0x2d9) and starts on No; Triangle is No. Yes fades picture and music and ends the program as closing the window does. `asks_to_quit` in fe_flow.cpp; the page number stays 0xD.
+  All 188 texts of the Europe release (182 in USA) were looked at in memory: none has a second language, so Quit Game, Yes and No are English only.
+- **The sides** (`menu_sides`): the renderer draws the background once more on either side, as in a mirror at the edge, then softer and darker the further out. Writing, figures and
+  the book are left out. `Backdrop` in draw.h marks what is background; `Reader::mirror`, and `side_of_page` in screen.frag. The names at the start stand on black and films are films: both keep black sides.
+  The model viewer's room is real: it is shown wide, with Rotate, Quit and the arrows in the corners. The pictures' last column is dirt that a television hid; the mirror covers it.
+- Tested: `tools/tour.sh` photographs every page at any shape. At 4:3, and with Black at 16:9, four pages are the same to the pixel as before.

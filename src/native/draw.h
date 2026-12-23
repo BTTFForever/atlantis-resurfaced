@@ -22,8 +22,12 @@ bool full_detail();                                     // nothing simplified in
 void add_level(); void add_models(); void add_effects(); void add_text(); void add_pause(); void add_wide();
 extern int side, pin;                                   // widescreen (wide.cpp): added left and right of the console's 512; which layer is drawn now, and where it is pinned: rec::Pin
 extern bool hud_running;                                // what is drawn now lies over the whole world, whatever its distance
+extern bool backdrop, backdrop_drawn; extern float sides_as; // the background of a flat page is drawn now; this picture has one; how its sides look: rec::Side_::fill
+bool sides_filled();                                    // settings.ini: menu_sides, not "black"
+struct Backdrop { bool before; Backdrop() : before(backdrop) { backdrop = backdrop_drawn = true; } ~Backdrop() { backdrop = before; } };
 extern bool world_drawn;                                // this picture shows the 3D world, so it may be wide
 int message_place(); void hud_picture(u32 id, int x, int y);
+float view_side();                                      // added left and right of the picture by the shape the player chose
 struct Pinned { int before; explicit Pinned(int as) : before(pin) { pin = as; } ~Pinned() { pin = before; } };       // what is put in the meantime belongs there
 int low_menu(int y);                                    // the pin for something at this height: the buttons a menu names stay at the bottom
 bool layered();                                         // the picture is wide, or the HUD or menus have another size

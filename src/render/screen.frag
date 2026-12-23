@@ -3,7 +3,8 @@
 layout(set = 0, binding = 0) uniform usampler2D store;
 layout(set = 0, binding = 1) uniform sampler2D screen;
 layout(set = 0, binding = 2) uniform sampler2D aside;
-layout(push_constant) uniform Push { vec4 area; int kind; uint tint; };    // kind 0 drawn, 4 drawn, with FXAA (area in pixels of "screen"); the others in console units: 1 packed 24 bit, 2 raw 16 bit, 3 put aside: grey, tinted
+layout(set = 0, binding = 3) uniform sampler2D soft;             // the picture with its sides, small
+layout(push_constant) uniform Push { vec4 area; int kind; uint tint; float strip, shape, as; };    // kind 0 drawn, 4 drawn, with FXAA (area in pixels of "screen"); the others in console units: 1 packed 24 bit, 2 raw 16 bit, 3 put aside: grey, tinted
 layout(location = 0) in vec2 at;
 layout(location = 0) out vec4 result;
 uint byte_at(ivec2 p) { uint w = texelFetch(store, ivec2(p.x >> 1 & 1023, p.y & 511), 0).r; return (p.x & 1) != 0 ? w >> 8 : w & 255u; }
@@ -35,7 +36,21 @@ vec3 smoothed(vec2 p) {
     float point = clamp(abs((2.0 * (n + s + w + e) + nw + ne + sw + se) / 12.0 - m) / range, 0.0, 1.0); point = point * point * (3.0 - 2.0 * point);     // a lone bright or dark pixel
     return around(p + across * max(shift, point * point * 0.5));
 }
+// The sides of a menu page: strip is how much of the width each of them has, shape width : height. The further from the page, the softer and darker.
+vec3 side_of_page() {
+    float away = max(strip - at.x, at.x - 1.0 + strip) * shape; if (away <= 0.0) discard;           // in heights of the picture
+    float wide = as * min(0.004 + away * 0.16, 0.05); vec3 sum = vec3(0.0); float all = 0.0;
+    for (int y = -4; y <= 4; ++y) for (int x = -4; x <= 4; ++x) { float w = exp(-0.13 * float(x * x + y * y)); sum += texture(soft, at + vec2(x, y) * wide * 0.5 / vec2(shape, 1.0)).rgb * w; all += w; }
+    return mix(average(), sum / all, as * smoothstep(0.0, 0.07, away)) * mix(1.0, 0.45, as * smoothstep(0.0, 0.45, away));
+}
+vec3 small() {                                                  // one pixel of "soft", with some of its neighbours: no grid shows when it is made large again; each look takes in four pixels
+    vec2 size = area.zw / vec2(192.0, 64.0) * 2.5, from = area.xy + at * area.zw - size * 0.5; ivec2 n = clamp(ivec2(ceil(size * 0.5)), ivec2(1), ivec2(40)); vec3 sum = vec3(0.0);
+    for (int y = 0; y < n.y; ++y) for (int x = 0; x < n.x; ++x) sum += around(from + size * (vec2(x, y) + 0.5) / vec2(n));
+    return sum / float(n.x * n.y);
+}
 void main() {
+    if (kind == 5) { result = vec4(side_of_page(), 1.0); return; }
+    if (kind == 6) { result = vec4(small(), 1.0); return; }
     if (kind == 0) { result = vec4(average(), 1.0); return; }
     if (kind == 4) { result = vec4(smoothed(area.xy + at * area.zw), 1.0); return; }
     if (kind == 3) {

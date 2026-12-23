@@ -22,13 +22,13 @@ enum Type : uint32_t {
 };
 struct Rect { int16_t x, y, w, h; };
 struct Display_ { Rect area, screen; uint8_t interlaced, rgb24, pad[2]; };   // Sony's DISPENV
-struct Side_ { float side; uint32_t wide; };             // console units added left and right; wide 0: this picture (menu, movie) stays 4:3
+struct Side_ { float side; uint32_t wide; float fill = -1; };             // console units added left and right; wide 0: this picture (menu, movie) stays 4:3. fill: its sides show its background again, mirrored: 1 blurred and darkened, 0 as it is, below 0 not at all
 static_assert(sizeof(Rect) == 8 && sizeof(Display_) == 20);
 struct Place { float x, y, z; };                          // x, y on the screen times z; z is the distance
 struct Step_ { uint32_t smooth, steps; float rate; };    // smooth: the picture may be drawn between the last step and this one; steps: of the game since the last picture; rate: steps a second
 enum Pin { PinLeft = 1, PinRight = 2, PinSides = 3, HudLayer = 4, MenuLayer = 8, TextLayer = 12, Layers = 12, PinBottom = 16 };   // packet 0xe8000000 | this: what follows belongs there. TextLayer: message boxes, with the line that stays where it is << 8
-enum FaceFlag : uint16_t { Textured = 1, SeeThrough = 2, Raw = 4, NoPage = 8, Effect = 16, Flat = 32, Whole = 64, Deep = 128, Small = 256, Front = 512 };   // Deep: hidden where something else is clearly nearer (docs/DEPTH.md). Small: part of a thing, not of the level.
-                                                         //   // NoPage: leaves the page for what follows as it was. Effect: smoke, lights; Flat: 2D. Whole: from the left edge of the picture to the right, however wide it is
+enum FaceFlag : uint16_t { Textured = 1, SeeThrough = 2, Raw = 4, NoPage = 8, Effect = 16, Flat = 32, Whole = 64, Deep = 128, Small = 256, Front = 512, Backdrop = 1024 };   // Deep: hidden where something else is clearly nearer (docs/DEPTH.md). Small: part of a thing, not of the level.
+                                                         //   // NoPage: leaves the page for what follows as it was. Effect: smoke, lights; Flat: 2D. Whole: from the left edge of the picture to the right, however wide it is. Backdrop: goes on at the sides, mirrored
 struct FaceCorner { float x, y, z; uint32_t colour; uint16_t u, v; uint32_t fog = 0; float amount = 0; };   // position as in Place; colours 0xBBGGRR; amount of fog: 0 none, 1 all, may go beyond
 struct Face { uint32_t word; uint16_t count, page, palette, flags; uint8_t u0, v0, u1, v1; FaceCorner c[4]; float push = 0, spare[3] = {}; };   // two (a line), three or four corners, in strip order; page and palette as in Sony's packets
                                                          // u0 to v1: the part of the page the texture is in, when the corners show only a piece of it; else 0

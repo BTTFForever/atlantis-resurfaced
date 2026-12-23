@@ -3,6 +3,7 @@
 #include "fe_flow.h"
 #include "journal.h"
 #include "controls.h"
+#include "../shell/shell.h"
 #include <initializer_list>
 
 namespace atl {
@@ -149,6 +150,7 @@ static void book_show() { if (const u32 book = r32(Book)) w32(book, r32(book) | 
 #endif
 
 // ---- The start
+bool asks_to_quit = false; static bool quitting = false;       // see quit_question
 static void card_memory_take() {
     constexpr u32 PictureBytes = 0x280, FileBytes = 0x6810, Tag = 0x49, IconPlace = 0x6180;
     w32(CardReady, 0); w32(CardState + 0x18, 0xffffffff); w32(CardState + 8, 0); w32(CardState + 0x10, 10); w32(CardState + 0x1c, 0xffffffff); w32(CardState, 0); w32(CardState + 4, 0); w32(CardState + 0x14, 0);
@@ -177,7 +179,7 @@ static void menu_start() {
 #endif
     };
     for (auto& [variable, file] : wanted) w32(variable, guest(find_file, file));
-    w8(DemoNext, 1); w32(Idle, u32(30 * Second)); w32(Dirs, 0); w32(DirsHeld, 0); w32(ModelFile, 0); w32(ShutAlready, 1);
+    asks_to_quit = quitting = false; w8(DemoNext, 1); w32(Idle, u32(30 * Second)); w32(Dirs, 0); w32(DirsHeld, 0); w32(ModelFile, 0); w32(ShutAlready, 1);
     w32(Row, 0); w32(Doors, Closing); w32(Gap, 0); w32(Screen, NoScreen); w32(Wait, AtOnce); w32(Entered, 0); w32(Book, 0);
     w32(LevelCount, 0); while (r32(Levels + r32(LevelCount) * LEVEL)) w32(LevelCount, r32(LevelCount) + 1);
     cheat_forget(); w32(Unnamed928, 0);
@@ -393,9 +395,17 @@ static void film_before_level() {                       // the film of the level
 }
 
 // ---- The pages' input
+// Ours: Quit Game, the last row of the main menu. Yes: the picture and the music fade, then the program ends. The card files and settings.ini were written when they changed.
+u32 quit_row() { return r32(Cheats) & AllLevels ? 5 : 4; }
+static void quit_question() {
+    if (quitting) { no_rows(); if (!guest(get_fade_state)) shell::leave(); return; }
+    last_row(1); const bool yes = pressed(Cross) && !r32(Row); if (!pressed(Cross | Triangle) || r32(Doors) != Open) return;
+    if (yes) { sound(Accept); quitting = true; fade_out(); music_away(); return; }
+    sound(pressed(Cross) ? Accept : Back); asks_to_quit = false; w32(Row, quit_row()); w32(Tick, 0);
+}
 static bool main_menu_update() {                        // true: left alone for too long, a demo or the intro film comes
-    if (!r32(Idle)) {
-        w32(Idle, u32(30 * Second));
+    if (!r32(Idle) && !quitting) {
+        w32(Idle, u32(30 * Second)); asks_to_quit = false;
         if (r8(DemoNext)) { w8(DemoNext, 0); w32(Next, IntroAgain); }
         else {
             w8(DemoNext, 1); const s32 r = s32(guest(random_gameplay)); w8(Demo, 1); w32(Next, NewGame);
@@ -403,8 +413,10 @@ static bool main_menu_update() {                        // true: left alone for 
         }
         music_away(); w32(Doors, Closing); w32(Wait, AtOnce); sound(DoorsMove); return true;
     }
-    count_down(Idle); cheat_update(); last_row(r32(Cheats) & AllLevels ? 4 : 3);
+    count_down(Idle); if (asks_to_quit) { quit_question(); return false; }
+    cheat_update(); last_row(s32(quit_row()));
     if (!pressed(Cross) || r32(Doors) != Open) return false;
+    if (r32(Row) == quit_row()) { sound(Accept); asks_to_quit = true; w32(Row, 1); w32(Tick, 0); return false; }       // it asks with No selected
     sound(Accept); w32(Doors, Closing); w32(Wait, AtOnce); sound(DoorsMove);
     switch (r32(Row)) {
     case 0: w32(Next, NewGame); music_away(); break;

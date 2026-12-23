@@ -12,7 +12,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-namespace atl { bool live_failed(); namespace controls { bool event(const SDL_Event& e); } }
+namespace atl { bool live_failed(); bool in_play(); bool button_held(); namespace controls { bool event(const SDL_Event& e); } }
 
 namespace shell {
 static SDL_Window* window = nullptr;
@@ -20,11 +20,19 @@ void leave() { std::exit(0); }
 void fail(const std::string& what) {
     std::fprintf(stderr, "[shell] %s\n", what.c_str()); std::fflush(stderr); if (!options.hidden) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Atlantis: ReSurfaced", what.c_str(), window); std::exit(1);
 }
+// The screen stays awake during play. It may sleep while the window is minimised, or when nothing was pressed for ten minutes in a menu, in pause or during the demo.
+static void mind_the_screen() {
+    static const Uint64 enough = [] { const char* e = std::getenv("ATLANTIS_SLEEPY"); return Uint64(e ? std::atoi(e) : 600) * 1000; }();        // tests: seconds
+    static Uint64 last = 0; const Uint64 now = SDL_GetTicks(); if (atl::in_play() || atl::button_held()) last = now;
+    const bool may_sleep = now - last >= enough || SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED; if (may_sleep == SDL_ScreenSaverEnabled()) return;
+    if (may_sleep) SDL_EnableScreenSaver(); else SDL_DisableScreenSaver();
+    if (options.control_port) std::fprintf(stderr, "[shell] the screen %s\n", may_sleep ? "may sleep" : "stays awake");
+}
 void each_refresh() {
     static bool shown = false; if (!shown && !options.hidden) { shown = true; SDL_ShowWindow(window); }        // by now it has its size and place
     if (atl::live_failed()) fail("The graphics card can't show the game. It needs Vulkan 1.3: a newer driver may help.");
     for (SDL_Event e; SDL_PollEvent(&e);) if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) leave();       // keys and controllers: the filter in live.cpp has already taken them
-    if (options.control_port) control();
+    mind_the_screen(); if (options.control_port) control();
     test_fault();
 }
 int play() {

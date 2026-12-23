@@ -18,5 +18,7 @@ constexpr s32 Second = at(30, 25);                      // steps
 void menu_say(bool interrupt, u32 list);                 // a line of the list, at random. The list: how many, then their numbers, all halves
 bool movie_unlocked(u32 number);
 bool level_reached(u32 row);
+extern bool asks_to_quit;                               // ours: the main menu shows "Are you sure" instead of its rows
+u32 quit_row();                                         // the last row of the main menu
 }
 }
