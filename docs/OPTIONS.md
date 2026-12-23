@@ -21,7 +21,7 @@ The same pages open from the main menu (on Whitmore's blackboard) and from the p
 | | View Distance | Full, Original |
 | HUD | HUD Size, Menu Size | 100 down to 50 |
 | | HUD Shape | Corrected, Stretched |
-| Sound | Audio Mode, Sound Quality, SFX Volume, Speech Volume, Music Volume | the original page, a speech slider, and clean or original sound |
+| Sound | Audio Mode, Sound Quality, SFX Volume, Speech Volume, Music Volume, Audio Delay | the original page, a speech slider, clean or original sound, and Normal or Low delay |
 | Controller | Bindings (On Foot, Driving, Flying and Submarine, Menus, Reset All), Layout, Vibration, Dead Zone, Camera Speed, Invert Camera X, Y | docs/CONTROLS.md |
 
 Decided:

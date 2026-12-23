@@ -57,7 +57,7 @@ int main(int n, char** v) {
     watch_for_faults(); std::fprintf(stderr, "Atlantis: ReSurfaced %s\n", ATLANTIS_VERSION);
     SDL_SetAppMetadata("Atlantis: ReSurfaced", ATLANTIS_VERSION, nullptr);
     if (o.hidden) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      // a hidden window never has the focus
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) fail(std::string("Windows did not give the game a window, sound or controllers: ") + SDL_GetError());
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) fail(std::string("Windows did not give the game a window or controllers: ") + SDL_GetError());
     std::string why; if (!open_disc(why)) fail(why);
     window = SDL_CreateWindow("Atlantis: ReSurfaced", 1280, 960, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN); if (!window) fail(std::string("The window can't be opened: ") + SDL_GetError());
     if (const HWND w = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr))) {      // the icon the start program made from the disc
