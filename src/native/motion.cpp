@@ -126,6 +126,14 @@ const Past* motion_past(u32 mesh, const Camera& cam, s32 frame) {
     const Key first{owner, mesh, 0}; const Key key{owner, mesh, counted[first]++}; Known& k = known[key]; ++met;
     Matrix m; std::memcpy(m.m, cam.m, sizeof m.m); Known next; next.turned = m; std::copy(cam.t, cam.t + 3, next.at); next.picture = picture;
     if (world) { next.turned = times(now.back, m); float o[3]; turn(now.back, cam.t, o); for (int i = 0; i < 3; ++i) next.at[i] = o[i] + now.at[i]; }
+    // Several copies are told apart by their order. When one of them ends, the ones behind it move up: then each is found again as the nearest of those still to come.
+    if (world && k.picture && picture - k.picture <= 2) {
+        auto off = [&](const Known& o) { float d[3]; for (int i = 0; i < 3; ++i) d[i] = float(next.at[i] - o.at[i]); return length(d); };
+        if (float nearest = off(k); nearest > k.moved + 8) {
+            Known* found = nullptr; for (u32 j = key.nth + 1; j < key.nth + 64; ++j) { const auto o = known.find({owner, mesh, j}); if (o == known.end() || o->second.picture != k.picture) break; if (const float d = off(o->second); d < nearest) { nearest = d; found = &o->second; } }
+            if (found) std::swap(k, *found);
+        }
+    }
     const u32 age = picture - k.picture; const Past* result = nullptr; half = std::move(k.past);
     if (k.picture && age && age <= 2 && !(world && cut)) {
         float d[3]; for (int i = 0; i < 3; ++i) d[i] = float(next.at[i] - k.at[i]); const float far = length(d) / float(age);
@@ -152,7 +160,7 @@ void motion_corners(u32 mesh, std::vector<s16>* corners, std::vector<u32>& colou
     if (last.mesh != mesh) return; Past& p = known[last].past; if (corners) p.corners = *corners;
     p.colours = std::move(colours); colours = std::move(half.colours);      // the memory of the step before goes round
 }
-u32 motion_mesh() { return u32(Hash{}(last)) | 1; }
+u32 motion_mesh() { const u32 h = last.mesh * 0x9e3779b1u ^ last.owner * 0x85ebca6bu ^ last.nth * 0xc2b2ae35u; return h ? h : 1; }
 
 u32 motion_glides(u32 before, u32 now, int most) {
     if (before == now) return now;
@@ -162,7 +170,7 @@ u32 motion_glides(u32 before, u32 now, int most) {
 namespace {
 struct Coloured { u32 picture = 0, now = 0, before = 0; }; std::unordered_map<u32, Coloured> coloured;
 struct Shaped { u32 picture = 0; Shape2D now{}; }; std::unordered_map<u32, Shaped> shaped;
-struct Triangle { u32 picture = 0, colour[3]{}; }; struct Triangles { u32 picture = 0; std::vector<Triangle> of; }; std::unordered_map<u32, Triangles> triangles; u32 last_mesh = 0; Triangles* last_triangles = nullptr;
+struct Triangle { u32 picture = 0, colour[3]{}, look = 0; u16 u[3]{}, v[3]{}; }; struct Triangles { u32 picture = 0; bool mirror = false; std::vector<Triangle> of; }; std::unordered_map<u32, Triangles> triangles; u32 last_mesh = 0; Triangles* last_triangles = nullptr;
 struct Piece { float x[4], y[4]; u32 colour[4]; u32 count; };
 struct Item { u32 picture = 0; float x = 0, y = 0, dx = 0, dy = 0; bool twice = false; std::vector<Piece> pieces; };
 std::unordered_map<u32, Item> flat; std::unordered_map<u32, u32> flat_counted; Item* item = nullptr; std::vector<Piece> old_pieces; bool item_goes_on = false; float item_dx = 0, item_dy = 0;
@@ -183,10 +191,12 @@ bool motion_shape(u32 thing, const Shape2D& now_, Shape2D& before) {
     }
     s.now = now_; s.picture = picture; return good;
 }
+void motion_reflects() { if (motion_wanted()) triangles[motion_mesh()].mirror = true; }
 void motion_model_colours(u32 mesh, u32 nth, const rec::Face& f, std::array<rec::Place, 4>& to) {
     if (mesh != last_mesh || !last_triangles) { last_mesh = mesh; last_triangles = &triangles[mesh]; }
     last_triangles->picture = picture; auto& all = last_triangles->of; if (nth >= all.size()) all.resize(nth + 1); Triangle& t = all[nth]; const bool good = t.picture && picture - t.picture <= 2;
     for (int i = 0; i < 3; ++i) { to[size_t(i)].colour = good ? motion_glides(t.colour[i], f.c[i].colour) : f.c[i].colour; t.colour[i] = f.c[i].colour; }
+    if (last_triangles->mirror) { const u32 look = f.page | u32(f.palette) << 16; for (int i = 0; i < 3; ++i) { if (good && look == t.look) { to[size_t(i)].u = t.u[i]; to[size_t(i)].v = t.v[i]; } t.u[i] = f.c[i].u; t.v[i] = f.c[i].v; } t.look = look; }
     t.picture = picture;
 }
 
@@ -205,7 +215,7 @@ void motion_flat_face(const rec::Face& f, int layer, std::array<rec::Place, 4>& 
     Piece now_{}; now_.count = f.count; for (int i = 0; i < f.count; ++i) { now_.x[i] = f.c[i].x; now_.y[i] = f.c[i].y; now_.colour[i] = f.c[i].colour; }
     if (const size_t n = item->pieces.size(); n < old_pieces.size() && old_pieces[n].count == f.count) {
         const Piece& p = old_pieces[n]; bool goes_on = item_goes_on; for (int i = 0; i < f.count; ++i) goes_on &= std::fabs(now_.x[i] - p.x[i] - item_dx) <= 8 && std::fabs(now_.y[i] - p.y[i] - item_dy) <= 8;
-        for (int i = 0; i < f.count; ++i) { if (goes_on) { to[size_t(i)].x = p.x[i]; to[size_t(i)].y = p.y[i]; } to[size_t(i)].colour = motion_glides(p.colour[i], now_.colour[i], gliding ? 96 : 40); }
+        if (goes_on) for (int i = 0; i < f.count; ++i) { to[size_t(i)].x = p.x[i]; to[size_t(i)].y = p.y[i]; to[size_t(i)].colour = motion_glides(p.colour[i], now_.colour[i], gliding ? 96 : 40); }
     }
     item->pieces.push_back(now_); if (alone) item = nullptr;
 }

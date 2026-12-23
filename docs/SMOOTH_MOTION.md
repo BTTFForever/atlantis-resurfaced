@@ -42,12 +42,14 @@ character, trails, text. All levels in both regions: no unknown packets, no Vulk
 | 2D pictures and texts: HUD rows, icons, menus, message boxes | See the rule below |
 | Models in menus, the backpack ring, the shaking doors | As in the world, but by how far they move on the screen (48 of 512 units when new, 200 for the ring) |
 | Pause menu over its kept picture | The kept picture is drawn again under each picture between two steps |
+| Reflections on crystals and hearts | Their texture slides over them as they turn: `u`, `v` of a step ago in `Place`, only for meshes the game treats as mirrors |
+| Copies of one mesh (ice splinters) | Known by order; when one of them ends, the rest are found again as the nearest of those still to come |
 | Faces that turn away, or pass the camera, during a step | Sent with `Gone`: drawn only before the end of the step. `OneSided` where the side changes: the reader sees when it turns |
 | Steps in which the game loads a texture | Were shown without blending; now the loading only breaks a picture it falls into |
 
 **The rule for 2D.** An item is one call of the game: a text (its letters, font and view) or a picture (its file and number); a shape drawn by itself counts by its texture and layer. The same item twice
 in a picture: by order. It starts from its earlier place only if it was drawn in the picture just before, and moved at most 6 units, or on in the same direction at most 3 times the last move + 6, or at most 24
-when it had been there for one picture only (the start of a slide). `Gliding` in the code marks what always slides: HUD rows, the item menu, the backpack ring, the crosshair (48 units). Every letter must move
+when it had been there for one picture only (the start of a slide). `Gliding` in the code marks what always slides: HUD rows, the item menu, the backpack ring, the crosshair, the doors of the menu (48 units). Every letter must move
 along with the whole, within 8 units. Everything else jumps, so nothing new slides in from another thing's place.
 
 **Meant to jump, left alone:** flip-book pictures, the radio's static, typed text, counters, the white flash and blinking after a hit, explosions that end at once, page and selection changes, camera cuts.

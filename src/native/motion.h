@@ -25,6 +25,7 @@ u32 motion_glides(u32 before, u32 now, int most = 96);  // the colour to start f
 u32 motion_colour(u32 thing, u32 now);                  // of a thing with an address of its own: its colour a step ago. Asked again in the same picture: the same answer
 u32 motion_colour_before(u32 thing, u32 otherwise);     // the same without saying what it is now
 u32 motion_mesh();                                      // a number for the mesh just asked about
+void motion_reflects();                                 // the mesh just asked about is a mirror: its texture slides as it turns
 void motion_model_colours(u32 mesh, u32 nth, const rec::Face& f, std::array<rec::Place, 4>& was);        // a triangle of a model, known by its mesh and its number in there
 struct Shape2D { float off[4][3]; u32 colour, what; };  // a sprite's corners around its middle, its colour, its texture
 bool motion_shape(u32 thing, const Shape2D& now, Shape2D& before);        // false: new, or it changed at once

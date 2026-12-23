@@ -81,7 +81,7 @@ void Reader::face(const rec::Face& f, const rec::Place* old) {
     const Map m = moves(f.flags & rec::Flat) ? map : Map{}; ++native; if (!(f.flags & rec::NoPage)) page = f.page;       // as a packet would have done, for what follows
     const uint32_t flags = (f.flags & rec::SeeThrough ? uint32_t(SeeThrough) : 0) | (page >> 5 & 3) << ModeShift | (f.flags & rec::Textured ? uint32_t(Textured) : 0) | (f.flags & rec::Raw ? uint32_t(Raw) : 0) | filter[f.flags & rec::Flat ? Flat : f.flags & rec::Effect ? Effects : World] << FilterShift; Vertex v[4];
     for (int i = 0; i < f.count; ++i) {
-        rec::FaceCorner c = f.c[i]; if (old && blend < 1) { c.x = old[i].x + (c.x - old[i].x) * blend; c.y = old[i].y + (c.y - old[i].y) * blend; c.z = old[i].z + (c.z - old[i].z) * blend; c.colour = between(old[i].colour, c.colour, blend); c.amount = old[i].amount + (c.amount - old[i].amount) * blend; }
+        rec::FaceCorner c = f.c[i]; if (old && blend < 1) { c.x = old[i].x + (c.x - old[i].x) * blend; c.y = old[i].y + (c.y - old[i].y) * blend; c.z = old[i].z + (c.z - old[i].z) * blend; c.colour = between(old[i].colour, c.colour, blend); c.amount = old[i].amount + (c.amount - old[i].amount) * blend; if (old[i].u != 0xffff) { c.u = uint16_t(std::lround(old[i].u + (c.u - old[i].u) * blend)); c.v = uint16_t(std::lround(old[i].v + (c.v - old[i].v) * blend)); } }
         v[i] = {c.x * m.ax + (dx + m.bx) * c.z, c.y * m.ay + (dy + m.by) * c.z, c.z, c.colour, c.u, c.v, f.page | uint32_t(f.palette) << 16, flags, c.fog, c.amount};
         if (!exact) { if (c.z <= 0) return; v[i].x = std::round(c.x / c.z) * m.ax + m.bx + dx; v[i].y = std::round(c.y / c.z) * m.ay + m.by + dy; v[i].w = 1; }
     }

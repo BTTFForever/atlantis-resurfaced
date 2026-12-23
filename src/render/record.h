@@ -24,7 +24,7 @@ struct Rect { int16_t x, y, w, h; };
 struct Display_ { Rect area, screen; uint8_t interlaced, rgb24, pad[2]; };   // Sony's DISPENV
 struct Side_ { float side; uint32_t wide; };             // console units added left and right; wide 0: this picture (menu, movie) stays 4:3
 static_assert(sizeof(Rect) == 8 && sizeof(Display_) == 20);
-struct Place { float x, y, z; uint32_t colour; float amount; };      // x, y on the screen times z; z is the distance; colour and amount of fog as in FaceCorner
+struct Place { float x, y, z; uint32_t colour; float amount; uint16_t u = 0xffff, v = 0xffff; };      // x, y on the screen times z; z is the distance; colour and amount of fog as in FaceCorner; u, v: only for reflections, which slide over their texture
 struct Step_ { uint32_t smooth, steps; float rate; };    // smooth: the picture may be drawn between the last step and this one; steps: of the game since the last picture; rate: steps a second
 enum Pin { PinLeft = 1, PinRight = 2, PinSides = 3, HudLayer = 4, MenuLayer = 8, TextLayer = 12, Layers = 12, PinBottom = 16 };   // packet 0xe8000000 | this: what follows belongs there. TextLayer: message boxes, with the line that stays where it is << 8
 // Deep: hidden where something else is clearly nearer (docs/DEPTH.md). Small: part of a thing, not of the level.
