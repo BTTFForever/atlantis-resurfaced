@@ -1,11 +1,12 @@
 // Atlantis: ReSurfaced. Starts the game from the player's own disc, USA or Europe: the code of both is in this one program (CMakeLists.txt builds it twice).
-// First run: asks for the disc image (.cue, .bin, .img, .iso). It is recognised by the game program on it, not by the whole
+// First run: copies the player's CD (cd.cpp) to %APPDATA%\Atlantis\disc, or asks for a disc image (.cue, .chd, .bin, .img, .iso). It is recognised by the game program on it, not by the whole
 // image, so a copy from a worn disc still counts if its program is intact.
 // The choice is kept in %APPDATA%\Atlantis\disc.txt, messages go to log.txt beside it, the time before that to log-before.txt.
 // Saves are in %APPDATA%\Atlantis\saves. Cards in a "saves" folder beside this program are copied there once, if there are none yet.
 // The window's icon is made from the disc once, icon.ico beside the choice: it is the game's art, so our program comes without it.
 //   --choose  ask again   <image>  play this one from now on   --check <image>  only report (exit 0 USA, 1 Europe, 2 no)
 //   --icon <image> <program>...  puts the game's icon, made from the disc, into these programs (not itself while it runs)
+//   --copy-disc <file>  copies the CD in the first drive that has one, without questions (exit 0 complete, 1 with holes from scratches, 2 no)
 //   --disc <image>  play this one, remember nothing, messages to where they go already   --memcard-dir <folder>  the card files
 //   Tests: --hidden-window, --control-port N (control.cpp); ATLANTIS_TEST_PORT=N is both. ATLANTIS_DATA: folder used instead of %APPDATA%\Atlantis
 #ifndef UNICODE
@@ -14,6 +15,7 @@
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include <bcrypt.h>
+#include <commctrl.h>
 #include <commdlg.h>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -25,8 +27,13 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <thread>
+#include "cd.h"
 #include "icon.h"
 #include "options.h"
+#define shell shell_usa                                 // either region's will do
+#include "disc.h"
+#undef shell
 namespace shell_usa { int play(); } namespace shell_eu { int play(); }
 program::Options program::options;
 namespace fs = std::filesystem;
@@ -38,44 +45,13 @@ static const Release RELEASES[] = {
     {L"Europe", shell_eu::play, "SCES_035.33", "c857f7dcf60e3c49f4850231ac4c6dc516dd67de", 0x1c6e428, 0x1c6f1fc},
 };
 
-// The data track of an image, as 2048-byte sectors.
-struct Image {
-    std::ifstream f; int raw = 0, head = 0;
-    bool open(const fs::path &p) {
-        f.open(p, std::ios::binary); if (!f) return false;
-        static const struct { int raw, head; } kinds[] = {{2352, 24}, {2352, 16}, {2048, 0}, {2336, 8}};
-        for (auto k : kinds) { raw = k.raw; head = k.head; Bytes b = read(16, 1); if (b.size() == 2048 && !std::memcmp(&b[1], "CD001", 5)) return true; }
-        return false;
-    }
-    Bytes read(uint32_t sector, uint32_t count) {
-        Bytes out(size_t(count) * 2048); f.clear();
-        for (uint32_t i = 0; i < count; ++i) {
-            f.seekg(std::streamoff(sector + i) * raw + head);
-            if (!f.read(reinterpret_cast<char *>(&out[size_t(i) * 2048]), 2048)) return {};
-        }
-        return out;
-    }
-    // From the top folder: the whole file, or some bytes of it
-    Bytes file(const std::string &name, uint32_t from = 0, uint32_t wanted = 0) {
-        Bytes v = read(16, 1); if (v.empty()) return {};
-        auto u32 = [](const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24; };
-        uint32_t size = u32(&v[156 + 10]); if (size > 1 << 20) return {};
-        Bytes d = read(u32(&v[156 + 2]), (size + 2047) / 2048);
-        for (size_t o = 0; o + 33 < d.size();) {
-            uint8_t len = d[o]; if (!len) { o = (o / 2048 + 1) * 2048; continue; }
-            uint8_t n = d[o + 32]; if (o + 33 + n > d.size()) break;
-            std::string s(reinterpret_cast<char *>(&d[o + 33]), n); s = s.substr(0, s.find(';'));
-            if (!_stricmp(s.c_str(), name.c_str())) {
-                uint32_t bytes = u32(&d[o + 10]), sector = u32(&d[o + 2]);
-                if (wanted) { if (from + wanted > bytes) return {}; Bytes r = read(sector + from / 2048, (from % 2048 + wanted + 2047) / 2048); return r.empty() ? r : Bytes(r.begin() + from % 2048, r.begin() + from % 2048 + wanted); }
-                if (bytes > 16u << 20) return {};
-                Bytes r = read(u32(&d[o + 2]), (bytes + 2047) / 2048); if (r.size() >= bytes) r.resize(bytes); return r;
-            }
-            o += len;
-        }
-        return {};
-    }
-};
+static std::string utf8(const fs::path &p) { const auto s = p.u8string(); return std::string(s.begin(), s.end()); }
+// From the top folder of an image: the whole file, or some bytes of it
+static Bytes file_of(shell_usa::Disc &d, const char *name, uint32_t from = 0, uint32_t wanted = 0) {
+    uint32_t sector, bytes; if (!d.find(name, sector, bytes) || (wanted ? from + wanted > bytes : bytes > 16u << 20)) return {}; if (!wanted) { from = 0; wanted = bytes; }
+    Bytes b((size_t(from) % 2048 + wanted + 2047) / 2048 * 2048); if (!d.data(sector + from / 2048, uint32_t(b.size() / 2048), b.data())) return {};
+    return Bytes(b.begin() + from % 2048, b.begin() + from % 2048 + wanted);
+}
 
 static std::string sha1(const Bytes &b) {
     BCRYPT_ALG_HANDLE a; uint8_t h[20]; char s[41] = {};
@@ -86,29 +62,11 @@ static std::string sha1(const Bytes &b) {
     return s;
 }
 
-static fs::path dataTrack(const fs::path &p) {                  // the first FILE of a .cue
-    if (_wcsicmp(p.extension().c_str(), L".cue")) return p;
-    std::ifstream f(p); std::string l;
-    while (std::getline(f, l)) {
-        size_t a = l.find('"'), b = l.rfind('"');
-        if (l.find("FILE") != std::string::npos && a != std::string::npos && b > a) {
-            std::string s = l.substr(a + 1, b - a - 1);
-            for (UINT cp : {UINT(CP_UTF8), UINT(CP_ACP)}) {
-                int n = MultiByteToWideChar(cp, MB_ERR_INVALID_CHARS, s.c_str(), -1, nullptr, 0); if (!n) continue;
-                std::wstring w(n, 0); MultiByteToWideChar(cp, 0, s.c_str(), -1, &w[0], n); w.resize(n - 1);
-                std::error_code e; if (fs::exists(p.parent_path() / w, e)) return p.parent_path() / w;
-            }
-        }
-    }
-    return {};
-}
-
 static const Release *recognise(const fs::path &p, std::wstring &why) {
-    fs::path t = dataTrack(p); Image im;
-    if (t.empty()) { why = L"The .bin file named in that .cue file isn't beside it."; return nullptr; }
-    if (!im.open(t)) { why = L"That file isn't a PlayStation disc image."; return nullptr; }
+    shell_usa::Disc d;
+    if (!d.open(utf8(p))) { why = _wcsicmp(p.extension().c_str(), L".cue") ? L"That file isn't a PlayStation disc image, or it is damaged." : L"The .bin file named in that .cue file isn't beside it, or it isn't a PlayStation disc."; return nullptr; }
     for (auto &r : RELEASES) {
-        Bytes b = im.file(r.boot); if (b.empty()) continue;
+        Bytes b = file_of(d, r.boot); if (b.empty()) continue;
         if (sha1(b) == r.sha1) return &r;
         why = std::wstring(L"This is the ") + r.name + L" release, but its game program is damaged or changed, so it can't be used.";
         return nullptr;
@@ -119,17 +77,93 @@ static const Release *recognise(const fs::path &p, std::wstring &why) {
 
 static fs::path choose() {
     wchar_t name[4096] = {}; OPENFILENAMEW o = {}; o.lStructSize = sizeof o; o.lpstrFile = name; o.nMaxFile = 4096;
-    o.lpstrFilter = L"Disc images (*.cue;*.bin;*.img;*.iso)\0*.cue;*.bin;*.img;*.iso\0All files\0*.*\0";
+    o.lpstrFilter = L"Disc images (*.cue;*.chd;*.bin;*.img;*.iso)\0*.cue;*.chd;*.bin;*.img;*.iso\0All files\0*.*\0";
     o.lpstrTitle = L"Atlantis: ReSurfaced - choose your Atlantis: The Lost Empire disc image (USA or Europe)";
     o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
     return GetOpenFileNameW(&o) ? fs::path(name) : fs::path();
 }
 
+static int ask(const wchar_t *title, const std::wstring &text, const std::vector<TASKDIALOG_BUTTON> &buttons, int standard) {      // the button pressed; IDCANCEL: closed
+    TASKDIALOGCONFIG c = {}; c.cbSize = sizeof c; c.dwFlags = TDF_USE_COMMAND_LINKS | TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT; c.dwCommonButtons = TDCBF_CANCEL_BUTTON; c.pszWindowTitle = TITLE; c.pszMainInstruction = title; c.pszContent = text.c_str();
+    c.cButtons = UINT(buttons.size()); c.pButtons = buttons.data(); c.nDefaultButton = standard; int got = IDCANCEL; TaskDialogIndirect(&c, &got, nullptr, nullptr); return got;
+}
+
+// ---- The player's CD, once, into a file of ours
+struct Copying { cd::Progress p; std::atomic<bool> over{false}; bool good = false; cd::Drive drive{}; ULONGLONG began = GetTickCount64(); };
+static std::wstring thousands(uint32_t n) { std::wstring s = std::to_wstring(n); for (int i = int(s.size()) - 3; i > 0; i -= 3) s.insert(size_t(i), L","); return s; }
+static HRESULT CALLBACK each_moment(HWND w, UINT what, WPARAM, LPARAM, LONG_PTR data) {
+    Copying &c = *reinterpret_cast<Copying *>(data); enum { Bar = TDM_SET_PROGRESS_BAR_POS };
+    if (what == TDN_BUTTON_CLICKED && !c.over) { c.p.stop = true; return S_FALSE; }      // it closes when the drive has come back
+    if (what != TDN_TIMER) return S_OK;
+    if (c.over) { SendMessageW(w, TDM_CLICK_BUTTON, IDCANCEL, 0); return S_OK; }
+    const uint32_t all = std::max(1u, c.p.all.load()), left = c.p.left; static std::wstring before; std::wstring s;
+    if (c.p.stop) s = L"Stopping...";
+    else if (!c.p.second) { const double part = double(c.p.done) / all, gone = double(GetTickCount64() - c.began) / 1000; s = std::to_wstring(int(part * 100)) + L"% copied"; if (part > 0.05) { const int m = int(gone * (1 - part) / part / 60 + 1); s += L", about " + std::to_wstring(m) + (m == 1 ? L" minute left" : L" minutes left"); } }
+    else s = L"Everything that reads well is copied. Trying the scratched places again: " + thousands(left) + L" small pieces left. This can take a while. Cancel stops trying and keeps what there is.";
+    if (!c.p.second && left) s += L"\nScratches found. They are left for the end.";
+    SendMessageW(w, Bar, WPARAM(double(c.p.done) / all * 100), 0); if (s != before) { before = s; SendMessageW(w, TDM_SET_ELEMENT_TEXT, TDE_CONTENT, LPARAM(s.c_str())); }
+    return S_OK;
+}
+static bool copy_shown(Copying &c, const fs::path &to, std::vector<uint32_t> &missing) {
+    std::thread t([&] { c.good = cd::copy(c.drive, to.wstring(), missing, c.p); c.over = true; });
+    TASKDIALOGCONFIG d = {}; d.cbSize = sizeof d; d.dwFlags = TDF_SHOW_PROGRESS_BAR | TDF_CALLBACK_TIMER | TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT; d.dwCommonButtons = TDCBF_CANCEL_BUTTON; d.pszWindowTitle = TITLE;
+    const std::wstring title = std::wstring(L"Copying the disc in drive ") + c.drive.letter + L":"; d.pszMainInstruction = title.c_str(); d.pszContent = L"Starting..."; d.pfCallback = each_moment; d.lpCallbackData = LONG_PTR(&c);
+    TaskDialogIndirect(&d, nullptr, nullptr, nullptr); t.join(); return c.good;
+}
+static uint32_t speech_from(const fs::path &image) {        // the first sector of the speech and movies; all before it is the game itself
+    shell_usa::Disc d; uint32_t sector = 0, size; return d.open(utf8(image)) && d.find("XADATA.STR", sector, size) ? sector : 0xffffffff;
+}
+static const Release *in_drive(const cd::Drive &d, std::wstring &why) {
+    for (auto &r : RELEASES) {
+        std::ifstream f(fs::path(std::wstring(1, d.letter) + L":\\") / r.boot, std::ios::binary); if (!f) continue;
+        const Bytes b((std::istreambuf_iterator<char>(f)), {}); if (sha1(b) == r.sha1) return &r;
+        why = std::wstring(L"The ") + r.name + L" disc is in drive " + d.letter + L":, but its game program can't be read. Cleaning the disc may help: wipe from the middle straight outward."; return nullptr;
+    }
+    why = std::wstring(L"The disc in drive ") + d.letter + L": isn't Atlantis: The Lost Empire for PlayStation."; return nullptr;
+}
+static fs::path copy_disc(const fs::path &folder) {           // empty: not done
+    std::wstring why; const Release *r = nullptr; cd::Drive drive{};
+    while (!r) {
+        why = L"There is no disc in any drive. Put the game disc in, wait until the drive is quiet, and try again.";
+        for (const cd::Drive &d : cd::drives()) if ((r = in_drive(d, why))) { drive = d; break; }
+        if (!r && MessageBoxW(nullptr, why.c_str(), TITLE, MB_RETRYCANCEL | MB_ICONINFORMATION) != IDRETRY) return {};
+    }
+    std::error_code e; const fs::path dir = folder / L"disc", to = dir / (std::wstring(L"Atlantis-") + r->name + L".bin"); fs::path part = to; part += L"~"; fs::create_directories(dir, e);
+    for (std::vector<uint32_t> missing;;) {
+        Copying c; c.drive = drive;
+        if (!copy_shown(c, part, missing)) {
+            fs::remove(part, e); if (!c.p.stop) MessageBoxW(nullptr, L"The disc could not be copied. It needs about 330 MB of free space, and the disc has to stay in the drive.", TITLE, MB_ICONWARNING); return {};
+        }
+        if (missing.empty()) break;
+        const uint32_t speech = speech_from(part); const size_t game = size_t(std::lower_bound(missing.begin(), missing.end(), speech) - missing.begin());
+        const std::wstring n = thousands(uint32_t(missing.size())) + L" of " + thousands(drive.sectors) + L" small pieces could not be read because of scratches. ";
+        const int got = ask(L"The disc is copied, with some holes", n + (game ? L"Some of them belong to the game itself, so a level may look wrong or stop." : L"All of them are in the speech and the movies: the game itself is complete. Here and there a line or a moment of a film will be missing."),
+                            {{101, L"Play"}, {102, L"Try those pieces again\nClean the disc first: wipe from the middle straight outward"}}, game ? 102 : 101);
+        if (got == 101) break; if (got != 102) { fs::remove(part, e); return {}; }
+    }
+    if (!recognise(part, why)) { MessageBoxW(nullptr, why.c_str(), TITLE, MB_ICONWARNING); fs::remove(part, e); return {}; }
+    fs::remove(to, e); fs::rename(part, to, e); return e ? fs::path() : to;
+}
+static bool sound_is_cut(const fs::path &image) { shell_usa::Disc d; return d.open(utf8(image)) && d.cut(); }
+static fs::path ask_for_disc(const fs::path &folder, bool &quit) {
+    for (;;) {
+        std::wstring why, there; for (const cd::Drive &d : cd::drives()) if (const Release *r = in_drive(d, why)) { there = std::wstring(L"\nThe ") + r->name + L" disc is in drive " + d.letter + L":. Takes a few minutes and 330 MB; after that the disc isn't needed"; break; }
+        if (there.empty()) there = L"\nPut it in a CD or DVD drive. Takes a few minutes and 330 MB; after that the disc isn't needed"; there = L"Copy my game disc" + there;
+        const int got = ask(L"Your copy of the game", L"Atlantis: ReSurfaced plays from your own PlayStation disc of Atlantis: The Lost Empire, USA or Europe. This is asked only once.",
+                            {{101, there.c_str()}, {102, L"Choose a disc image\n.cue, .chd, .bin, .img or .iso"}}, 101);
+        if (got == 101) { const fs::path p = copy_disc(folder); if (!p.empty()) return p; continue; }
+        if (got != 102) { quit = true; return {}; }
+        const fs::path p = choose(); if (p.empty()) continue;
+        if (sound_is_cut(p)) MessageBoxW(nullptr, L"An .iso file has no room for all of the sound. The movies play, but speech and film sound can be rougher or missing. For everything as it should be, copy the disc itself or use a .chd or a .cue with its .bin.", TITLE, MB_ICONINFORMATION);
+        return p;
+    }
+}
+
 // The game's icon, from the disc; empty if it isn't there
 static Picture letter_on(const fs::path &disc) {
     std::wstring why; const Release *r = recognise(disc, why); if (!r) return {};
-    Image im; if (!im.open(dataTrack(disc))) return {};
-    const Bytes packed = im.file("GFXFILE.BIN", r->letters, r->colours - r->letters), colours = im.file("GFXFILE.BIN", r->colours, 32);
+    shell_usa::Disc d; if (!d.open(utf8(disc))) return {};
+    const Bytes packed = file_of(d, "GFXFILE.BIN", r->letters, r->colours - r->letters), colours = file_of(d, "GFXFILE.BIN", r->colours, 32);
     if (packed.size() < 16 || std::memcmp(packed.data(), "EDL", 3) || colours.size() != 32) return {};
     return spiral(unpack_edl(packed.data(), packed.size()), colours.data());
 }
@@ -140,7 +174,6 @@ static int icons(const fs::path &disc, wchar_t **programs, int count) {
     return 0;
 }
 
-static std::string utf8(const fs::path &p) { const auto s = p.u8string(); return std::string(s.begin(), s.end()); }
 static int start(const Release &r, const fs::path &disc, const fs::path &here, const fs::path &folder) {
     std::error_code e; fs::create_directories(folder, e); fs::rename(folder / L"log.txt", folder / L"log-before.txt", e);
     if (_wfreopen((folder / L"log.txt").c_str(), L"w", stderr)) std::setvbuf(stderr, nullptr, _IONBF, 0);
@@ -152,6 +185,10 @@ static int start(const Release &r, const fs::path &disc, const fs::path &here, c
 int main(int, char **) {
     int n; wchar_t **v = CommandLineToArgvW(GetCommandLineW(), &n); std::wstring why; program::Options &o = program::options;
     if (n > 2 && !wcscmp(v[1], L"--check")) { const Release *r = recognise(v[2], why); return r ? int(r - RELEASES) : 2; }
+    if (n > 2 && !wcscmp(v[1], L"--copy-disc")) {
+        const auto d = cd::drives(); std::vector<uint32_t> missing; cd::Progress p; if (d.empty() || !cd::copy(d[0], v[2], missing, p)) return 2;
+        for (uint32_t s : missing) std::fprintf(stderr, "missing: sector %u\n", s); return missing.empty() ? 0 : 1;
+    }
     if (n > 1 && !wcscmp(v[1], L"--icon")) return n > 3 ? icons(v[2], v + 3, n - 3) : 2;
     wchar_t self[32768]; GetModuleFileNameW(nullptr, self, 32768); const fs::path here = fs::path(self).parent_path(); fs::path folder, given, only; bool ask = false;
     PWSTR ap = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &ap))) folder = fs::path(ap) / L"Atlantis"; CoTaskMemFree(ap);
@@ -175,8 +212,8 @@ int main(int, char **) {
     }
     if (!disc.empty() && fs::exists(disc, e)) if (const Release *r = recognise(disc, why)) return start(*r, disc, here, folder);
     if (o.hidden) return 2;                                 // nobody to ask
-    for (;;) {
-        disc = choose(); if (disc.empty()) return 0;
+    for (bool quit = false;;) {
+        disc = ask_for_disc(folder, quit); if (quit) return 0;
         if (const Release *r = recognise(disc, why)) { remember(); return start(*r, disc, here, folder); }
         if (tell(MB_RETRYCANCEL) != IDRETRY) return 0;
     }

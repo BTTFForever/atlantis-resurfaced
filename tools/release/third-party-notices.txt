@@ -6,6 +6,11 @@ Built into the programs (from MSYS2's packages, unmodified):
 SDL 3 (window, sound output, controllers)
   https://www.libsdl.org/   zlib licence: licenses\SDL3.txt
 
+XZ Utils' liblzma, zlib and Zstandard (compressed disc images, .chd)
+  https://tukaani.org/xz/   0BSD: licenses\liblzma.txt
+  https://zlib.net/   zlib licence: licenses\zlib.txt
+  https://facebook.github.io/zstd/   BSD 3-clause: licenses\zstd.txt
+
 GCC runtime libraries, libgcc and libstdc++
   https://gcc.gnu.org/   GPL-3.0 with the GCC Runtime Library Exception, which allows programs built with GCC under any
   licence: licenses\GPL-3.0.txt and licenses\GCC-runtime-exception.txt

@@ -10,7 +10,7 @@ mkdir -p "$o/licenses" "$sym"
 cp build/pc/Atlantis.exe "$o/"; cp build/pc/Atlantis.exe "$sym/"; strip "$o/Atlantis.exe"
 sed "s/@VERSION@/$v/" tools/release/windows-readme.txt > "$o/README.txt"; cp tools/release/third-party-notices.txt "$o/THIRD-PARTY-NOTICES.txt"; [ ! -f LICENSE ] || cp LICENSE "$o/LICENSE.txt"
 l=/c/msys64/mingw64/share/licenses
-cp $l/SDL3/LICENSE.txt "$o/licenses/SDL3.txt"; cp $l/gcc-libs/COPYING.RUNTIME "$o/licenses/GCC-runtime-exception.txt" 2>/dev/null || cp $l/libgcc/COPYING.RUNTIME "$o/licenses/GCC-runtime-exception.txt"
+cp $l/SDL3/LICENSE.txt "$o/licenses/SDL3.txt"; cp $l/xz/COPYING.0BSD "$o/licenses/liblzma.txt"; cp $l/zlib/LICENSE "$o/licenses/zlib.txt"; cp $l/zstd/LICENSE "$o/licenses/zstd.txt"; cp $l/gcc-libs/COPYING.RUNTIME "$o/licenses/GCC-runtime-exception.txt" 2>/dev/null || cp $l/libgcc/COPYING.RUNTIME "$o/licenses/GCC-runtime-exception.txt"
 cp $l/libgcc/COPYING3 "$o/licenses/GPL-3.0.txt"; cp $l/libwinpthread/COPYING "$o/licenses/winpthreads.txt"; cp $l/crt/COPYING.MinGW-w64-runtime.txt "$o/licenses/mingw-w64-runtime.txt"
 python tools/release/check.py "$o"
 python - "$o" <<'P'

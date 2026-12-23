@@ -1,7 +1,7 @@
 # Building and testing
 
 ## Building
-MSYS2 with the mingw64 packages gcc, cmake, ninja, SDL3 (static), vulkan-headers and shaderc (`glslc`); Python and ffmpeg for the tests.
+MSYS2 with the mingw64 packages gcc, cmake, ninja, SDL3 (static), xz, zlib, zstd, vulkan-headers and shaderc (`glslc`); Python and ffmpeg for the tests.
 Run everything from the repository's folder, in Git Bash or MSYS2:
 
     . tools/env.sh
@@ -16,7 +16,7 @@ icon `game_folder.sh` puts into the program. They are never committed.
 ## How the program is put together
 | Folder | What |
 |---|---|
-| `src/shell/` | the program around the game: `start.cpp` asks for the disc once and picks the release; memory, clock, disc, cards, window, crash reports, the tests' door |
+| `src/shell/` | the program around the game: `start.cpp` asks for the disc once and picks the release, `cd.cpp` copies a CD, `disc.cpp` and `chd.cpp` read images; memory, clock, disc, cards, window, crash reports, the tests' door |
 | `src/native/` | the game's own functions, one source for both releases; `at(USA, Europe)` picks an address. Compiled twice into the one program: the namespaces `atl`, `shell` and `snd` become `atl_usa`, `atl_eu` and so on |
 | `src/render/` | the Vulkan renderer |
 | `src/media/` | movies, sound banks and the music player; know nothing of the game |

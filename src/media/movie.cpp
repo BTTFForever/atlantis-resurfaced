@@ -92,28 +92,78 @@ std::vector<uint8_t> Picture::rgb() const {
     return out;
 }
 
-bool XaSound::sector(const uint8_t* raw, std::vector<int16_t>& out) {
-    if (!(raw[18] & 4) || raw[19] & 0x10) return false;                     // not sound, or the 8-bit kind, which this game has none of
-    channels = raw[19] & 1 ? 2 : 1; rate = raw[19] & 4 ? 18900 : 37800; static const int k0[4] = {0, 60, 115, 98}, k1[4] = {0, 0, -52, -55};
-    size_t at = out.size(); out.resize(at + 18 * 8 * 28);
-    for (int g = 0; g < 18; ++g, at += 8 * 28) for (int u = 0; u < 8; ++u) {
-        const uint8_t* const p = raw + 24 + g * 128; const int head = p[4 + u], down = (head & 15) > 12 ? 9 : head & 15, f = head >> 4 & 3, c = channels == 2 ? u & 1 : 0; int32_t* const old = before[c];
-        for (int i = 0; i < 28; ++i) {
-            const int n = p[16 + i * 4 + u / 2] >> (u & 1) * 4 & 15; const int32_t s = std::clamp(((n ^ 8) - 8) * 4096 / (1 << down) + ((old[0] * k0[f] + old[1] * k1[f] + 32) >> 6), -32768, 32767);
-            old[1] = old[0]; old[0] = s; out[at + (channels == 2 ? size_t(u / 2 * 56 + i * 2 + c) : size_t(u * 28 + i))] = int16_t(s);
-        }
+void from_iso(const uint8_t* data, uint8_t* raw) {
+    std::memset(raw, 0, RawSector); raw[0] = 1; raw[15] = 2; std::memcpy(raw + 24, data, 2048); int like = 0;
+    for (int g = 0; g < 16; ++g) { const uint8_t* const p = data + g * 128; like += !std::memcmp(p, p + 4, 4) && !std::memcmp(p + 8, p + 12, 4) && std::any_of(p, p + 128, [](uint8_t b) { return b != 0; }); }      // each group says its settings twice
+    if (like >= 14 && word(data) != 0x80010160) raw[18] = 0x64;
+}
+
+// One channel of a sector's first groups. old: the two samples before, newest first. Get: called with each sample
+namespace {
+constexpr int K0[4] = {0, 60, 115, 98}, K1[4] = {0, 0, -52, -55};
+struct Unit { int filter, down; const uint8_t* p; int u; int step(int i) const { const int n = p[16 + i * 4 + u / 2] >> (u & 1) * 4 & 15; return ((n ^ 8) - 8) * 4096 / (1 << down); } };
+Unit unit(const uint8_t* raw, int number) { const uint8_t* const p = raw + 24 + number / 8 * 128; const int u = number % 8, head = p[4 + u]; return {head >> 4 & 3, (head & 15) > 12 ? 9 : head & 15, p, u}; }
+}
+
+// The hole at the end of the last sector of an .iso, 1/9 of it: the samples that fit best between those before and after it. "Best": least surprise for a predictor made from the sound before
+// (autoregressive interpolation). What follows depends on the hole's last two samples, because each sample of XA sound is stored as a step from the two before; that is taken into account.
+void XaSound::bridge(const uint8_t* next, int c) {
+    constexpr int Look = 2048, Order = 32, After = 336; std::vector<int16_t>& had = past[c]; const int hole = 2 * 8 * 28 / channels, n = hole; if (int(had.size()) < Order * 2) { had.insert(had.end(), size_t(n), 0); return; }
+    const int look = std::min(Look, int(had.size())); std::vector<double> w(static_cast<size_t>(look)), r(Order + 1), a(Order + 1), old; double sum = 0;
+    for (int i = 0; i < look; ++i) { w[size_t(i)] = had[had.size() - size_t(look) + size_t(i)] * (0.5 - 0.5 * std::cos((i + 0.5) / look * 6.283185307)); sum += w[size_t(i)] * w[size_t(i)]; }
+    if (sum < look * 4.0) { had.insert(had.end(), size_t(n), 0); return; }
+    for (int k = 0; k <= Order; ++k) for (int i = k; i < look; ++i) r[size_t(k)] += w[size_t(i)] * w[size_t(i - k)];
+    r[0] *= 1.0001; double left = r[0]; a[0] = 1;       // Levinson: e[t] = sum of a[k] x[t-k]
+    for (int m = 1; m <= Order; ++m) { double v = r[size_t(m)]; for (int k = 1; k < m; ++k) v += a[size_t(k)] * r[size_t(m - k)]; v = -v / left; old = a; for (int k = 1; k < m; ++k) a[size_t(k)] = old[size_t(k)] + v * old[size_t(m - k)]; a[size_t(m)] = v; left *= 1 - v * v; }
+    // x: the last Order samples, the hole (0 for now), what follows if the hole ends with 0, 0; by[]: what follows more, for each 1 of the last sample and the one before it
+    std::vector<double> x(size_t(Order + n + After)), by[2] = {std::vector<double>(After), std::vector<double>(After)}; for (int i = 0; i < Order; ++i) x[size_t(i)] = had[had.size() - size_t(Order) + size_t(i)];
+    { double s[3][2] = {{0, 0}, {1, 0}, {0, 1}}; for (int t = 0; t < After; ++t) { const Unit u = unit(next, t / 28 * channels + c); for (int q = 0; q < 3; ++q) { const double v = (q ? 0 : u.step(t % 28)) + (s[q][0] * K0[u.filter] + s[q][1] * K1[u.filter]) / 64; s[q][1] = s[q][0]; s[q][0] = v; (q ? by[q - 1][size_t(t)] : x[size_t(Order + n + t)]) = v; } } }
+    const int rows = n + After; std::vector<double> e(static_cast<size_t>(rows)); for (int t = 0; t < rows; ++t) for (int k = 0; k <= Order; ++k) e[size_t(t)] += a[size_t(k)] * x[size_t(Order + t - k)];
+    std::vector<double> wide[2]; for (int q = 0; q < 2; ++q) { std::vector<double> one(static_cast<size_t>(rows)); one[size_t(n - 1 - q)] = 1; for (int t = 0; t < After; ++t) one[size_t(n + t)] = by[q][size_t(t)]; wide[q].resize(size_t(rows)); for (int t = n - 1 - q; t < rows; ++t) for (int k = 0; k <= std::min(Order, t); ++k) wide[q][size_t(t)] += a[size_t(k)] * one[size_t(t - k)]; }
+    std::vector<double> same(Order + 1); for (int k = 0; k <= Order; ++k) for (int i = k; i <= Order; ++i) same[size_t(k)] += a[size_t(i)] * a[size_t(i - k)];
+    std::vector<double> N(size_t(n) * size_t(n)), g(static_cast<size_t>(n)); const auto at = [&](int i, int j) -> double& { return N[size_t(i) * size_t(n) + size_t(j)]; };
+    for (int i = 0; i < n; ++i) {
+        if (i < n - 2) { for (int j = std::max(0, i - Order); j <= i; ++j) at(i, j) = same[size_t(i - j)]; for (int k = 0; k <= Order && i + k < rows; ++k) g[size_t(i)] -= a[size_t(k)] * e[size_t(i + k)]; continue; }
+        const auto& mine = wide[n - 1 - i]; for (int t = i; t < rows; ++t) g[size_t(i)] -= mine[size_t(t)] * e[size_t(t)];
+        for (int j = 0; j < std::min(i, n - 2); ++j) for (int k = std::max(0, i - j); k <= Order && j + k < rows; ++k) at(i, j) += a[size_t(k)] * mine[size_t(j + k)];
+        for (int j = n - 2; j <= i; ++j) for (int t = j; t < rows; ++t) at(i, j) += mine[size_t(t)] * wide[n - 1 - j][size_t(t)];
     }
+    for (int i = 0; i < n; ++i) {                       // Cholesky, row by row
+        for (int j = 0; j <= i; ++j) { double v = at(i, j); const double *const p = &at(i, 0), *const q = &at(j, 0); for (int k = 0; k < j; ++k) v -= p[k] * q[k]; at(i, j) = i == j ? std::sqrt(std::max(v, 1e-9)) : v / at(j, j); }
+    }
+    for (int i = 0; i < n; ++i) { for (int k = 0; k < i; ++k) g[size_t(i)] -= at(i, k) * g[size_t(k)]; g[size_t(i)] /= at(i, i); }
+    for (int i = n; i--;) { for (int k = i + 1; k < n; ++k) g[size_t(i)] -= at(k, i) * g[size_t(k)]; g[size_t(i)] /= at(i, i); }
+    for (double v : g) had.push_back(int16_t(std::lround(std::clamp(v, -32768.0, 32767.0))));
+}
+void XaSound::finish(std::vector<int16_t>& out) { out.insert(out.end(), late.begin(), late.end()); late.clear(); }
+
+bool XaSound::sector(const uint8_t* raw, std::vector<int16_t>& out, int coding) {
+    const bool cut = raw[0] == 1; if (!cut) coding = raw[19];
+    if (!(raw[18] & 4) || coding & 0x10) return false;                      // not sound, or the 8-bit kind, which this game has none of
+    channels = coding & 1 ? 2 : 1; rate = coding & 4 ? 18900 : 37800; const size_t all = 18 * 8 * 28;
+    if (cut && !late.empty()) for (int c = 0; c < channels; ++c) {
+        bridge(raw, c); auto& had = past[c]; const size_t hole = 2 * 8 * 28 / size_t(channels), from = had.size() - hole; for (size_t i = 0; i < hole; ++i) late[all - 448 + i * size_t(channels) + size_t(c)] = had[from + i];
+        before[c][0] = had.back(); before[c][1] = had[had.size() - 2];
+    }
+    finish(out); std::vector<int16_t>& to = cut ? late : out; const size_t begin = to.size(); to.resize(begin + all);
+    for (int k = 0; k < (cut ? 16 : 18) * 8; ++k) {
+        const Unit u = unit(raw, k); const int c = channels == 2 ? k & 1 : 0; int32_t* const old = before[c]; size_t at = begin + (channels == 2 ? size_t(k / 2 * 56 + c) : size_t(k * 28));
+        for (int i = 0; i < 28; ++i, at += size_t(channels)) { const int32_t s = std::clamp(u.step(i) + ((old[0] * K0[u.filter] + old[1] * K1[u.filter] + 32) >> 6), -32768, 32767); old[1] = old[0]; old[0] = s; to[at] = int16_t(s); if (cut) past[c].push_back(int16_t(s)); }
+    }
+    if (cut) for (auto& p : past) if (p.size() > 8192) p.erase(p.begin(), p.end() - 4096);
     return true;
 }
 
 bool Clip::sector(const uint8_t* raw, std::vector<int16_t>& out) {
     next += apart; const uint8_t* const d = raw + 24;
-    if (raw[18] & 4) { if (raw[17] == channel) xa.sector(raw, out); return true; }
-    return !(half(d) == 0x0160 && (half(d + 2) >> 10 & 31) == channel);
+    if (raw[18] & 4) { if (raw[17] == channel || raw[0] == 1) xa.sector(raw, out, apart == 16 ? 5 : 4); return true; }
+    if (half(d) == 0x0160 && (half(d + 2) >> 10 & 31) == channel) { xa.finish(out); return false; }
+    xa.finish(out); out.insert(out.end(), 18 * 8 * 28, 0); return true;          // a scratch: silence, as long as what was there
 }
 
 void Movie::sector(const uint8_t* raw) {
-    if (xa.sector(raw, sound)) return;
+    if (xa.sector(raw, sound, 1)) { silent = 0; return; }
+    if (++silent == 8) { silent = 0; xa.finish(sound); sound.insert(sound.end(), 18 * 8 * 28, 0); }      // a scratch, or an .iso made without the sound: the pictures keep their time
     const uint8_t* const d = raw + 24; if (raw[18] & 0x20 || word(d) != 0x80010160) return;
     const int part = half(d + 4);
     if (int(word(d + 8)) != number) { if (parts && have != parts) ++damaged; number = int(word(d + 8)); parts = half(d + 6); bytes = word(d + 12); wide = half(d + 16); high = half(d + 18); have = 0; packed.assign(size_t(parts) * 2016, 0); }

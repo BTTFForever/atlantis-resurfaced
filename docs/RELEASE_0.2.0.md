@@ -10,6 +10,7 @@ playing are fixed in 0.2.0.
 | | **Menus**: Quit Game with "Are you sure?", loading screens, screen kept awake, wide menu backgrounds | fe_flow, fe_pages, wide, shell | agent |
 | | **Motion**: what still moves in steps (2D HUD, lights, moving textures) | motion, live, reader, hud | agent |
 | | **Pictures** for the GitHub page | README, docs/images | main session |
+| Added on the way | **Playing from the CD, `.chd`, and `.iso` with films and sound** (asked for by the user on 23 December) | shell, media | main session |
 | 2, after 1 is joined | **One program for both regions** | shell, start, native.h, packaging | |
 | | **Direct C++ calls** between native functions | all of src/native, by family | |
 | 3 | Joint tests in both regions, notes, package | | main session |

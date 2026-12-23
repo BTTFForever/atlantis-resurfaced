@@ -2,16 +2,18 @@ Atlantis: ReSurfaced @VERSION@ (Windows)
 ========================================
 
 A native PC port of the PlayStation game Disney's Atlantis: The Lost Empire (2001).
-It contains no game data. You need your own copy of the game: a disc image of the USA (SCUS-94636) or Europe (SCES-03533)
-release, as .cue/.bin, .img or .iso. The European release was also the one sold in Australia.
-A .iso has no speech and movies in it; dump your disc as .cue/.bin to have them.
+It contains no game data. You need your own copy of the game, USA (SCUS-94636) or Europe (SCES-03533):
+the disc itself, or an image of it as .chd, .cue/.bin, .img or .iso. The European release was also the one sold in Australia.
+A .iso has no room for all of the speech and film sound: some of it is guessed, or silent. The other kinds have everything.
 
 Playing
 -------
 1. Unzip this folder anywhere. Atlantis.exe is the whole program.
-2. Start Atlantis.exe and choose your disc image. It tells which release it is.
+2. Start Atlantis.exe. "Copy my game disc" makes a copy of the disc in your drive, once: a few minutes and 330 MB, after
+   that the disc is not needed. Scratched places are tried again at the end; what can't be read is mostly a word of speech
+   or a moment of a film. Or choose a disc image.
 3. Later starts go straight into the game. To choose another image: Atlantis.exe --choose
-   The image is read while you play, so leave it where it is.
+   An image is read while you play, so leave it where it is.
 
 Controllers work by plugging them in. Keyboard: W A S D move, left and right arrow turn the camera, Space jumps, left Ctrl
 punches, F throws, E searches and talks, Tab opens the backpack, Esc pauses. F11 or Alt+Enter: full screen.
@@ -29,6 +31,7 @@ Files
   saves\card1.mcd, card2.mcd   your saves, ordinary PlayStation memory card images
   settings.ini                 your settings
   disc.txt                     where your disc image is
+  disc\Atlantis-<release>.bin  the copy of your disc, if you made one
   icon.ico                     the window's icon, made from your disc
   log.txt, log-before.txt      what the last two runs reported
   crash-<date>-<time>.txt      written if the game stops by a fault

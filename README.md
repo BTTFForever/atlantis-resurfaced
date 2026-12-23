@@ -27,7 +27,7 @@ Taken in ReSurfaced, widescreen, with anti-aliasing. The game's art belongs to i
 ## Getting started
 
 1. Download the latest zip from [Releases](../../releases) and unzip it anywhere.
-2. Start `Atlantis.exe` and choose a disc image of **your own** copy (`.cue`/`.bin`; an `.iso` has no speech or movies).
+2. Start `Atlantis.exe`. With **your own** game disc in a CD or DVD drive it makes a copy to play from (a few minutes, once; scratches are often no problem). Or choose a disc image: `.chd`, `.cue`/`.bin`, `.img` or `.iso` (an `.iso` lacks part of the speech and film sound).
 
 It tells the releases apart by itself, and later starts go straight into the game. You need a graphics card with Vulkan 1.3 and a
 current driver. Saves and settings are kept in `%APPDATA%\Atlantis`.
