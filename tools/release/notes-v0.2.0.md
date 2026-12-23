@@ -15,7 +15,7 @@
 
 ## Changed underneath
 
-- The game's functions call each other directly now instead of through a copy of the console's registers. Every level of both releases was compared with 0.1.0, step by step, and plays the same.
+- The game's functions call each other directly now instead of through a copy of the console's registers. Every level of both releases was compared with 0.1.0, step by step, and plays the same. One small exception came later: with View Distance on Full, distant enemies now aim and throw exactly as they do up close.
 
 ## Coming from 0.1.0
 
